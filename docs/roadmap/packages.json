@@ -1,0 +1,976 @@
+{
+  "repository": "Level5Factory/agent-verifier",
+  "epic": 32,
+  "standing": {
+    "L1": "every package: the licence check runs with its checks"
+  },
+  "goals": {
+    "P1": "A product of its own: its own repository, licence, releases, documentation and roadmap. Nothing in it assumes one team's repositories, rules, hosting or harness.",
+    "G1": "Verification and validation for any agent's workflow: a harness protocol (an event in and a decision out, as JSON over standard input and output), adapters per harness, a library, a command line, git hooks and CI.",
+    "G2": "Usable by any project: an installable package with a versioned interface, documentation, examples and a pack author's guide.",
+    "E1": "Verification: what an agent says and does is checked against stated rules, deterministically, with each finding explained and each rule given fixtures.",
+    "E2": "Validation: whether the work meets its purpose. The tests ran and passed after the last change, each claim has its evidence, the acceptance criteria are met, and the deliverable has its stated form.",
+    "N1": "Nothing built in: the core holds no check. Every check is a pack, on only when a suite in configuration names it. With no configuration the verifier checks nothing, and says so.",
+    "C1": "Configurable: `verifier.toml`, for a repository and for a user, with strict keys and every setting documented. It names the suites per event, the packs, their settings and their levels.",
+    "C2": "Extensible: anyone writes packs through the interface that the shipped packs use. Packs are found by entry points or by paths, and the interface is versioned.",
+    "C3": "Composable into any workflow: one check interface, and combinators that make a check from checks. A suite is a check. The laws are tested as properties.",
+    "M1": "A Mojo port: Python is the reference, and the port is a drop-in behind the same interface. It passes the same conformance cases, within a tenth of the bounds.",
+    "U2": "The package's names held on PyPI, and on prefix.dev for the Mojo port.",
+    "J1": "Life cycles: agentic products, development, research and dark factories. A life cycle is configuration: stages, the artefacts each yields, gates (each a suite) and the transitions allowed.",
+    "O1": "Documentation, including but not limited to OpenWiki, OKF and AI-XF: each format is a reader and a pack.",
+    "I1": "Agent protocols, A2A, A2UI and others: a reader per protocol and version, and conformance packs for their schemas, state machines and security rules.",
+    "Y1": "Orchestration: task graphs, delegation and handoffs, holds with time limits, budgets and deadlines, as events, with monitors for lost work, deadlock and starvation.",
+    "Y2": "Swarms and swaps: many agents managed and organised together, and one agent taking over another's work.",
+    "Z1": "Sandboxes: an agent's actions checked against its sandbox and policy, and validators that run code run it inside a sandbox. Sandbox backends are packs.",
+    "K1": "The checks that agents are asked to run by hand, such as licence checks, become packs that run at the event they guard.",
+    "T1": "Kinds: each part of a message may declare its kind with a tag whose syntax is a setting. Where none is declared, the kind is inferred.",
+    "R1": "Relevance: a check runs only where its kind applies and its expected value beats its cost.",
+    "A1": "Well-founded methods: deontic logic, proof, Bayesian reasoning, control, automata, types, algebra, abduction, decision theory, calculi, category theory, constraint satisfaction, information theory, state machines and probability, each with its job (the architecture's section 4).",
+    "D1": "A sound architecture, reviewed, with a test of the rules of dependency between its layers.",
+    "S1": "Low overhead: a 20 KB message checked within 50 ms, and a tool call judged within 10 ms, both at the 99th percentile on one core in Python; the Mojo port takes a tenth of each. No network and no language model on the common path.",
+    "S2": "Flexibility at no cost: what is not configured costs nothing. A pack that no suite names is never imported, and suites are compiled once into a flat plan.",
+    "B1": "Ideas from comparable open tools taken as designs, each licence read first: ratchet (MIT) first.",
+    "L1": "Licensed `MIT OR Apache-2.0`, and every dependency under a permissive licence.",
+    "X1": "A first outside profile: a team's rules kept in their own repository, written against the public extension API only, which proves N1 and C2 from outside.",
+    "X2": "Findings written as JSON and as SARIF, with documented exit codes.",
+    "X3": "Security: a threat model of an agent evading the checks, tests of evasion, a visible fail-open, and no network or telemetry by default.",
+    "X4": "A survey of comparable tools and of harnesses' hook points, each licence read first.",
+    "X5": "Optional validators that ask a language model: off by default, never on a hook's path, never enforcing.",
+    "X6": "A log of every decision as JSON lines, with the metrics of latency and false alarms.",
+    "X7": "Public releases, and documentation for outside use.",
+    "X8": "Further life cycles as opt-in packs, in two waves: first the ones most common in day-to-day work with agents, then the rest in the order users ask for them.",
+    "X9": "A disclosure pack: terms listed in a private configuration never appear in a repository's public artefacts."
+  },
+  "packages": [
+    {
+      "id": "V1",
+      "track": "review",
+      "size": "S",
+      "title": "A review of the architecture and the roadmap by a contributor who did not write them",
+      "goals": [
+        "D1"
+      ],
+      "needs": [],
+      "what": [
+        "Read `AGENTS.md`, `docs/ROADMAP.md` and `docs/ARCHITECTURE.md` as one who did not write them, against the roadmap's goals.",
+        "Put each finding on this issue as a line: a gap, a contradiction, a goal without a package or a test, or a check placed in the core.",
+        "Answer each finding in the files or in a reply."
+      ],
+      "done": [
+        "Every finding has its answer, and `docs/roadmap/check_roadmap.py` passes."
+      ],
+      "touches": [
+        "docs/ARCHITECTURE.md",
+        "docs/ROADMAP.md"
+      ],
+      "tests": [
+        "Architecture",
+        "Roadmap probe"
+      ]
+    },
+    {
+      "id": "V2",
+      "track": "foundation",
+      "size": "M",
+      "title": "The repository and the product's skeleton: package metadata, the core and the packs laid out apart, a release line, the checks, the benchmarks' skeleton",
+      "goals": [
+        "G2",
+        "P1",
+        "S1",
+        "S2",
+        "L1"
+      ],
+      "needs": [
+        "V1"
+      ],
+      "what": [
+        "`pyproject.toml` with the SPDX expression `MIT OR Apache-2.0`, Python 3.11 or later, and no runtime dependency in the core.",
+        "The layout: `src/agent_verifier/` is the core and holds no check; `packs/<name>/` holds each pack as its own distribution, installed only when wanted.",
+        "`CHANGELOG.md` with a release line, `CONTRIBUTING.md` and `SECURITY.md`.",
+        "The checks: the tests, the layers' import test, and a licence check. Once the licence pack (V13) ships, this repository turns it on in its own `verifier.toml`.",
+        "The benchmarks' skeleton, with the bounds of S1 as gates: 50 ms for a 20 KB message and 10 ms for a tool call, at the 99th percentile on one core.",
+        "Gates on the cost of flexibility itself (S2): start-up time and memory with every shipped pack installed and none configured, against the bare core."
+      ],
+      "done": [
+        "`pip install .` gives a core that checks nothing and says so. The gate fails on a planted slow check, and on a planted import of an unconfigured pack at start-up."
+      ],
+      "touches": [
+        "pyproject.toml",
+        "src/agent_verifier/",
+        "packs/",
+        "CHANGELOG.md",
+        "CONTRIBUTING.md",
+        "SECURITY.md",
+        "bench/",
+        "tests/"
+      ],
+      "tests": [
+        "Packaging",
+        "Speed",
+        "Licences"
+      ]
+    },
+    {
+      "id": "V3",
+      "track": "engine",
+      "size": "M",
+      "title": "Reading and the data model, kinds and types: any agent's messages, tool calls, diffs, files and records",
+      "goals": [
+        "G1",
+        "T1",
+        "E1"
+      ],
+      "needs": [
+        "V2",
+        "V12"
+      ],
+      "what": [
+        "The one data model of the architecture's section 5.1, for any agent: messages, tool calls, diffs, files and records.",
+        "Kinds declared by a tag whose syntax is a setting. The types of each kind are declared by packs, never by the core.",
+        "No rule of any one team in the core: a team's rules go to its own profile (V10)."
+      ],
+      "done": [
+        "The core reads a corpus of recorded inputs into the model with no team's rules. The corpus is synthetic, or shared with consent and stripped of personal data. A planted project word in the core fails Genericity."
+      ],
+      "touches": [
+        "src/agent_verifier/read/",
+        "src/agent_verifier/kinds.py",
+        "src/agent_verifier/types.py"
+      ],
+      "tests": [
+        "Rules",
+        "Genericity"
+      ]
+    },
+    {
+      "id": "V4",
+      "track": "engine",
+      "size": "L",
+      "title": "The rule language, its compiler, the plan cache, fixtures and levels",
+      "goals": [
+        "C1",
+        "E1",
+        "A1"
+      ],
+      "needs": [
+        "V3"
+      ],
+      "what": [
+        "Rules in TOML with strict keys. Each rule states its modality (obligation, permission or prohibition), its condition, its kinds, its level, its cost class, its provenance, and its `ok:` and `bad:` fixtures.",
+        "A compiler to a plan, cached by its inputs' stamps (from ratchet), and a consistency check that no kind is both obliged and forbidden the same thing.",
+        "The levels shadow, warn, ask and enforce."
+      ],
+      "done": [
+        "Every rule's fixtures pass, the plan rebuilds only when a stamp changes, and a planted contradiction is reported."
+      ],
+      "touches": [
+        "src/agent_verifier/rules/",
+        "tests/test_rules.py"
+      ],
+      "tests": [
+        "Rules",
+        "Speed"
+      ]
+    },
+    {
+      "id": "V5",
+      "track": "engine",
+      "size": "M",
+      "title": "State and temporal monitors, within a session and across sessions",
+      "goals": [
+        "A1",
+        "E1"
+      ],
+      "needs": [
+        "V4"
+      ],
+      "what": [
+        "Monitors compiled from past-time temporal formulas, each updated in constant time per input.",
+        "State kept as JSON lines of at most 4 KB, with no locks (from ratchet). State shared across sessions goes through a pack's adapter, never through the core: a counter that several sessions share is one example."
+      ],
+      "done": [
+        "The monitors run over recorded conversations with every finding reviewed, and a planted out-of-order event is caught."
+      ],
+      "touches": [
+        "src/agent_verifier/state/"
+      ],
+      "tests": [
+        "Rules"
+      ]
+    },
+    {
+      "id": "V6",
+      "track": "engine",
+      "size": "L",
+      "title": "The harness protocol and the first adapter: JSON over standard input and output, a resident process, Claude Code's hooks, the shell lexer",
+      "goals": [
+        "G1",
+        "S1"
+      ],
+      "needs": [
+        "V4"
+      ],
+      "what": [
+        "A protocol that belongs to no harness: an event comes in as JSON over standard input (before a tool, after it, a message, a turn's end), and a decision goes out over standard output (allow, warn, ask or deny), with its findings.",
+        "A resident process, so that no start-up cost falls on each call, with a one-shot fallback.",
+        "Claude Code's hooks as the first adapter, and the shell lexer (`sh -c`, pipes, environment prefixes).",
+        "Each surface tested end to end through its entry point."
+      ],
+      "done": [
+        "A tool call is judged within 10 ms at the 99th percentile, and a planted failure inside an entry point is reported, not silent."
+      ],
+      "touches": [
+        "src/agent_verifier/protocol.py",
+        "src/agent_verifier/serve.py",
+        "src/agent_verifier/shell.py",
+        "adapters/claude-code/"
+      ],
+      "tests": [
+        "Surfaces",
+        "Speed"
+      ]
+    },
+    {
+      "id": "V7",
+      "track": "packs",
+      "size": "S",
+      "title": "Guidance lint, as a pack",
+      "goals": [
+        "K1"
+      ],
+      "needs": [
+        "V4"
+      ],
+      "what": [
+        "The pack finds contradictions between guidance files, rules with no test, and stale paths and links.",
+        "It keeps an index of the rules, so that an agent finds an exception before it asks."
+      ],
+      "done": [
+        "A real set of guidance files is linted with every finding reviewed, and a planted contradiction is caught."
+      ],
+      "touches": [
+        "packs/guidance-lint/"
+      ],
+      "tests": [
+        "Packs"
+      ]
+    },
+    {
+      "id": "V8",
+      "track": "validation",
+      "size": "M",
+      "title": "Evidence: each reported claim against its witness, and constraints across a message and its copies",
+      "goals": [
+        "E2"
+      ],
+      "needs": [
+        "V5"
+      ],
+      "what": [
+        "A claim's witness (a file, a run, a commit or a page) is fetched once and checked. This is the only use of the network, and it never happens on a hook's path.",
+        "The numbers, counts and links of a message are checked against each other and against its copies, such as the same report posted to a tracker."
+      ],
+      "done": [
+        "Planted wrong numbers are found, and no network is used on a hook's path."
+      ],
+      "touches": [
+        "packs/evidence/"
+      ],
+      "tests": [
+        "Validation"
+      ]
+    },
+    {
+      "id": "V9",
+      "track": "engine",
+      "size": "M",
+      "title": "The planner (only relevant checks run), kinds inferred, learning from corrections, the decisions' log",
+      "goals": [
+        "R1",
+        "A1",
+        "X6"
+      ],
+      "needs": [
+        "V5"
+      ],
+      "what": [
+        "A check runs where its kind applies and its expected value beats its cost.",
+        "The kind of an untagged part is inferred from cheap features, deterministically.",
+        "False-alarm rates come from corrections, as Beta posteriors. Levels move within bounds, and every move is logged.",
+        "A log of every decision, as JSON lines, with the metrics of latency and false alarms (X6)."
+      ],
+      "done": [
+        "A planted irrelevant check does not run, and the kinds of the recorded messages are inferred at a stated accuracy."
+      ],
+      "touches": [
+        "src/agent_verifier/plan.py",
+        "src/agent_verifier/learn.py",
+        "src/agent_verifier/log.py"
+      ],
+      "tests": [
+        "Planner"
+      ]
+    },
+    {
+      "id": "V10",
+      "track": "outside",
+      "size": "M",
+      "title": "A first outside profile: a team's rules in their own repository, written against the public extension API only",
+      "goals": [
+        "K1",
+        "X1"
+      ],
+      "needs": [
+        "V4",
+        "V12",
+        "V14"
+      ],
+      "what": [
+        "A team's rules become packs written against the public extension API only (V14). They are kept in their own repository, not in this one, which proves from outside that nothing is built into the core.",
+        "Its merge gate is `gate(checks, merge)`.",
+        "Scripts that the team ran by hand become thin callers of the verifier, and are then removed."
+      ],
+      "done": [
+        "The profile's tests pass through the verifier, and the core holds none of its rules (Genericity)."
+      ],
+      "touches": [
+        "a separate repository, outside this one"
+      ],
+      "tests": [
+        "Packs",
+        "Extension"
+      ]
+    },
+    {
+      "id": "V11",
+      "track": "port",
+      "size": "L",
+      "title": "The Mojo port: a drop-in behind the same interface, with conformance cases",
+      "goals": [
+        "M1",
+        "S1"
+      ],
+      "needs": [
+        "V5",
+        "V6"
+      ],
+      "what": [
+        "The ported layers (reading, kinds, types, rules, state and choosing) sit behind the same interface and follow the porting rules that hold from the first line: typed fixed records, whole numbers for time, nothing that only Python has in what a result depends on, known bounds, and one table of layouts.",
+        "Conformance cases: the same inputs give the same findings in the reference and in the port."
+      ],
+      "done": [
+        "Every conformance case agrees, within 5 ms for a 20 KB message and 1 ms for a tool call at the 99th percentile."
+      ],
+      "touches": [
+        "mojo/",
+        "conformance/"
+      ],
+      "tests": [
+        "Port",
+        "Speed"
+      ]
+    },
+    {
+      "id": "V12",
+      "track": "foundation",
+      "size": "M",
+      "title": "Composition: the check interface, the combinators, suites from configuration, the laws as property tests",
+      "goals": [
+        "C3",
+        "C1",
+        "A1",
+        "S2"
+      ],
+      "needs": [
+        "V2"
+      ],
+      "what": [
+        "The interface: a check takes an input and returns findings. It declares what it reads, its cost class, its level and its provenance, and it does no input or output.",
+        "The combinators `all`, `gate`, `when`, `each`, `first` and `at` (the architecture's section 5.8).",
+        "Suites per event, from `verifier.toml` with strict keys, naming packs, their settings and a repository's own checks.",
+        "The laws as property tests: associativity, the empty check as unit, guard fusion and distribution.",
+        "Suites compiled once into a flat plan (S2): the laws let the compiler fuse guards and flatten nesting, so a suite costs at run time what the same checks written by hand cost."
+      ],
+      "done": [
+        "The laws hold on generated checks and inputs, and a planted combinator that breaks associativity is caught. A suite of nested combinators runs within measuring error of the same checks written flat."
+      ],
+      "touches": [
+        "src/agent_verifier/check.py",
+        "src/agent_verifier/compose.py",
+        "src/agent_verifier/config.py",
+        "tests/test_compose.py"
+      ],
+      "tests": [
+        "Composition",
+        "Configuration",
+        "Speed"
+      ]
+    },
+    {
+      "id": "V13",
+      "track": "packs",
+      "size": "M",
+      "title": "The first general packs, each opt-in and none on by default: licences, secrets, git safety, shell safety, file scope",
+      "goals": [
+        "K1",
+        "N1",
+        "C2",
+        "L1"
+      ],
+      "needs": [
+        "V4",
+        "V6",
+        "V12",
+        "V14"
+      ],
+      "what": [
+        "Each pack is written against the public extension API (V14), with fixtures, documentation and settings. None runs unless a suite names it (N1).",
+        "Licences: SPDX expressions, dependency manifests and files copied in. Open licence checkers are read as designs, each licence read first, and the list of licences allowed is a setting.",
+        "Secrets.",
+        "Git safety: protected branches kept from force-pushes and deletion, each a setting.",
+        "Shell safety: no deletion outside the working folder, and no script fetched from the network and piped to a shell, each a setting.",
+        "File scope: the paths an agent may write."
+      ],
+      "done": [
+        "Each pack passes its fixtures. The licence pack finds every planted breach in a corpus of manifests and copied files. With no configuration, nothing runs."
+      ],
+      "touches": [
+        "packs/licences/",
+        "packs/secrets/",
+        "packs/git-safety/",
+        "packs/shell-safety/",
+        "packs/file-scope/"
+      ],
+      "tests": [
+        "Packs",
+        "Licences",
+        "Genericity"
+      ]
+    },
+    {
+      "id": "V14",
+      "track": "outside",
+      "size": "M",
+      "title": "The extension API: packs by anyone, found by entry points or by path, under a versioned interface; the pack author's guide",
+      "goals": [
+        "C2",
+        "G2",
+        "S2"
+      ],
+      "needs": [
+        "V12",
+        "V4"
+      ],
+      "what": [
+        "Packs are found by entry points and by paths. The interface has a version, with a test of compatibility.",
+        "Packs are loaded lazily (S2): a pack that no suite names is never imported, so installing packs costs nothing until they are used.",
+        "A pack template and the pack author's guide."
+      ],
+      "done": [
+        "A pack made from the template outside this repository loads and runs, and a planted incompatible version is refused with a clear message."
+      ],
+      "touches": [
+        "src/agent_verifier/ext.py",
+        "docs/PACKS.md",
+        "templates/pack/"
+      ],
+      "tests": [
+        "Extension",
+        "Speed"
+      ]
+    },
+    {
+      "id": "V15",
+      "track": "outside",
+      "size": "M",
+      "title": "Outputs and workflows: findings as JSON and SARIF, exit codes, a GitHub Action, pre-commit and git hooks",
+      "goals": [
+        "G1",
+        "G2",
+        "X2"
+      ],
+      "needs": [
+        "V12",
+        "V3"
+      ],
+      "what": [
+        "A stable schema of findings in JSON, SARIF for code scanning, and documented exit codes.",
+        "A GitHub Action and a pre-commit hook, each running a configured suite."
+      ],
+      "done": [
+        "The SARIF validates against its schema, and the Action and the hook run in a sample repository."
+      ],
+      "touches": [
+        "src/agent_verifier/output/",
+        "action.yml",
+        ".pre-commit-hooks.yaml"
+      ],
+      "tests": [
+        "Surfaces",
+        "Packaging"
+      ]
+    },
+    {
+      "id": "V16",
+      "track": "outside",
+      "size": "M",
+      "title": "More harness adapters, in the order the survey gives: an MCP gateway, agent frameworks' guardrails, other coding agents' hooks",
+      "goals": [
+        "G1"
+      ],
+      "needs": [
+        "V6",
+        "V19"
+      ],
+      "what": [
+        "Adapters for the harnesses that the survey (V19) ranks first. Each uses only the harness protocol of V6."
+      ],
+      "done": [
+        "Each adapter passes the same end-to-end cases as Claude Code's."
+      ],
+      "touches": [
+        "adapters/"
+      ],
+      "tests": [
+        "Surfaces"
+      ]
+    },
+    {
+      "id": "V17",
+      "track": "validation",
+      "size": "M",
+      "title": "Validation packs: tests ran and passed after the last change, acceptance criteria, the deliverable against its task's stated form",
+      "goals": [
+        "E2"
+      ],
+      "needs": [
+        "V8",
+        "V12"
+      ],
+      "what": [
+        "The tests ran after the last change, before a turn ends or a merge.",
+        "Acceptance criteria are read from a task (such as an issue's \"Done when\") and checked where they can be.",
+        "The deliverable has its stated form: a file exists, a schema holds, a link resolves."
+      ],
+      "done": [
+        "Planted unmet criteria and stale test runs are caught."
+      ],
+      "touches": [
+        "packs/tests-ran/",
+        "packs/acceptance/",
+        "packs/deliverable/"
+      ],
+      "tests": [
+        "Validation"
+      ]
+    },
+    {
+      "id": "V18",
+      "track": "outside",
+      "size": "M",
+      "title": "Security: a threat model of an agent evading checks, evasion tests, failing open visibly, no network and no telemetry by default",
+      "goals": [
+        "X3"
+      ],
+      "needs": [
+        "V6"
+      ],
+      "what": [
+        "The threat model: obfuscated or encoded commands, indirect writes, renamed tools, and a verifier stood down by its own errors.",
+        "Evasion tests, from the lexer's reach, and a statement of what fails open and how that is shown."
+      ],
+      "done": [
+        "Every evasion case of the model is caught, or documented as out of reach."
+      ],
+      "touches": [
+        "docs/SECURITY_MODEL.md",
+        "tests/test_evasion.py"
+      ],
+      "tests": [
+        "Security"
+      ]
+    },
+    {
+      "id": "V19",
+      "track": "survey",
+      "size": "S",
+      "title": "A survey of comparable tools and of harnesses' hook points, each licence read before any idea is used",
+      "goals": [
+        "B1",
+        "X4",
+        "L1"
+      ],
+      "needs": [],
+      "what": [
+        "The tools to read: ratchet (MIT, read at `36c9305`), agentverify, agentverity, guardrail libraries, policy engines, and verifier-agent extensions. For each: what it does, its licence read from its own file, and what fits.",
+        "The standards to read, for V23 to V27: OKF, OpenWiki, AI-XF (Q8), A2A, A2UI, MCP, AG-UI, orchestrators, sandboxes. For each: its version, its licence, and what a pack would check.",
+        "Harnesses and their hook points: Claude Code's, and those of other agents and frameworks, for V16."
+      ],
+      "done": [
+        "Each entry names its licence and the commit it was read at, and V16's order of adapters follows from the survey."
+      ],
+      "touches": [
+        "docs/SURVEY.md"
+      ],
+      "tests": [
+        "Licences"
+      ]
+    },
+    {
+      "id": "V20",
+      "track": "outside",
+      "size": "M",
+      "title": "Releases and documentation for outside use: the package's name, versions, a release workflow, documentation and examples for three workflows",
+      "goals": [
+        "G2",
+        "P1",
+        "X7"
+      ],
+      "needs": [
+        "V2",
+        "V14",
+        "V15"
+      ],
+      "what": [
+        "The package's name on the index (Q7), semantic versions, and a release workflow.",
+        "Documentation: a quick start, the configuration reference, the pack author's guide, and the harness protocol.",
+        "Examples for three workflows: a coding agent, a bot in CI, and a chat agent."
+      ],
+      "done": [
+        "A fresh machine installs the package and runs each example, and the documentation's commands are tested."
+      ],
+      "touches": [
+        "docs/",
+        "examples/",
+        ".github/workflows/release.yml"
+      ],
+      "tests": [
+        "Packaging"
+      ]
+    },
+    {
+      "id": "V21",
+      "track": "validation",
+      "size": "S",
+      "title": "Optional validators that ask a language model: off by default, never on a hook's path, never enforcing",
+      "goals": [
+        "X5"
+      ],
+      "needs": [
+        "V17"
+      ],
+      "what": [
+        "Decided in Q5. A pack that asks a model a stated question about a deliverable and reports its answer as a finding at the level warn at most, and that runs only after a turn or in CI."
+      ],
+      "done": [
+        "With the pack off, no model is called. With it on, its findings carry the model, the question and the answer."
+      ],
+      "touches": [
+        "packs/llm-judge/"
+      ],
+      "tests": [
+        "Validation"
+      ]
+    },
+    {
+      "id": "V22",
+      "track": "outside",
+      "size": "S",
+      "title": "Hold the names: a first small working release on PyPI as agent-verifier, by trusted publishing from this repository, and a channel on prefix.dev for the Mojo port",
+      "goals": [
+        "U2"
+      ],
+      "needs": [
+        "V2",
+        "V12"
+      ],
+      "what": [
+        "Decided in Q7. It waits on the maintainers' accounts at the two package indexes.",
+        "PyPI: a maintainer adds a pending trusted publisher for `agent-verifier`, naming this repository and its release workflow. A workflow run then publishes the first release, 0.1.0a1: the core with composition (V2, V12), which runs the checks a user configures and says plainly that it ships none.",
+        "Mojo: a maintainer makes the organisation's channel on prefix.dev. The community channel takes a recipe that builds from public source."
+      ],
+      "done": [
+        "`pip install agent-verifier` installs the release, and the channel exists under the organisation's name."
+      ],
+      "touches": [
+        ".github/workflows/release.yml",
+        "pyproject.toml"
+      ],
+      "tests": [
+        "Packaging"
+      ]
+    },
+    {
+      "id": "V23",
+      "track": "breadth",
+      "size": "M",
+      "title": "Life cycles: stages, artefacts, gates and transitions in configuration, a suite per gate, and life cycles shipped as opt-in packs: development, research, agentic product, dark factory",
+      "goals": [
+        "J1",
+        "N1"
+      ],
+      "needs": [
+        "V5",
+        "V12"
+      ],
+      "what": [
+        "A life cycle is configuration: its stages, the artefacts each stage yields, the gates between stages, and the transitions allowed. Each gate is a suite of verification and validation checks.",
+        "The state of each piece of work (its stage, the gates passed with their evidence) is kept by the monitors of V5, across sessions.",
+        "Four life cycles ship as opt-in packs: `lifecycle-development`, `lifecycle-research`, `lifecycle-product` (an agentic product) and `lifecycle-factory` (a dark factory: no person in the loop, so gates enforce and escalations are findings). None is on unless configuration names it."
+      ],
+      "done": [
+        "A planted transition that skips a gate is caught in each shipped life cycle, and a life cycle written by a user runs with no change to the core."
+      ],
+      "touches": [
+        "src/agent_verifier/lifecycle.py",
+        "packs/lifecycle-development/",
+        "packs/lifecycle-research/",
+        "packs/lifecycle-product/",
+        "packs/lifecycle-factory/"
+      ],
+      "tests": [
+        "Life cycles"
+      ]
+    },
+    {
+      "id": "V24",
+      "track": "breadth",
+      "size": "M",
+      "title": "Documentation: readers of documentation formats, and packs that verify them: OKF bundles, OpenWiki wikis, Markdown, and the others the survey names",
+      "goals": [
+        "O1",
+        "N1"
+      ],
+      "needs": [
+        "V3",
+        "V14",
+        "V19"
+      ],
+      "what": [
+        "A reader interface for documentation formats, so that a format is a pack.",
+        "OKF: each file declares its type in its front matter; links resolve; the trust and freshness fields hold (added in OKF v0.2). The pack follows OKF's current version: AI-XF v0.6.2 already builds on OKF v0.3.",
+        "OpenWiki: the wiki's structure, its checkpoints, and its claims against the code and the evidence (with V8).",
+        "AI-XF (the AI eXchange Format, v0.6.2, MIT; read at `2a283a0` of github.com/DavidROliverBA/ai-xf-format): a strict superset of OKF. Its conformance levels are a setting of its pack: Level 0, the OKF `type`; Level 1, a unique `id` and a root `manifest.ai-xf.yaml`; Level 2, typed links with `rel` and a resolvable `to`, mirrored by body links; Level 3, a namespace and federation-qualified references. The pack also checks its canonical form and content hash. Its validator, `tools/ai-xf-validate.py`, is MIT, and may be adapted with its notice kept.",
+        "Other formats, from the survey (V19)."
+      ],
+      "done": [
+        "A planted OKF file without its type, a dead link, and a stale page are each caught. An AI-XF bundle with an unmirrored link fails at Level 2 and passes at Level 1. A format added by a pack from outside runs with no change to the core."
+      ],
+      "touches": [
+        "packs/docs-okf/",
+        "packs/docs-ai-xf/",
+        "packs/docs-openwiki/",
+        "packs/docs-markdown/"
+      ],
+      "tests": [
+        "Documentation"
+      ]
+    },
+    {
+      "id": "V25",
+      "track": "breadth",
+      "size": "M",
+      "title": "Agent protocols: readers and conformance packs for A2A, A2UI and the others the survey names (MCP, AG-UI)",
+      "goals": [
+        "I1",
+        "N1"
+      ],
+      "needs": [
+        "V6",
+        "V14",
+        "V19"
+      ],
+      "what": [
+        "A reader per protocol and version, with its published schemas.",
+        "Conformance checks: the schema of each message, the protocol's state machines (for example A2A's task life cycle, and A2UI's surfaces), and its security rules (for example, A2UI sends no executable code across the wire).",
+        "The packs check traffic recorded or relayed through an adapter, and never sit in the traffic's path unless configured to."
+      ],
+      "done": [
+        "A planted message that breaks its schema, a task that moves back from completed, and a UI message that carries code are each caught."
+      ],
+      "touches": [
+        "packs/protocol-a2a/",
+        "packs/protocol-a2ui/",
+        "packs/protocol-mcp/"
+      ],
+      "tests": [
+        "Protocols"
+      ]
+    },
+    {
+      "id": "V26",
+      "track": "breadth",
+      "size": "M",
+      "title": "Orchestration: task graphs, delegation and handoffs, holds with time limits, budgets and deadlines, with monitors for lost work, deadlock and starvation",
+      "goals": [
+        "Y1",
+        "N1"
+      ],
+      "needs": [
+        "V5",
+        "V12"
+      ],
+      "what": [
+        "A model of orchestration as events: tasks made, delegated, handed off, taken, released, finished, failed.",
+        "Monitors (V5): a task handed off is picked up; no two agents hold one task; a hold ends or is renewed within its time limit; budgets and deadlines hold; nothing waits in a cycle.",
+        "Adapters for orchestrators, in the survey's order."
+      ],
+      "done": [
+        "Planted lost work, a task held twice, and a cycle of waits are each caught."
+      ],
+      "touches": [
+        "packs/orchestration/",
+        "adapters/orchestrators/"
+      ],
+      "tests": [
+        "Orchestration"
+      ]
+    },
+    {
+      "id": "V27",
+      "track": "breadth",
+      "size": "M",
+      "title": "Sandboxes: checking an agent's use of its sandbox, and running validators that execute code inside one, through a backend that is a pack",
+      "goals": [
+        "Z1",
+        "N1"
+      ],
+      "needs": [
+        "V6",
+        "V17"
+      ],
+      "what": [
+        "A sandbox interface: run this, with these paths, this network and these limits, and report what happened. Backends (a container, a virtual machine, a remote service) are packs.",
+        "A pack that checks an agent's actions stay inside its sandbox and its policy: the paths written, the network reached, the processes started.",
+        "The validators that run code (V17) run it through the sandbox interface, never on the host unless configured to."
+      ],
+      "done": [
+        "A planted write outside the sandbox's paths is caught, and a validator configured for a sandbox never runs on the host."
+      ],
+      "touches": [
+        "src/agent_verifier/sandbox.py",
+        "packs/sandbox-policy/",
+        "packs/sandbox-container/"
+      ],
+      "tests": [
+        "Sandboxes"
+      ]
+    },
+    {
+      "id": "V28",
+      "track": "breadth",
+      "size": "M",
+      "title": "Swarms and swaps: verifying how many agents are managed and organised together (membership, roles, assignment, capacity, conflicts), and how one agent takes over another's work",
+      "goals": [
+        "Y2",
+        "N1"
+      ],
+      "needs": [
+        "V26"
+      ],
+      "what": [
+        "Swarms: who belongs and in what role; each task assigned to one agent able to do it; capacity and budgets per agent; conflicting work on one file or one task; agreement where several agents must agree.",
+        "Swaps: when one agent takes over another's work, the tasks it holds move with it, nothing in flight is lost, and the incoming agent has the context the work needs (a handover's required parts, set in configuration).",
+        "Both are packs on the monitors of V5 and the events of V26."
+      ],
+      "done": [
+        "Planted work assigned to two agents, a task left behind at a swap, and a handover that lacks a required part are each caught."
+      ],
+      "touches": [
+        "packs/swarm/",
+        "packs/handover/"
+      ],
+      "tests": [
+        "Orchestration"
+      ]
+    },
+    {
+      "id": "V29",
+      "track": "breadth",
+      "size": "M",
+      "title": "More life cycles, first wave, as opt-in packs: requirements, work items, dependencies, releases, support tickets, experiments",
+      "goals": [
+        "X8",
+        "J1",
+        "N1"
+      ],
+      "needs": [
+        "V23"
+      ],
+      "what": [
+        "Each life cycle of the first wave in the roadmap's section 2 becomes a pack on V23's machinery: its stages, its gates (each a suite) and its transitions.",
+        "They are the most common in day-to-day work with agents, so an outside profile (V10) can prove them first."
+      ],
+      "done": [
+        "Each pack catches a planted transition that skips its gate, and runs on a recorded example that is synthetic."
+      ],
+      "touches": [
+        "packs/lifecycle-requirements/",
+        "packs/lifecycle-work-item/",
+        "packs/lifecycle-dependency/",
+        "packs/lifecycle-release/",
+        "packs/lifecycle-support/",
+        "packs/lifecycle-experiment/"
+      ],
+      "tests": [
+        "Life cycles"
+      ]
+    },
+    {
+      "id": "V30",
+      "track": "breadth",
+      "size": "M",
+      "title": "More life cycles, second wave, as opt-in packs: models, prompts and agent configurations, agents themselves, evaluation sets, knowledge, decisions, incidents, vulnerabilities, APIs, infrastructure changes, data products, compliance",
+      "goals": [
+        "X8",
+        "J1",
+        "N1"
+      ],
+      "needs": [
+        "V23"
+      ],
+      "what": [
+        "Each life cycle of the second wave in the roadmap's section 2 becomes a pack on V23's machinery.",
+        "They are built in the order that users ask for them. Each is opt-in, and a user's own life cycle needs no pack at all."
+      ],
+      "done": [
+        "Each pack catches a planted transition that skips its gate."
+      ],
+      "touches": [
+        "packs/lifecycle-*/"
+      ],
+      "tests": [
+        "Life cycles"
+      ]
+    },
+    {
+      "id": "V31",
+      "track": "packs",
+      "size": "S",
+      "title": "A disclosure pack: terms listed in a private configuration never appear in a repository's public artefacts (files, commit messages, branch names, issues, pull requests, comments)",
+      "goals": [
+        "X9",
+        "N1"
+      ],
+      "needs": [
+        "V4",
+        "V14"
+      ],
+      "what": [
+        "The terms (names, paths, identifiers) come from a configuration that stays private: the pack ships with no terms at all.",
+        "It scans what a change would publish (its files, its commit messages, its title and body) at a gate, and a text before it is posted.",
+        "Past commits and edited issues keep old text; the pack reports them apart, so that a maintainer can choose how to publish."
+      ],
+      "done": [
+        "A term planted in a file, a commit message and an issue's body is each caught, and with no terms configured the pack finds nothing."
+      ],
+      "touches": [
+        "packs/disclosure/"
+      ],
+      "tests": [
+        "Disclosure",
+        "Packs"
+      ]
+    }
+  ]
+}
