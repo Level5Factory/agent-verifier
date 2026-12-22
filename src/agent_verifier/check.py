@@ -26,6 +26,8 @@ class Check:
             raise ValueError('%s: %r is not a cost class (%s)' % (self.name, self.cost, ', '.join(COSTS)))
         if isinstance(self.reads, str) or not self.reads:
             raise ValueError('%s: reads must be a set of surfaces' % self.name)
+        if isinstance(self.needs, str):
+            raise ValueError('%s: needs must be a tuple of patterns' % self.name)
         odd = sorted(set(self.reads) - set(SURFACES))
         if odd:                                         # it would never run, and nobody would notice
             raise ValueError('%s: %s is no surface (%s)' % (self.name, ', '.join(odd), ', '.join(SURFACES)))

@@ -129,6 +129,7 @@ def _leaf(c):
 
     def step(i, out):
         if i.surface not in reads:
+            out.other += 1
             return
         out.ran += 1
         try:
@@ -145,6 +146,7 @@ def _join(out, sub):
     out.errors += sub.errors
     out.ran += sub.ran
     out.skipped += sub.skipped
+    out.other += sub.other
 
 
 def _asked(fn, i, out, what):
@@ -154,6 +156,18 @@ def _asked(fn, i, out, what):
     except (Exception, SystemExit) as e:
         out.errors.append((what, '%s: %s' % (type(e).__name__, e)))
         return None
+
+
+def _skipper(c):
+    """A step that counts the checks of a suite which would have looked at the input, and were kept from it. The ones
+    for another kind of input are counted apart: they could never have run."""
+    reads = [x.reads for x in checks_in(c)]
+
+    def skip(i, out):
+        fit = sum(i.surface in r for r in reads)
+        out.skipped += fit
+        out.other += len(reads) - fit
+    return skip
 
 
 def _nothing(i, out):
@@ -173,14 +187,15 @@ def _step(c):
                 s(i, out)
         return run_all
     if isinstance(c, Gate):
-        steps = [_step(x) for x in c.items]
+        steps = [(_step(x), _skipper(All(c.items[n + 1:]))) for n, x in enumerate(c.items)]
 
         def run_gate(i, out):
-            for s in steps:
+            for s, skip_rest in steps:
                 sub = Report()
                 s(i, sub)
                 _join(out, sub)
                 if sub.errors or sub.blocks(ENFORCE):
+                    skip_rest(i, out)
                     return
         return run_gate
     if isinstance(c, First):
@@ -195,24 +210,26 @@ def _step(c):
                     return
         return run_first
     if isinstance(c, When):
-        tests, inner = c.tests, _step(c.item)
+        tests, inner, skip = c.tests, _step(c.item), _skipper(c.item)
 
         def run_when(i, out):
             for t in tests:
                 answer = _asked(lambda j, t=t: bool(t(j)), i, out, 'when')
                 if not answer:
-                    out.skipped += answer is not None
+                    if answer is not None:
+                        skip(i, out)
                     return
             inner(i, out)
         return run_when
     if isinstance(c, Each):
-        split, inner = c.split, _step(c.item)
+        split, inner, skip = c.split, _step(c.item), _skipper(c.item)
 
         def run_each(i, out):
             inputs = _asked(lambda j: tuple(split(j)), i, out, 'each')
             if inputs is None:
                 return
-            out.skipped += not inputs
+            if not inputs:
+                skip(i, out)
             for x in inputs:
                 inner(x, out)
         return run_each

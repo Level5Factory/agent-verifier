@@ -61,6 +61,14 @@ def test_a_change(repo):
     assert 'photo.png' in i.tree and i.event == 'x'
 
 
+def test_a_detached_head_needs_the_name_of_its_branch(repo):
+    repo.git('checkout', '-q', '--detach')
+    with pytest.raises(repository.RepositoryError, match='give its name with --branch'):
+        repository.change(str(repo.path))
+    i = repository.change(str(repo.path), branch='lunch')
+    assert [p.text for p in i.parts if p.kind == 'branch'] == ['lunch']
+
+
 def test_what_cannot_be_read_is_named(repo):
     repo.write('still.md', b'\0')
     repo.commit('Make a needed file unreadable')
@@ -355,6 +363,21 @@ def test_a_change_cannot_loosen_its_own_check(run, repo, tmp_path):
     assert run('run', 'x')[0] == 0
     assert run('--config', str(tmp_path / 'trusted'), 'run', 'x')[0] == 1
     assert run('--config', str(tmp_path / 'nowhere'), 'run', 'x')[0] == 4
+
+
+def test_a_check_that_a_setting_brings_needs_fixtures_too(run, repo):
+    repo.write('checks.py', (PACK % 'True').replace("frozenset({'change', 'message'}))]", "frozenset({'change', 'message'}))] + s['more'] * [\n"
+               "        Check('kitchen.more', lambda i: [], frozenset({'change'}))]").replace('checks, fix', "checks, {'more': 0}, fix"))
+    assert run('test')[0] == 0
+    with open(repo.path / 'verifier.toml', 'a') as f:
+        f.write('[pack.kitchen.settings]\nmore = 1\n')
+    code, out = run('test')
+    assert code == 1 and 'kitchen.more has no fixture that it must find' in out and 'kitchen.more has no fixture that it must leave' in out
+
+
+def test_the_branch_can_be_given(run, repo):
+    repo.git('checkout', '-q', '--detach')
+    assert run('run', 'x')[0] == 2 and run('run', 'x', '--branch', 'lunch')[0] == 0
 
 
 def test_packs(run, repo):

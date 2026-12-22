@@ -37,10 +37,10 @@ def as_text(report, unread=(), level=ENFORCE):
         lines.append('not checked, because not text, a link, a submodule or too large: %d' % len(unread))
         lines += ['    %s' % _name(name) for name in unread]
     shadow = sum(f.level == SHADOW for f in report.findings)
-    lines.append('%s: %d check(s) ran, %d finding(s)%s%s' % (
-        report.outcome(level), report.ran, len(report.findings) - shadow,
-        ', %d in shadow' % shadow if shadow else '',
-        ', %d check(s) could not finish' % len(report.errors) if report.errors else ''))
+    lines.append('%s: %d check(s) ran, %d finding(s)' % (report.outcome(level), report.ran, len(report.findings) - shadow)
+                 + ''.join(', ' + what % n for n, what in (
+                     (shadow, '%d in shadow'), (len(report.errors), '%d check(s) could not finish'),
+                     (report.skipped, '%d skipped by a guard or a gate'), (report.other, '%d for another kind of input')) if n))
     return '\n'.join(lines)
 
 
@@ -49,6 +49,8 @@ def as_json(report, unread=(), level=ENFORCE):
         'version': 1,
         'outcome': report.outcome(level),
         'ran': report.ran,
+        'skipped': report.skipped,
+        'other': report.other,
         'findings': [{'rule': f.rule, 'level': LEVELS[f.level], 'where': f.where, 'line': f.line, 'why': f.why,
                       'fix': f.fix} for f in report.findings],
         'errors': [{'check': c, 'error': e} for c, e in report.errors],

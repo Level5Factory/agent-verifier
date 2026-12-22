@@ -1,6 +1,6 @@
 """The command `verify`.
 
-    verify run EVENT [--base REF | --all | --push | --message FILE...]
+    verify run EVENT [--base REF [--branch NAME] | --all | --push | --message FILE...]
                           check a change, the whole repository, a push, or texts about to be sent
     verify test [PACK...] run the fixtures of the packs, those that suites name when none is given
     verify packs          the packs installed, and the packs configured
@@ -31,6 +31,7 @@ def _parser():
     what.add_argument('--all', action='store_true', help='check every file of the repository')
     what.add_argument('--push', action='store_true', help='check a push, read as git gives it to a pre-push hook')
     what.add_argument('--message', nargs='+', metavar='FILE', help='check texts about to be sent (- is standard input)')
+    run.add_argument('--branch', help='the name of the branch, where git does not know it because HEAD is detached')
     run.add_argument('--format', choices=('text', 'json'), default='text')
     run.add_argument('--fail-on', choices=LEVELS[1:], default='enforce', help='the lowest level that fails the run')
     test = sub.add_parser('test', help='run the fixtures of packs')
@@ -62,7 +63,7 @@ def _run(args, conf):
         i = repository.repository(args.root, args.event)
     else:
         needs = sorted({n for c in compose.checks_in(suite) for n in c.needs})
-        i = repository.change(args.root, args.base, args.event, needs)
+        i = repository.change(args.root, args.base, args.event, needs, args.branch)
     report, level = compose.compile_plan(suite)(i), level_number(args.fail_on)
     show = output.as_json if args.format == 'json' else output.as_text
     _say(show(report, i.unread, level))
@@ -81,7 +82,7 @@ def _test(args, conf):
     for name in names:
         pack = config.pack(conf, name)
         count += len(pack.fixtures)
-        for line in fixtures.problems(pack):
+        for line in fixtures.problems(pack, conf.packs.get(name, {}).get('settings')):
             bad += 1
             _say(line)
     _say('fixtures: %d pack(s), %d fixture(s), %d problem(s)' % (len(names), count, bad))

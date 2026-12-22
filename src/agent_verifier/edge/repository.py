@@ -134,12 +134,16 @@ def repository(root='.', event=''):
                  unread=tuple(unread))
 
 
-def change(root='.', base='main', event='', needs=()):
+def change(root='.', base='main', event='', needs=(), branch=None):
     """What the current branch would add to `base`: each changed file as it stands in the working tree with the text it
     replaces, each commit message, and the branch's name. A deleted file has an empty text, and one that was not text
     leaves nothing to look at. A file that matches `needs` comes too when it has not changed, and then the text it
     replaces is its own. What is not text is named in `unread`, and a file that a sparse checkout leaves out comes from
-    git's index."""
+    git's index. `branch` is the branch's name, which must be given where HEAD is detached."""
+    if branch is None:
+        branch = _git(root, 'rev-parse', '--abbrev-ref', 'HEAD').strip()
+        if branch == 'HEAD':                            # a check of names would find nothing, and pass
+            raise RepositoryError('HEAD is detached, so git does not know the branch: give its name with --branch')
     start = _git(root, 'merge-base', base, 'HEAD').strip()
     files, out, tree = _standing(root)
     parts, unread = [], []
@@ -167,9 +171,7 @@ def change(root='.', base='main', event='', needs=()):
     for record in filter(None, log.split('\0')):        # the one byte that no message can hold
         sha, _, text = record.partition('\n')
         parts.append(Part('commit %s' % sha[:9], text, kind='commit'))
-    branch = _git(root, 'rev-parse', '--abbrev-ref', 'HEAD').strip()
-    if branch != 'HEAD':
-        parts.append(Part('branch', branch, kind='branch'))
+    parts.append(Part('branch', branch, kind='branch'))
     return Input('change', tuple(parts), event=event, source=root, time_ns=time.time_ns(), tree=tree,
                  unread=tuple(unread))
 

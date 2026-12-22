@@ -161,10 +161,21 @@ def test_first_takes_the_first_in_which_a_check_runs():
     (when(broken, LEAVES[1]), 'unchecked'), (each(broken, LEAVES[1]), 'unchecked'), (first(when(broken, LEAVES[1])), 'unchecked'),
     (first(when(broken, LEAVES[1]), LEAVES[1]), 'unchecked'), (first(LEAVES[6], LEAVES[6]), 'unchecked'),
     (first(when(has('y'), LEAVES[3]), when(has('z'), LEAVES[3])), 'pass'), (when(lambda i: None, LEAVES[3]), 'pass'),
+    (when(has('z'), LEAVES[6]), 'unchecked'), (first(when(has('z'), LEAVES[6]), LEAVES[6]), 'unchecked'),
+    (each(lambda i: [], LEAVES[1]), 'pass'), (each(lambda i: [], LEAVES[6]), 'unchecked'),
     (when(has('z'), empty), 'unchecked'), (each(parts, empty), 'unchecked'),
 ])
 def test_outcome(c, outcome):
     assert compile_plan(c)(Input('change', (Part('f', 'bd'),))).outcome() == outcome
+
+
+def test_every_check_is_counted_once():
+    i = Input('change', (Part('f', 'bd'),))
+    b, d, other = LEAVES[1], LEAVES[3], LEAVES[6]
+    for c, counts in ((all_(b, other, when(has('z'), all_(b, d, other))), (1, 2, 2)), (gate(b, d, b, other), (2, 1, 1)),
+                      (gate(when(broken, b), d), (0, 1, 0)), (each(lambda i: [], all_(b, other)), (0, 1, 1))):
+        out = compile_plan(c)(i)
+        assert (out.ran, out.skipped, out.other) == counts
 
 
 def test_what_is_no_check_is_refused():
@@ -178,3 +189,5 @@ def test_what_is_no_check_is_refused():
         Check('t.x', broken, frozenset({'change', 'mesage'}))
     with pytest.raises(ValueError):
         Check('t.x', broken, CHANGE, cost='free')
+    with pytest.raises(ValueError):
+        Check('t.x', broken, CHANGE, needs='AGENTS.md')

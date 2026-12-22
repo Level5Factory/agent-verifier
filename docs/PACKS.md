@@ -27,7 +27,7 @@ all = ["my-pack"]
 
 ```sh
 verify run pre-merge                    # what this branch adds to main
-verify run pre-merge --all              # every file
+verify run pre-merge --all              # every file, without commit messages and the branch's name
 verify run reply --message draft.md     # a text about to be sent
 verify test                             # the fixtures of the packs in use
 verify --config ../trusted run pre-merge     # verifier.toml and its packs from another folder
@@ -41,6 +41,8 @@ exec verify run pre-push --push
 ```
 
 `src/agent_verifier/config.py` describes every key at its top.
+
+A change is read from the working tree. So commit or put aside what is not part of it, before the answer decides a push or a merge. On a build server, where HEAD is detached, give the branch's name with `--branch`.
 
 | Exit code | Meaning |
 | --- | --- |

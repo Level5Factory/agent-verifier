@@ -9,8 +9,10 @@
 
   ```sh
   git worktree add ../trusted origin/main
-  verify --config ../trusted run pre-merge --base origin/main
+  verify --config ../trusted run pre-merge --base origin/main --branch "$BRANCH"
   ```
+
+  `BRANCH` holds the name of the change's branch, which git does not know where a build server checks out a commit.
 
   The change's own `verifier.toml` and packs are then checked like any other file, and not run. Start it as `verify`, not as `python -m agent_verifier`, which would import modules from the current folder. Give the run no secrets.
 - A check that finds nothing proves nothing beyond what it looks for.
