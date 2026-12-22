@@ -25,7 +25,7 @@ import unicodedata
 from dataclasses import dataclass, field, replace
 
 from agent_verifier import ENFORCE, WARN, Check, Finding, Fixture, Input, Pack, Part, ToolCall
-from agent_verifier.match import matches
+from agent_verifier.match import idle, matches
 
 VARIABLE = 'AGENT_VERIFIER_DISCLOSURE'
 PLAIN = re.compile(r'[\w \-/@#%&=~:;,<>!"\']+', re.A)     # a pattern that means just what it says, which is looked for much faster
@@ -172,6 +172,8 @@ PLACES = {'branch': 'in the name', 'person': 'in who made it', 'header': 'in its
 
 
 def checks(s):
+    if idle(s['seen']):
+        raise ValueError('seen: %s matches no file' % ', '.join(idle(s['seen'])))
     private = listed()
     lists = [read('settings.terms', s['terms']), *private]
 

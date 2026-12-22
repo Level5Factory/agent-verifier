@@ -66,6 +66,9 @@ def workloads():
                                                             Part('notes.md', rows)), tree=frozenset(['plan.json', 'notes.md'])), CALL_MS),
         'one life cycle of 4 KB written': (all_(*checks('lifecycle-definition', adoption=['lifecycle-adoption.yaml'])), cycle, CALL_MS),
         'a push of 20 branches': (push, Input('push', refs), CALL_MS),
+        'a push of 100 commits that two have read': (all_(*checks('readings', by=['one', 'two'])), Input(
+            'commits', tuple(Part('commit %d' % n, 'x', 'commit', commit=str(n)) for n in range(100)),
+            notes={str(n): (('one', 'nothing found'), ('two', 'nothing found')) for n in range(100)}), CALL_MS),
     }
 
 
