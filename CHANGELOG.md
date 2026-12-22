@@ -13,4 +13,4 @@ Versions follow [Semantic Versioning](https://semver.org). While the version is 
 - Six packs: `licences`, `disclosure`, `git-safety`, `plans`, `guidance` and `records`. Each is off until a suite names it.
 - The benchmarks, with the architecture's bounds as gates.
 - The pack author's guide and a template.
-- The pack interface is 1.2, with the surface `commits`: what a push sends, commit by commit, and with `--history` every commit that the clone has. No run follows git's replace refs and grafts any more, as they show another history than the one that is sent.
+- The pack interface is 1.2, with the surface `commits`: what a push sends, commit by commit, and with `--history` every commit that the clone has. `--push` takes the remote and its address, so the event comes before it. No run follows git's replace refs and grafts any more, as they show another history than the one that is sent.

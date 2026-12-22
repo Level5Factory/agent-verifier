@@ -760,7 +760,8 @@ def test_what_is_no_plain_file(shop, monkeypatch):
     ('\ufeffcaf\xe9'.encode('utf-16-be'), 'file', ['caf\xe9']), ('\ufeffcaf\xe9'.encode('utf-32-be'), 'file', ['caf\xe9']),
     (b'\0Salt \xff caf\xc3\xa9', 'data', ['Salt', 'caf\xe9']), (b'\xff\xfex', 'data', ['x']), ('\ufeffcaf\xe9\n'.encode('utf-32'), 'file', ['caf\xe9']),
     ('caf\xe9\n'.encode('utf-16') + b'more\n', 'data', ['caf\xe9', 'more']), ('caf\xe9\n'.encode('utf-16') + b'more', 'data', ['caf\xe9', 'more']),
-    *(('Caf\xe9 \u0421\u043e\u043b\u044c'.encode(x), 'data', ['Caf\xe9 \u0421\u043e\u043b\u044c']) for x in ('utf-16-le', 'utf-16-be', 'utf-32-le', 'utf-32-be'))])
+    *(('Caf\xe9 \u0421\u043e\u043b\u044c'.encode(x), 'data', ['Caf\xe9 \u0421\u043e\u043b\u044c']) for x in ('utf-16-le', 'utf-16-be', 'utf-32-le', 'utf-32-be')),
+    *((b'x' * n + 'Salt \u0421\u043e\u043b\u044c'.encode(x), 'data', ['Salt \u0421\u043e\u043b\u044c']) for x in ('utf-16-le', 'utf-16-be') for n in (8192, 8193))])
 def test_a_word_is_there_in_one_reading_of_a_file(shop, data, kind, words):
     shop.write('a', data)
     shop.commit('Add')

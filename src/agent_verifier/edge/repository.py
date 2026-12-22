@@ -380,9 +380,10 @@ def _changed(root, commits):
 
 def _readings(data):
     """(kind, text) for each way to read what git keeps, so that a word is there in one of them. What is no plain text comes as
-    its mark says, if it has one, and also as UTF-8, as UTF-16 in both orders, byte by byte, and as UTF-32 where that can be."""
+    its mark says, if it has one, and also as UTF-8, byte by byte, as UTF-16 in both orders, from the first byte and from the
+    second, because it can follow other text, and as UTF-32 where all of it can be that."""
     marked = next((coding for mark, coding in MARKS if data.startswith(mark)), None)
-    text, out = None if marked else _decode(data), []
+    text, out = None if marked or b'\0' in data else _decode(data), []         # text in UTF-16 can be good UTF-8 with zeros
     if text is not None:
         return [('file', text)]
     if marked:
@@ -392,8 +393,11 @@ def _readings(data):
             out.append(('data', data.decode(marked, 'replace')))
         if out[0][0] == 'file' and not PLAIN.search(data):
             return out
-    wide = ('utf-32-le', 'utf-32-be') if data.count(0) * 4 >= len(data) else ()       # each sign has a zero there
-    return list(dict.fromkeys([*out, *(('data', data.decode(x, 'replace')) for x in ('utf-8', 'utf-16-le', 'utf-16-be', 'latin-1', *wide))]))
+    out += [('data', data.decode(x, 'replace')) for x in ('utf-8', 'latin-1')]
+    out += [('data', data[start:].decode(x, 'replace')) for x in ('utf-16-le', 'utf-16-be') for start in (0, 1)]
+    if data.count(0) * 4 >= len(data):                  # each sign has a zero there
+        out += [('data', data.decode(x, 'replace')) for x in ('utf-32-le', 'utf-32-be')]
+    return list(dict.fromkeys(out))
 
 
 def _groups(changed, sizes, seen):
