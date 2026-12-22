@@ -30,6 +30,7 @@ verify run pre-merge                    # what this branch adds to main
 verify run pre-merge --all              # every file
 verify run reply --message draft.md     # a text about to be sent
 verify test                             # the fixtures of the packs in use
+verify --config ../trusted run pre-merge     # verifier.toml and its packs from another folder
 ```
 
 For a suite named `pre-push`, as git's hook in `.git/hooks/pre-push`:

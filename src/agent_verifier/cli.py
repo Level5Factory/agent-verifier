@@ -19,7 +19,9 @@ from agent_verifier.model import LEVELS, level_number
 def _parser():
     p = argparse.ArgumentParser(prog='verify', description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--root', default='.', help='the repository, which holds verifier.toml')
+    p.add_argument('--root', default='.', help='the repository to check')
+    p.add_argument('--config', metavar='FOLDER', help='the folder that holds verifier.toml, and that the paths in it start '
+                   'from (default: the repository to check)')
     sub = p.add_subparsers(dest='command', required=True)
     run = sub.add_parser('run', help='run the suite of an event')
     run.add_argument('event')
@@ -89,12 +91,13 @@ def _packs(conf):
 
 def main(argv=None):
     args = _parser().parse_args(argv)
+    home = args.root if args.config is None else args.config
     try:
-        conf = config.load(args.root)
+        conf = config.load(home)
         if args.command == 'packs':
             return _packs(conf)
         if conf is None:
-            return _nothing('there is no %s in %s' % (config.NAME, args.root))
+            return _nothing('there is no %s in %s' % (config.NAME, home))
         return _run(args, conf) if args.command == 'run' else _test(args, conf)
     except (config.ConfigError, ext.PackError, repository.RepositoryError, OSError, UnicodeDecodeError) as e:
         print('verify: %s' % e, file=sys.stderr)

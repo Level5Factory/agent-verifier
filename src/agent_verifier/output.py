@@ -1,5 +1,6 @@
 """A report as text for people and as JSON for programs, and the exit codes."""
 import json
+import re
 
 from agent_verifier.model import ENFORCE, LEVELS, SHADOW
 
@@ -11,8 +12,16 @@ def exit_code(report, level=ENFORCE):
     return CODES[report.outcome(level)]
 
 
-def _where(f):
-    return '%s:%d' % (f.where, f.line) if f.line else f.where
+def _plain(text):
+    """The text on one line. What cannot be printed is written out, so that no name or message can add a line of its own
+    or steer the terminal."""
+    return ''.join(c if c.isprintable() else c.encode('unicode_escape', 'surrogatepass').decode() for c in text)
+
+
+def _name(text):
+    """A name to begin a line with. Some hosts take a line that begins with a sign as a command, so that one is quoted."""
+    text = _plain(text)
+    return text if re.match(r'[\w./-]', text) else '"%s"' % text
 
 
 def as_text(report, unread=(), level=ENFORCE):
@@ -20,13 +29,13 @@ def as_text(report, unread=(), level=ENFORCE):
     for f in report.findings:
         if f.level == SHADOW:
             continue
-        lines.append('%s: %s: %s [%s]' % (_where(f), LEVELS[f.level], f.why, f.rule))
+        lines.append('%s%s: %s: %s [%s]' % (_name(f.where), ':%d' % f.line if f.line else '', LEVELS[f.level], _plain(f.why), _plain(f.rule)))
         if f.fix:
-            lines.append('    fix: %s' % f.fix)
-    lines += ['%s could not finish: %s' % e for e in report.errors]
+            lines.append('    fix: %s' % _plain(f.fix))
+    lines += ['%s could not finish: %s' % (_name(name), _plain(error)) for name, error in report.errors]
     if unread:
-        lines.append('not checked, because not text, a link, a submodule or too large: %d, %s' % (
-            len(unread), ', '.join(unread[:5]) + (', ...' if len(unread) > 5 else '')))
+        lines.append('not checked, because not text, a link, a submodule or too large: %d' % len(unread))
+        lines += ['    %s' % _name(name) for name in unread]
     shadow = sum(f.level == SHADOW for f in report.findings)
     lines.append('%s: %d check(s) ran, %d finding(s)%s%s' % (
         report.outcome(level), report.ran, len(report.findings) - shadow,

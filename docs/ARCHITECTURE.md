@@ -5,7 +5,7 @@
 | Where it lives | This file, `docs/ARCHITECTURE.md` in [Level5Factory/agent-verifier](https://github.com/Level5Factory/agent-verifier). |
 | Issue | #1 (V1) |
 | Goals | [`docs/ROADMAP.md`](ROADMAP.md), section 1 |
-| State | version 0.4, for review by a contributor who did not write it (V1). A first core runs ([`PACKS.md`](PACKS.md)), and it may change with the review. |
+| State | version 0.4, for review by a contributor who did not write it (V1). Of what is described here, only a first core exists: the check interface and the combinators (section 5.8), suites from `verifier.toml`, packs, and the command line as section 6 marks it. [`PACKS.md`](PACKS.md) describes it as it is. It may change with the review. |
 
 ## 1. What it is for
 
@@ -200,32 +200,32 @@ For an input, the planner takes the rules of its kinds and, for each, the probab
 | Combinator | Meaning |
 | --- | --- |
 | `all(a, b, ...)` | every check runs; the findings are joined |
-| `gate(a, b)` | `b` runs only when `a` found nothing at the level `enforce` (a merge gate: tests before merge) |
+| `gate(a, b)` | `b` runs only when `a` finished and found nothing at the level `enforce` (a merge gate: tests before merge) |
 | `when(p, a)` | `a` runs only where `p` holds: a kind, a path, a repository, an event |
 | `each(part, a)` | `a` runs on each part: an item of a message, a changed file, a dependency |
-| `first(a, b, ...)` | the first check that applies runs (a fallback) |
+| `first(a, b, ...)` | the first in which a check runs is the only one that does (a fallback) |
 | `at(level, a)` | `a` with its findings raised or lowered to a level (shadow, warn, ask, enforce) |
 
 - **Suites from configuration.** A repository declares its suites in `verifier.toml`, one per event, from named packs and its own checks: a module with the same interface, found by its name. For example: `[suite.pre-merge] all = ["licences", "secrets", "plans"]`.
 - **The laws.** Each is a property test over generated checks and inputs:
   - `all` is associative and commutative, with the empty check as its unit; findings are compared in a fixed order;
-  - `gate` is associative;
+  - `gate` and `first` are associative;
   - `when(p, when(q, a))` equals `when(p and q, a)`;
-  - `each` distributes over `all`.
+  - `each` and `when` distribute over `all`.
 
   The laws make a suite's meaning independent of how it was grouped, so suites can be split, merged and run in parallel safely.
 - **Across the port.** The Mojo port keeps the interface, so a suite may hold ported checks and Python ones.
 
 ## 6. The surfaces
 
-| Surface | Use |
-| --- | --- |
-| Command line | `verify run EVENT` (a change, a whole repository, a push or a message), `verify test` (the fixtures), `verify packs`; to come: `verify record URL`, `verify lint`, `verify bench` |
-| Agent hooks | before a tool runs, after it, and at the end of a turn, in the harnesses that offer them (Claude Code first). A hook answers allow, warn, ask or deny with a fix. A resident process answers, so no start-up cost falls on each call; if it is not running, a one-shot process does the same work more slowly. |
-| Git hooks and CI | the repository's rules on commits and change requests, run locally first and in CI where the project runs it. The checks of section 1.1 run here at their events. |
-| Library | `agent_verifier.check(input) -> [Finding]`; a team's profile calls it in place of its own scripts |
-| Harness protocol | any harness: an event in (before a tool, after it, a message, a turn's end) and a decision out (allow, warn, ask, deny, with findings), as JSON over standard input and output, answered by the resident process |
-| Outputs | findings as JSON and SARIF, with documented exit codes |
+| Surface | Use | State |
+| --- | --- | --- |
+| Command line | `verify run EVENT` (a change, a whole repository, a push or a message), `verify test` (the fixtures), `verify packs`; planned: `verify record URL`, `verify lint`, `verify bench` | `run`, `test` and `packs` work |
+| Agent hooks | before a tool runs, after it, and at the end of a turn, in the harnesses that offer them (Claude Code first). A hook answers allow, warn, ask or deny with a fix. A resident process answers, so no start-up cost falls on each call; if it is not running, a one-shot process does the same work more slowly. | planned |
+| Git hooks and CI | the repository's rules on commits and change requests, run locally first and in CI where the project runs it. The checks of section 1.1 run here at their events. | the command works in both; nothing sets it up yet |
+| Library | `agent_verifier.check(input) -> [Finding]`; a team's profile calls it in place of its own scripts | planned |
+| Harness protocol | any harness: an event in (before a tool, after it, a message, a turn's end) and a decision out (allow, warn, ask, deny, with findings), as JSON over standard input and output, answered by the resident process | planned |
+| Outputs | findings as text, JSON and SARIF, with documented exit codes | text, JSON and exit codes work; SARIF is planned |
 
 ## 7. Speed, and the Mojo port
 

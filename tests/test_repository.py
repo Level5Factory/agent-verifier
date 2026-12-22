@@ -141,6 +141,46 @@ def test_a_large_file_is_named_and_not_read(repo, monkeypatch):
     assert 'five.md' in files(i) and i.unread == ('six.md', 'still.md')
 
 
+def test_a_file_that_a_sparse_checkout_leaves_out(repo):
+    repo.write('far/old.md', 'Far\n')
+    repo.write('far/photo.png', b'\0')
+    repo.commit('Add far')
+    repo.git('checkout', '-q', '-b', 'lunch')
+    repo.write('far/old.md', 'Far, with salt\n')
+    repo.write('far/new.md', 'Salt\n')
+    repo.write('far/new.png', b'\0')
+    repo.commit('Change far')
+    repo.git('sparse-checkout', 'set', '--no-cone', '/*', '!/far/')
+    assert not (repo.path / 'far').exists()
+    i = repository.change(str(repo.path), needs=['far/*'])
+    assert files(i) == {'far/old.md': ('Far, with salt\n', 'Far\n'), 'far/new.md': ('Salt\n', None)}
+    assert i.unread == ('far/new.png', 'far/photo.png')
+    whole = repository.repository(str(repo.path))
+    assert files(whole)['far/new.md'] == ('Salt\n', None) and whole.unread == ('far/new.png', 'far/photo.png')
+
+
+def test_a_branch_cannot_hide_its_submodule(repo):
+    repo.git('checkout', '-q', '-b', 'lunch')
+    repo.write('.gitmodules', '[submodule "lib"]\n\tpath = lib\n\turl = https://example.com/lib\n\tignore = all\n')
+    repo.git('add', '.gitmodules')
+    submodule(repo, 'lib')
+    assert repository.change(str(repo.path)).unread == ('lib',)
+
+
+def test_the_old_text(repo, monkeypatch):
+    many = {'n%d.md' % n: ('%d\n' % n) * n for n in range(1, 40)}          # of many lengths, as one answer of git holds them all
+    for name, text in {**many, 'same.md': many['n7.md'], 'empty.md': '', 'large.md': 'x' * 200, 'photo.png': 'a\0'}.items():
+        repo.write(name, text)
+    repo.commit('Add many')
+    repo.git('checkout', '-q', '-b', 'lunch')
+    monkeypatch.setattr(repository, 'LARGEST', 150)
+    for name in [*many, 'same.md', 'empty.md', 'large.md', 'photo.png']:
+        repo.write(name, 'New')
+    got = files(repository.change(str(repo.path)))
+    assert got == {**{name: ('New', text) for name, text in many.items()}, 'same.md': ('New', many['n7.md']),
+                   'empty.md': ('New', ''), 'large.md': ('New', None), 'photo.png': ('New', None)}
+
+
 def test_a_folder_inside_a_repository_is_refused(repo):
     repo.write('a/b.md', 'Deep\n')
     for look in (repository.change, repository.repository):
@@ -257,6 +297,34 @@ def test_fixtures(run, repo):
     repo.write('checks.py', "from agent_verifier import Pack\npack = Pack('kitchen', (1, 0), lambda s: [])\n")
     code, out = run('test', 'kitchen')
     assert code == 1 and 'makes no check' in out
+
+
+def test_the_output_names_every_file_that_was_not_checked(run, repo):
+    for n in range(9):
+        repo.write('photo%d.png' % n, b'\0')
+    code, out = run('run', 'x')
+    assert code == 0 and all('photo%d.png\n' % n in out for n in range(9))
+    assert json.loads(run('run', 'x', '--format', 'json')[1])['unread'] == ['photo%d.png' % n for n in range(9)]
+
+
+def test_no_name_adds_a_line_or_a_command(run, repo):
+    for name in ('a\npass: 5 check(s) ran.md', '::warning::x.md', 'b\x1b[2J.md'):
+        repo.write(name, 'Salt')
+        repo.write(name + '.png', b'\0')
+    _, out = run('run', 'x')
+    lines = [line.strip() for line in out.splitlines()]
+    assert '\x1b' not in out and not any(line.startswith(('::', 'pass: 5')) for line in lines)
+    assert 'a\\npass: 5 check(s) ran.md.png' in lines and '"::warning::x.md.png"' in lines
+
+
+def test_a_change_cannot_loosen_its_own_check(run, repo, tmp_path):
+    repo.git('worktree', 'add', '-q', str(tmp_path / 'trusted'), 'main')
+    repo.write('checks.py', "from agent_verifier import Check, Pack\n"
+               "pack = Pack('kitchen', (1, 0), lambda s: [Check('kitchen.salt', lambda i: [], frozenset({'change'}))])\n")
+    repo.write('soup.md', 'Salt\n')
+    assert run('run', 'x')[0] == 0
+    assert run('--config', str(tmp_path / 'trusted'), 'run', 'x')[0] == 1
+    assert run('--config', str(tmp_path / 'nowhere'), 'run', 'x')[0] == 4
 
 
 def test_packs(run, repo):
