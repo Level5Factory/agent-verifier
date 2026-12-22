@@ -14,7 +14,7 @@ from agent_verifier import cli, serve
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src')
 PACK = '''
-import os, subprocess, sys, time
+import os, stat, subprocess, sys, threading, time
 print('loading')
 from agent_verifier import ENFORCE, Check, Finding, Pack
 with open(os.path.join(os.path.dirname(__file__), 'words.txt')) as f:
@@ -25,12 +25,24 @@ def said(i):
     for p in i.parts:
         if p.text == 'die': print('dying'); os._exit(7)
         if p.text == 'leave': os._exit(0)
-        if p.text == 'late': time.sleep(1.4); os._exit(0)
+        if p.text == 'thread': threading.Thread(target=time.sleep, args=(30,)).start()
+        if p.text == 'behind': os.system('sleep 30 &')
+        if p.text in ('fork', 'fork and fail'):
+            if child := os.fork(): os.waitpid(child, 0)
+            elif p.text == 'fork': sys.exit(0)
+            else: raise ValueError('in the child')
+        if p.text == 'half':                            # of an answer
+            for n in range(3, 99):
+                try: stat.S_ISSOCK(os.fstat(n).st_mode) and os.write(n, bytes([0, 0, 0, 99]))
+                except OSError: pass
+            time.sleep(30)
         if p.text == 'exit': sys.exit(1)
         if p.text == 'print': print('printed', flush=True); os.system('echo printed')
         if p.text == 'command': subprocess.run([sys.executable, '-c', 'import os, time; print(os.getpid(), flush=True); time.sleep(60)'])
         if p.text == 'edit':
             with open(sys.modules['more_words'].__file__, 'w') as f: f.write('words = ["something else"]')
+        if p.text == 'import': import later; later.change()
+        if p.text == 'folder': os.chdir('/')
         if p.text == 'read': subprocess.run([sys.executable, '-c', 'import sys; sys.stdin.read()'])
         if p.text == 'safe' and os.environ.get('PYTHONSAFEPATH'): yield Finding('words.said', p.name, 'another environment', level=ENFORCE)
         while p.text == 'loop': pass
@@ -85,7 +97,7 @@ def test_it_answers_each_line_as_decide_does(home):
 
 @pytest.mark.parametrize('text, said, why', [
     ('die', 'loading\ndying\n', 'the process of the checks ended before it answered (exit code 7)'),
-    ('leave', 'loading\nloading\n', 'the process of the checks ended before it answered (exit code 0)'),
+    ('leave', 'loading\n', 'the process of the checks ended before it answered (exit code 0)'),
     ('loop', 'loading\n', 'no answer within 2 seconds')])
 def test_a_check_that_takes_the_process_down_costs_one_answer(ask, capfd, text, said, why):
     assert ask(text) == (None, 'unchecked', why)
@@ -117,10 +129,24 @@ def test_a_pack_that_takes_the_process_down_as_it_loads_costs_only_its_own_event
     assert [ask(x)[0] for x in (CALL, message, CALL)] == ['deny', None, 'deny']
 
 
-def test_an_event_has_one_limit(ask):
-    start = time.monotonic()
-    assert ask('late')[1:] == ('unchecked', 'no answer within 2 seconds')      # it ends the process after most of the limit, each time
-    assert time.monotonic() - start < 3
+@pytest.mark.skipif(sys.platform == 'win32', reason='only POSIX has sockets for pipes, and can split a process')
+def test_what_a_check_does_to_its_process_reaches_no_other_event(home, ask):
+    assert ask('half') == (None, 'unchecked', 'no answer within 2 seconds')
+    for text in ('fork', 'fork and fail'):
+        assert (ask(text)[0], ask('a secret')[0], ask('Hi')[0]) == ('allow', 'deny', 'allow')
+    assert ask('thread')[0] == 'allow'                  # which goes on, so that the process cannot end by itself
+    (home / 'words.txt').write_text('Hi there')
+    assert (ask('Hi')[0], ask('behind')[0]) == ('deny', 'allow')
+    ask.server.worker.process.kill()
+    ask.server.worker.process.join()
+    assert ask('Hi')[0] == 'deny'
+
+
+def test_a_module_that_loads_while_the_files_are_compared(monkeypatch):
+    watch = object.__new__(serve.Watch)                 # without the hook, which would stay in this process
+    watch.files = {'a': 1, 'b': 1}
+    monkeypatch.setattr(serve, '_state', lambda path: watch.files.setdefault(path + 'x', 1))
+    assert not watch.changed()
 
 
 def test_no_event_at_all(home):
@@ -158,12 +184,65 @@ def test_what_changes_is_read_again(home, ask):
 
 
 def test_a_module_from_the_cache_of_python_counts_too(home, ask):
-    (home / 'words.py').write_text(PACK.replace('import os, subprocess, sys, time\n', 'import os, subprocess, sys, time\nsys.path.insert(0, os.path.dirname(__file__))\nimport more_words\n')
+    (home / 'words.py').write_text(PACK.replace('import os, stat, subprocess, sys, threading, time\n', 'import os, stat, subprocess, sys, threading, time\nsys.path.insert(0, os.path.dirname(__file__))\nimport more_words\n')
                                    .replace('f.read().split()', 'more_words.words'))
     (home / 'more_words.py').write_text('words = ["edit"]\n')
     py_compile.compile(str(home / 'more_words.py'))     # so that the source is not opened
     assert ask('edit')[0] == 'deny'                     # the check changes the file, which has been loaded by then
     assert ask('edit')[0] == 'allow'
+
+
+@pytest.mark.parametrize('cached', [False, True])
+def test_a_module_that_a_check_changes_after_it_loads_it_counts_too(home, ask, monkeypatch, cached):
+    monkeypatch.syspath_prepend(home)                   # the worker gets the same path
+    source = 'def change():\n    with open(__file__, "w") as f: f.write("def change(): raise ValueError(\'changed\')")\n'
+    (home / 'later.py').write_text(source)
+    if cached:
+        py_compile.compile(str(home / 'later.py'))
+    assert ask('import')[0] == 'allow'
+    assert ask('import')[2] == 'words.said could not finish: ValueError: changed'
+
+
+def test_a_check_that_goes_to_another_folder(home, monkeypatch):
+    (home / 'verifier.toml').write_text(CONF.replace('"words.py"', json.dumps(str(home / 'words.py'))) + '[pack.other]\npath = "other.py"\n[suite.message]\nall = ["other"]\n')
+    (home / 'other.py').write_text(PACK.replace("Pack('words'", "Pack('other'").replace('words.said', 'other.said'))
+    server = serve.Server(os.curdir, limit=5)
+    monkeypatch.chdir(home)
+    try:
+        assert json.loads(server.answer(said('folder')))['decision'] == 'allow'
+        assert json.loads(server.answer(b'{"event": "message", "role": "user", "text": "a secret"}'))['decision'] == 'deny'
+    finally:
+        server.end()
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='a folder in use stays there')
+def test_the_folder_it_was_started_in_may_go(home, tmp_path_factory, monkeypatch):
+    here = tmp_path_factory.mktemp('here')
+    monkeypatch.chdir(here)
+    server = serve.Server(str(home), limit=5)
+    try:
+        for _ in range(2):
+            assert json.loads(server.answer(CALL))['decision'] == 'deny'
+            if here.exists():
+                here.rmdir()
+    finally:
+        server.end()
+
+
+@pytest.mark.skipif(not hasattr(signal, 'SIGSTOP'), reason='only POSIX can stop a process')
+def test_a_worker_that_reads_nothing(ask):
+    assert ask('Hi')[0] == 'allow'
+    os.kill(ask.server.worker.process.pid, signal.SIGSTOP)
+    assert ask('x' * 5_000_000) == (None, 'unchecked', 'no answer within 2 seconds')
+    assert ask('a secret')[0] == 'deny'
+
+
+def test_a_fault_of_the_server_leaves_no_answer_behind(ask, monkeypatch):
+    first = ask('Hi') and ask.server.worker
+    monkeypatch.setattr(serve.Worker, 'ask', lambda *_: 1 / 0)
+    assert ask('Hi')[2] == 'the verifier failed: ZeroDivisionError: division by zero' and ask.server.worker is None
+    monkeypatch.undo()
+    assert ask('a secret')[0] == 'deny' and ask.server.worker is not first
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='only POSIX sends this signal to one process')
@@ -250,7 +329,15 @@ def test_a_tool_call_takes_a_few_milliseconds(ask):
     assert statistics.median(times) < 0.01
 
 
-@pytest.mark.parametrize('limit', ['0', '-1', 'nan', 'inf', 'soon', ''])
+def test_a_module_without_its_source(home, ask, monkeypatch):
+    monkeypatch.syspath_prepend(home)                   # the worker gets the same path
+    (home / 'later.py').write_text('def change(): pass\n')
+    py_compile.compile(str(home / 'later.py'), str(home / 'later.pyc'))
+    (home / 'later.py').unlink()
+    assert (ask('import')[0], ask('a secret')[0]) == ('allow', 'deny')
+
+
+@pytest.mark.parametrize('limit', ['0', '-1', 'nan', 'inf', '86401', 'soon', ''])
 def test_a_limit_that_is_none(limit, capsys):
     with pytest.raises(SystemExit):
         cli.main(['serve', '--limit', limit])
