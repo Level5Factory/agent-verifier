@@ -39,7 +39,7 @@ For a suite named `pre-push`, as git's hook in `.git/hooks/pre-push`:
 
 ```sh
 #!/bin/sh
-exec verify run pre-push --push
+exec verify run pre-push --quiet --push
 ```
 
 `src/agent_verifier/config.py` describes every key at its top.
@@ -60,7 +60,9 @@ Whatever holds a merge or a push back must accept 0 alone. What an agent's harne
 
 An empty input is never a pass, because whatever was to write it may have failed: a text without a word, a branch that adds nothing, a push that names no ref. Git makes such a push when all is up to date, and with this hook it then says that the push failed, though there was nothing to push.
 
-A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link and a submodule are not checked. The output names each one, and the run can still pass.
+A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link and a submodule are not checked. The output counts them and names some, with `--full` it names each one, and the run can still pass.
+
+The output is short, because agents read it, and it says what it leaves out. [`COST.md`](COST.md) has the details, and `--quiet` for hooks.
 
 ## 2. Write a pack
 
