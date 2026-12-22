@@ -14,6 +14,7 @@ import pytest
 
 from agent_verifier import ENFORCE, WARN, Finding, Input, Part, Report, all_, cli, compile_plan, config, ext, fixtures, output
 from agent_verifier.edge import repository
+from agent_verifier.match import matches
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -88,6 +89,8 @@ def test_a_fault_of_a_plan_is_reported_on_its_own_line():
     ('records', {'totals': ['(\\d+) tests, (\\d+) failed']}), ('records', {'totals': ['(?P<total>\\d+) tests']}),
     ('records', {'series': ['Loaf \\d+']}), *[('records', {'copies': [x]}) for x in ('ab', ['a'], ['a', 1])],
     ('licences', {'packages': {'soup': 5}}), ('licences', {'packages': {'soup': 'MIT AND'}}),
+    *(('licences', {'packages': {'soup': x}}) for x in ({'version': '1'}, {'licence': 'MIT', 'version': 1}, {'licence': 'MIT', 'version': [1]}, {'licence': 'MIT', 'at': '1'}, {'licence': 'MIT AND'})),
+    ('test-reports', {'skipped': -1}), ('test-reports', {'least': 0}),
     ('git-safety', {'protected': ['refs/heads/main']}), ('disclosure', {'seen': ['./assets/**']}), ('git-safety', {'protected_tags': ['/v*']})])
 def test_a_setting_that_cannot_work_is_refused(name, settings):
     with pytest.raises(ext.PackError):
@@ -199,6 +202,41 @@ def test_an_expression_of_licences(expression, answer):
      ['a', 'b', 'c', 'd'])])
 def test_what_a_dependency_is_judged_as(name, text, names):
     assert ext.find('licences', folder('licences')).checks.__globals__['reader'](name)(text) == names
+
+
+@pytest.mark.parametrize(('name', 'text', 'held'), [
+    ('uv.lock', 'version = 1\n[[package]]\nname = "Soup.Hot"\nversion = "2.0"\nsource = { registry = "https://pypi.org/simple" }\n'
+     '[[package]]\nname = "a"\nversion = "1"\nsource = { git = "https://b/c?tag=v1#93f5" }\n[[package]]\nname = "d"\nversion = "4"\nsource = { url = "https://e/d.whl" }\n'
+     '[[package]]\nname = "f"\nversion = "5"\nsource = { path = "f.whl" }\n' + ''.join('[[package]]\nname = "ours"\nsource = { %s = "." }\n' % x for x in ('editable', 'virtual', 'directory')),
+     [('soup-hot', '2.0', 'soup-hot'), ('https://b/c', '93f5', 'a'), ('https://e/d.whl', '4', 'd'), ('f', '5', 'f')]),
+    ('poetry.lock', '[[package]]\nname = "a"\nversion = "1"\n[[package]]\nname = "b"\nversion = "2"\n[package.source]\ntype = "legacy"\nurl = "https://index"\n'
+     '[[package]]\nname = "c"\nversion = "3"\n[package.source]\ntype = "git"\nurl = "https://c"\nreference = "main"\nresolved_reference = "93f5"\n'
+     '[[package]]\nname = "d"\nversion = "4"\n[package.source]\ntype = "url"\nurl = "https://d.whl"\n[[package]]\nname = "e"\nversion = "5"\n[package.source]\ntype = "file"\nurl = "e.whl"\n'
+     '[[package]]\nname = "ours"\nversion = "1"\n[package.source]\ntype = "directory"\nurl = "."\n',
+     [('a', '1', 'a'), ('b', '2', 'b'), ('https://c', '93f5', 'c'), ('https://d.whl', '4', 'd'), ('e', '5', 'e')]),
+    ('Cargo.lock', '[[package]]\nname = "ours"\nversion = "1"\n[[package]]\nname = "a"\nversion = "2"\nsource = "registry+https://x"\n'
+     '[[package]]\nname = "b"\nversion = "3"\nsource = "git+https://b?branch=x#93f5"\n', [('cargo:a', '2', 'cargo:a'), ('https://b', '93f5', 'cargo:b')]),
+    ('package-lock.json', json.dumps({'packages': {
+        '': {'name': 'ours', 'version': '1'}, 'node_modules/@a/b': {'version': '2'}, 'node_modules/c/node_modules/@a/b': {'version': '3'}, 'node_modules/d': {'name': 'e', 'version': '4'},
+        'tools/f': {'version': '5'}, 'node_modules/f': {'resolved': 'tools/f', 'link': True}, 'node_modules/g': {'version': '6', 'resolved': 'git+ssh://git@h/g.git#93f5'}}}),
+     [('npm:@a/b', '2', 'npm:@a/b'), ('npm:@a/b', '3', 'npm:@a/b'), ('npm:e', '4', 'npm:e'), ('git+ssh://git@h/g.git', '93f5', 'npm:g')])])
+def test_what_a_lock_file_holds(name, text, held):
+    assert list(ext.find('licences', folder('licences')).checks.__globals__['LOCKS'][name](text)) == held
+
+
+def test_a_new_version_asks_for_its_licence_again():
+    def found(record, version, *more):
+        settings = {'versions': True, 'packages': {'soup': record}}
+        checks = [c for c in ext.checks_of(ext.find('licences', folder('licences')), settings) if c.name == 'licences.versions']
+        lock = Part('app/uv.lock', '[[package]]\nname = "soup"\nversion = "%s"\n' % version)     # it comes though the change leaves it alone
+        assert matches(lock.name, checks[0].needs) and matches('uv.lock', checks[0].needs)
+        return [f.why for f in compile_plan(*checks)(Input('change', (Part('pyproject.toml', '[project]\ndependencies = ["soup>=1"]'),), still=(lock,) if version else ())).findings]
+    read = {'licence': 'MIT', 'version': ['1.2', '1.1']}
+    assert found(read, '1.2') == found({'licence': 'MIT', 'version': '*'}, '7') == found({'licence': 'MIT', 'version': '*'}, None) == []
+    assert found(read, '1.3') == ['soup 1.3 is in use, and its licence was read at 1.1, 1.2']
+    assert found('MIT', '1.3') == ['soup 1.3 is in use, and its licence was read for no version']
+    assert found(read, None) == ['no lock file and no pin says which version of soup is in use']
+    assert found({'licence': 'MIT'}, '1.3') and found({'licence': 'GPL-3.0-only', 'version': '1.3'}, '1.3') == ['soup is under GPL-3.0-only, which is not allowed']
 
 
 HERON = Input('message', (Part('reply', 'An egret\nand a Blue Heron.', 'message'),))
@@ -443,9 +481,22 @@ def test_a_tag_with_a_message_is_read_by_itself(read, capsys, monkeypatch):
     ref = 'refs/tags/v1'
     code, said = push(read, capsys, monkeypatch, ref=ref)
     assert code == 1 and said.count('commit %s: enforce: the note' % read('rev-parse', ref)[:9]) == 2
-    for name in ('one', 'two/b'):
-        read.note(name, ref, 'nothing found, v1 too')
+    read.note('one', ref, 'nothing found, v1 too')
+    read.note('two/b', ref, 'nothing found')
+    code, said = push(read, capsys, monkeypatch, ref=ref)
+    assert code == 1 and 'tag v1: enforce: the note of two/b on commit %s does not name it' % read('rev-parse', ref)[:9] in said and said.count('enforce') == 1
+    read.note('two/b', ref, 'nothing found, v1 too')
     assert push(read, capsys, monkeypatch, ref=ref)[0] == 0
+
+
+@pytest.mark.parametrize('copied, code', [('refs/notes/two/b', 2), ('refs/notes/*', 2), ('refs/notes/others', 1), ('refs/notes/two', 1)])
+def test_no_note_counts_that_git_can_have_copied(read, capsys, monkeypatch, copied, code):
+    read('config', 'notes.rewriteRef', copied)
+    for name in ('one', 'two/b'):
+        for at in ('HEAD', 'HEAD~1'):
+            read.note(name, at)
+    read('commit', '-q', '--amend', '-m', 'For another guest')
+    assert push(read, capsys, monkeypatch)[0] == code
 
 
 def test_a_gate_does_not_go_on_where_no_reader_is_named(read, capsys, monkeypatch):
@@ -520,3 +571,27 @@ def test_the_template_is_a_pack_that_works(tmp_path):
     assert fixtures.problems(pack) == []
     conf = config.Config(root=ROOT, packs={name: {'path': 'templates/pack/agent_verifier_my_pack'}}, suites={'x': {'all': [name]}})
     assert config.suite(conf, 'x') is not None
+
+
+def test_what_is_no_test_report_is_never_a_pass(tmp_path, capsys):
+    (tmp_path / 'verifier.toml').write_text('[pack.test-reports]\npath = %s\n[suite.tests]\nall = ["test-reports"]\n' % json.dumps(folder('test-reports')))
+    good, bad = tmp_path / 'good.xml', tmp_path / 'bad.xml'
+    good.write_text('<?xml version="1.0"?><testsuites><testsuite tests="1"><testcase name="soup"/></testsuite></testsuites>')
+    run = ['--root', str(tmp_path), 'run', 'tests', '--message', str(good)]
+    assert cli.main(run) == 0
+    bomb = '<!DOCTYPE x [<!ENTITY a "aaaaaaaaaa">%s]><testsuite><testcase name="&j;"/></testsuite>' % ''.join(
+        '<!ENTITY %s "%s">' % (chr(98 + n), '&%s;' % chr(97 + n) * 10) for n in range(9))
+    for text in ('12 passed', '<html><testcase/></html>', '<testsuite><testcase name="soup"/>', '<testsuite tests="many"/>', bomb):
+        bad.write_text(text)
+        assert cli.main([*run, str(bad)]) == 3, text
+        assert 'bad.xml cannot be read as a test report' in capsys.readouterr().out
+    bad.write_text('')
+    assert cli.main([*run, str(bad)]) == 4                                  # nothing in it, so nothing was checked
+
+
+def test_skipped_tests_are_named_as_far_as_there_is_room():
+    check, = ext.checks_of(ext.find('test-reports', folder('test-reports')), {})
+    report = '<testsuite><testcase name="salt"/>%s</testsuite>' % ''.join('<testcase classname="soup" name="test_%d"><skipped/></testcase>' % n for n in range(500))
+    found, = compile_plan(check)(Input('message', (Part('report.xml', report, 'message'),))).findings
+    assert found.why.startswith('500 of 501 tests were skipped, and at most 0 may be, such as soup.test_0, soup.test_1, ')
+    assert len(found.why) <= output.LONGEST

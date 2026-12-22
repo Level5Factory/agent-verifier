@@ -137,7 +137,8 @@ def as_text(report, unread=(), level=ENFORCE, full=False, encoding='utf-8'):
     lines.append('%s: checks ran %d time(s), %d finding(s)' % (report.outcome(level), report.ran, len(found))
                  + ''.join(', ' + what % n for n, what in (
                      (shadow, '%d in shadow'), (len(report.errors), '%d error(s)'), (len(unread), '%d not checked'),
-                     (report.skipped, '%d skipped by a guard or a gate'), (report.other, '%d for another kind of input')) if n))
+                     (report.skipped, '%d skipped by a guard or a gate'), (report.other, '%d for another kind of input'),
+                     (report.known, '%d finding(s) that were there before')) if n))
     return '\n'.join(lines)
 
 
@@ -163,6 +164,7 @@ def as_json(report, unread=(), level=ENFORCE):
         'ran': report.ran,
         'skipped': report.skipped,
         'other': report.other,
+        **({'known': report.known} if report.known else {}),
         'findings': [finding(f) for f in report.findings],
         'errors': [{'check': c, 'error': e} for c, e in report.errors],
         'unread': list(unread),

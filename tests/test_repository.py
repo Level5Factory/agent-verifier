@@ -65,6 +65,12 @@ def test_a_change(repo):
     assert 'photo.png' in i.tree and i.event == 'x'
 
 
+def test_an_object_that_git_does_not_have_is_an_error(repo):
+    for read in (repository._objects, repository._sizes):
+        with pytest.raises(repository.RepositoryError, match='git has no object abab'):
+            read(str(repo.path), ['ab' * 20])
+
+
 def test_a_detached_head_needs_the_name_of_its_branch(repo):
     repo.git('checkout', '-q', '--detach')
     repo.commit('Begin')
@@ -403,6 +409,20 @@ def test_exit_codes(run, repo):
     (repo.path / 'verifier.toml').unlink()
     code, out = run('run', 'x')
     assert code == 4 and 'nothing was checked' in out
+
+
+def test_only_new_findings_count(run, repo):
+    repo.git('checkout', '-q', 'main')
+    repo.write('soup.md', 'Salt\nLeek\n')
+    repo.commit('Soup')
+    repo.git('checkout', '-q', '-B', 'lunch')
+    repo.write('soup.md', 'Hot\nSalt\nLeek\n')
+    assert run('run', 'x')[0] == 1
+    repo.write('verifier.toml', (repo.path / 'verifier.toml').read_text().replace('["kitchen"]', '[{ only = "new", run = "kitchen" }]'))
+    code, out = run('run', 'x')
+    assert code == 0 and '0 finding(s), 1 finding(s) that were there before' in out
+    repo.write('rice.md', 'Salt\n')
+    assert run('run', 'x')[0] == 1 and json.loads(run('run', 'x', '--format', 'json')[1])['known'] == 1
 
 
 def test_the_lowest_level_that_fails(run, repo):

@@ -1,6 +1,7 @@
 """Turn a git repository, or files and texts, into inputs."""
 import codecs
 import contextlib
+import fnmatch
 import hashlib
 import os
 import re
@@ -520,6 +521,13 @@ def history(root, event='', notes=()):
 
 def noted(root, inputs, names):
     """The inputs with what the notes of these names say of the commits, tags and messages in them."""
+    copied: list[str] = []
+    with contextlib.suppress(RepositoryError):          # git ends with 1 where nothing is set
+        copied = _git(root, 'config', '--get-all', 'notes.rewriteRef').splitlines()
+    for name in names:
+        if any(fnmatch.fnmatchcase(NOTES + name, pattern) for pattern in copied):
+            raise RepositoryError("git copies the notes %s to a commit that has changed, so nobody knows which one they are about: take git's "
+                                  'setting notes.rewriteRef away' % name)
     form, notes = _git(root, 'rev-parse', '--show-object-format').strip(), {}
     for name in names:
         for row in _git(root, 'notes', '--ref=' + NOTES + name, 'list').splitlines():

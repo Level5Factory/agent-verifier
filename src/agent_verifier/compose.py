@@ -6,12 +6,14 @@
     each(split, a)    a runs on each input that split gives, all on the surface of the one it splits
     first(a, b, ...)  the first in which a check runs is the only one that does
     at(level, a)      a, with its findings set to a level
+    new(a)            a, without the findings that a change found in place
 
 A guard decides whether its check runs. It does not narrow what the check sees: `each` does that.
 
 `compile_plan` turns a suite into one function. It first puts the suite into a normal form by the laws that
 tests/test_compose.py tests: nested `all_`, `gate` and `first` are flattened, guards are fused, and the empty check
 vanishes. So a nested suite compiles to the same plan as the same checks written flat."""
+from collections import Counter
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -54,6 +56,11 @@ class At:
 
 
 @dataclass(frozen=True, slots=True)
+class New:
+    item: Any
+
+
+@dataclass(frozen=True, slots=True)
 class Known:
     """A check or an `each` that has run already, with its report."""
     item: Any
@@ -89,6 +96,10 @@ def at(level, item):
     return At(level, item)
 
 
+def new(item):
+    return New(item)
+
+
 def _flat(kind, items):
     out = []
     for x in map(normal, items):
@@ -120,6 +131,9 @@ def normal(c):
         if item == empty:
             return empty
         return At(c.level, item.item if isinstance(item, At) else item)
+    if isinstance(c, New):
+        item = normal(c.item)
+        return item if item == empty or isinstance(item, New) else New(item)
     raise TypeError('%r is not a check' % (c,))
 
 
@@ -182,6 +196,7 @@ def _join(out, sub):
     out.ran += sub.ran
     out.skipped += sub.skipped
     out.other += sub.other
+    out.known += sub.known
 
 
 def _asked(fn, i, out, what):
@@ -203,6 +218,39 @@ def _skipper(c):
         out.skipped += fit
         out.other += len(reads) - fit
     return skip
+
+
+def _was(i):
+    """The input of a change as if nothing had changed yet. What was no text is left out, so what is found there counts as new."""
+    files = [p for p in i.parts if p.kind == 'file']
+    added, gone = ({p.name for p in files if p.before is None and p.name in i.tree}, {p.name for p in files if p.name not in i.tree})
+    return replace(i, parts=tuple(replace(p, text=p.before) for p in files if p.before is not None), tree=i.tree - added | gone, unread=())
+
+
+def _unseen(now, before, i, was):
+    """The findings of `now` that `before` lacks. First each one is matched that is on the same text, and then as many as there
+    were in the same place, so that a line can move and what is left is on a line that has changed."""
+    lines = [{p.name: p.text.split('\n') for p in x.parts if p.kind == 'file'} for x in (i, was)]
+
+    def key(f, texts, exact):
+        text = texts.get(f.where, ()) if exact else ()
+        return f.rule, f.where, f.why, f.fix, f.level, text[f.line - 1] if 0 < f.line <= len(text) else ''
+    now, before = _settled(now).findings, _settled(before).findings
+    for exact in (True, False):
+        old = Counter(key(f, lines[1], exact) for f in before)
+        left = []
+        for f in now:
+            if old[key(f, lines[0], exact)]:
+                old[key(f, lines[0], exact)] -= 1
+            else:
+                left.append(f)
+        rest = []
+        for f in before:
+            if old[key(f, lines[1], exact)]:
+                old[key(f, lines[1], exact)] -= 1
+                rest.append(f)
+        now, before = left, rest
+    return now
 
 
 def _nothing(i, out):
@@ -273,6 +321,20 @@ def _step(c):
             for x in inputs:
                 inner(replace(x, piece=True) if i.piece else x, out)
         return run_each
+    if isinstance(c, New):
+        whole = _step(c.item)
+
+        def run_new(i, out):
+            now, before = Report(), Report()
+            whole(i, now)
+            if now.findings and i.surface == 'change':  # nothing else says what was there before
+                was = _was(i)
+                whole(was, before)
+                found = len(_settled(now).findings)
+                now.findings = _unseen(now, before, i, was)
+                now.known = found - len(now.findings)
+            _join(out, now)
+        return run_new
     level, inner = c.level, _step(c.item)
 
     def run_at(i, out):
@@ -309,7 +371,10 @@ def _ends(c):
 
 
 def _known(c, reports):
-    """The suite with the report of each of its ends in the place of that end."""
+    """The suite with the report of each of its ends in the place of that end. Only the commits of a push come in pieces, and there `new` leaves
+    nothing out."""
+    if isinstance(c, New):
+        return _known(c.item, reports)
     if isinstance(c, (Check, Each)):
         return Known(c, next(reports))
     if isinstance(c, (All, Gate, First)):

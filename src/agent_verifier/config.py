@@ -12,9 +12,10 @@
       "suite:quick",                     # another suite
       { when = { path = ["docs/**"] }, run = "guidance" },
       { gate = ["records", "guidance"] },
+      { only = "new", run = "records" },    # what the change found in place is left out
     ]
 
-An item is a name, or a table with one of: `all`, `gate`, `first` (lists of items), or `when`, `each`, `at` with `run`
+An item is a name, or a table with one of: `all`, `gate`, `first` (lists of items), or `when`, `each`, `at`, `only` with `run`
 (an item). `when` takes `event` (the name of a suite), `surface`, `path`, `kind` and `tool` (the name of a tool that an agent calls, as
 its harness spells it, or a pattern such as `mail_*`, where `*` crosses a slash too), and holds when each one given matches. Its item then sees the
 whole input, not only what matched. `each = "part"` runs its item on one part at a time. For both, a file that could not
@@ -168,10 +169,10 @@ def _named(config, name, where, inside):
 def _item(config, item, where, inside):
     if isinstance(item, str):
         return _named(config, item, where, inside)
-    _keys(item, ('all', 'gate', 'first', 'when', 'each', 'at', 'run'), where)
+    _keys(item, ('all', 'gate', 'first', 'when', 'each', 'at', 'only', 'run'), where)
     kinds = [k for k in item if k != 'run']
     if len(kinds) != 1:
-        raise ConfigError('%s needs exactly one of all, gate, first, when, each, at' % where)
+        raise ConfigError('%s needs exactly one of all, gate, first, when, each, at, only' % where)
     kind = kinds[0]
     if kind in ('all', 'gate', 'first'):
         if 'run' in item:
@@ -187,6 +188,10 @@ def _item(config, item, where, inside):
         return compose.when(_condition(item['when'], where + '.when', config.suites), inner)
     if kind == 'at':
         return compose.at(_level(item['at'], where), inner)
+    if kind == 'only':
+        if item['only'] != 'new':
+            raise ConfigError('%s: only must be "new"' % where)
+        return compose.new(inner)
     if item['each'] != 'part':
         raise ConfigError('%s: each must be "part"' % where)
     return compose.each(_parts, inner)
