@@ -14,7 +14,7 @@ agent-verifier adds verification and validation to any agent's workflow, in any 
   - `python3 -m pytest -q`;
   - `verify test` and `verify run pre-merge --all`, which hold this repository to its own packs, the licence check among them;
   - from V2 on, the benchmarks' gate.
-- **The merge.** Mark a pull request ready when it is finished. Claude then reviews it by these rules and [`REVIEW.md`](REVIEW.md), and it merges by itself once the review and every check pass. A person merges what changes more than 300 lines, and changes to the workflows, `pyproject.toml`, the lock files and the rules for agents, this file included. Do not merge by hand to get past a failed review or check. The label `hold` keeps a pull request open.
+- **The merge.** Mark a pull request ready when it is finished. Claude then reviews it by these rules and [`REVIEW.md`](REVIEW.md), and it merges by itself once the review and every check pass, whatever it changes. If it stays open after the approval, or the `review` check fails without a posted review, finish it with [these commands](https://github.com/Level5Factory/agent-infrastructure-operations#review-and-merge). Merge in no other way, and never to get past a failed review or check. The label `hold` keeps a pull request open.
 - **The wiki.** The agent that finishes a piece of work updates [`openwiki/`](openwiki/quickstart.md) as [`openwiki/INSTRUCTIONS.md`](openwiki/INSTRUCTIONS.md) says, and never starts it afresh. OpenWiki's own section below is about using the wiki. It takes nothing away from the checks above.
 
 <!-- OPENWIKI:START -->

@@ -1,0 +1,15 @@
+# Claude reads the whole repository for faults, and for documentation that does not fit the code.
+# Guide: https://github.com/Level5Factory/agent-infrastructure-operations#use-a-workflow-in-a-repository
+name: reading
+
+on: workflow_dispatch # it costs as much as several reviews, so nothing starts it by itself
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  read:
+    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/reading.yml@main
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
