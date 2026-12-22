@@ -1,7 +1,7 @@
 ---
 okf_version: "0.3"
-title: agent-verifier wiki
-description: What agent-verifier is, how it is designed, and how to change it. Use it before you read or change the design, the roadmap or the workflows.
+title: agent-verifier
+description: What agent-verifier is, what its design means, and how to change it. Use it before you read or change the design, the roadmap or the workflows.
 license: MIT OR Apache-2.0
 ---
 
@@ -12,5 +12,4 @@ license: MIT OR Apache-2.0
 # Directories
 
 - [concepts](concepts/)
-- [operations](operations/)
-- [workflows](workflows/)
+- [processes](processes/)

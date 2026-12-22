@@ -4,26 +4,24 @@ id: concepts-design
 title: The design in short
 description: What the words of the verifier's design mean, with the section of the architecture that explains each one. Planned, not built.
 tags: [design, packs, suites, rules, findings]
-provenance:
-  source: synthesis
 links:
   - rel: relates-to
-    to: workflows-roadmap-and-probe
+    to: processes-roadmap-and-probe
     note: The roadmap is the plan for building the design.
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T12:38:01.085Z
+    at: 2026-12-22T13:27:02.266Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
   - id: openwiki-source-e8e61d605125cac4d909755e
     resource: repo://docs/ARCHITECTURE.md
-generated: { by: "claude-code", at: "2026-12-22T12:38:01.085Z" }
+generated: { by: "coding-agent", at: "2026-12-22T13:27:02.266Z" }
 ---
 
 # The design in short
 
-None of this is on the main branch yet. [The architecture](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md) is the design. This page says what its words mean, and which section to read.
+The main branch has no code for any of this yet. [The architecture](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md) is the design. This page says what its words mean, and which section to read.
 
 ## The words
 
@@ -53,4 +51,4 @@ None of this is on the main branch yet. [The architecture](https://github.com/Le
 
 ## When it is built
 
-[The roadmap](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ROADMAP.md#31-the-order-of-the-work) has the order of the work. [The roadmap and its probe](../workflows/roadmap-and-probe.md) says how to pick up a part of it.
+[The roadmap](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ROADMAP.md#31-the-order-of-the-work) has the order of the work. [The roadmap and its probe](../processes/roadmap-and-probe.md) says how to pick up a part of it.

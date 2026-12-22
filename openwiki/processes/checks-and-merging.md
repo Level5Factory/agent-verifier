@@ -1,17 +1,15 @@
 ---
 type: process
-id: operations-checks-and-merging
+id: processes-checks-and-merging
 title: Checks and merging
 description: Which checks run on a pull request, what has to pass before it merges by itself, and where its rules are. In use today.
 tags: [ci, pull-requests, contributing]
-provenance:
-  source: synthesis
 links:
   - rel: depends-on
-    to: workflows-roadmap-and-probe
+    to: processes-roadmap-and-probe
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T12:38:01.085Z
+    at: 2026-12-22T13:27:02.266Z
 sources:
   - id: openwiki-source-cd9ba4e69e55e460553a85cc
     resource: repo://.github/workflows/checks.yml
@@ -21,7 +19,7 @@ sources:
     resource: repo://AGENTS.md
   - id: openwiki-source-8963e00a520ba6fd54c2ab71
     resource: repo://REVIEW.md
-generated: { by: "claude-code", at: "2026-12-22T12:38:01.085Z" }
+generated: { by: "coding-agent", at: "2026-12-22T13:27:02.266Z" }
 ---
 
 # Checks and merging
@@ -30,7 +28,7 @@ This page describes what is in use today.
 
 ## The rules
 
-[`AGENTS.md`](https://github.com/Level5Factory/agent-verifier/blob/main/AGENTS.md) has the rules that a pull request keeps, and says which ones a person merges. [`REVIEW.md`](https://github.com/Level5Factory/agent-verifier/blob/main/REVIEW.md) adds what the review blocks here, besides those rules and what every review looks for. In short, a pull request closes an issue, brings in only permissive licences, and names nothing from another project.
+[`AGENTS.md`](https://github.com/Level5Factory/agent-verifier/blob/main/AGENTS.md) has the rules that a pull request keeps, and says which ones a person merges. [`REVIEW.md`](https://github.com/Level5Factory/agent-verifier/blob/main/REVIEW.md) adds what the review blocks here, besides those rules and what every review looks for. In short, a pull request closes an issue, brings in only permissive licences, and names nothing from a private project or a client's.
 
 ## Run the checks first
 
@@ -40,7 +38,7 @@ python3 docs/roadmap/check_roadmap.py
 python3 -m pytest -q
 ```
 
-[The roadmap and its probe](../workflows/roadmap-and-probe.md) explains what the first one finds.
+[The roadmap and its probe](roadmap-and-probe.md) explains what the first one finds.
 
 ## What runs on GitHub
 
@@ -49,15 +47,15 @@ python3 -m pytest -q
 | Job | What it checks |
 | --- | --- |
 | `roadmap` | The roadmap, with its probe |
-| `checks / build`, `checks / types`, `checks / tests`, `checks / lint`, `checks / secrets`, `checks / security` | What each name says. They come from a workflow that Level5Factory's repositories share, and [its guide](https://github.com/Level5Factory/common-agent-infrastructure-operations/blob/main/docs/checks.md) says what each one runs |
+| `checks / build`, `checks / types`, `checks / tests`, `checks / lint`, `checks / secrets`, `checks / security`, `checks / docs` | What each name says. `docs` checks the format of this wiki. They come from a workflow that Level5Factory's repositories share, and [its guide](https://github.com/Level5Factory/common-agent-infrastructure-operations/blob/main/docs/checks.md) says what each one runs |
 
 `.github/workflows/review-and-merge.yml` runs beside it. It does nothing while the pull request is a draft. Once it is marked ready:
 
-1. The job `call / review` waits for the seven jobs above. If one of them fails, Claude does not review the change, and `call / review` fails too.
-2. If all of them pass, Claude reviews the change.
+1. The job `call / review` waits for all the jobs above. If any of them fails, Claude does not review the change, and `call / review` fails too.
+2. If they pass, Claude reviews the change.
 3. If the review approves, `call / merge` merges the change, unless it is one that a person merges.
 
-**A pull request has not merged?** Open the run of `call / review` first, and then the one of `call / merge`. The summary says why.
+**A pull request has not merged?** If Claude asked for changes, they are in its review on the pull request. Otherwise open the run of `call / review` first, and then the one of `call / merge`. The summary or the log of the job that stopped it says why.
 
 Both jobs come from a shared workflow too. The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`. Without one, nothing is reviewed and nothing merges by itself. [The guide to review and merge](https://github.com/Level5Factory/common-agent-infrastructure-operations/blob/main/docs/review-and-merge.md) says what happens in every other case, such as a conflict or a pull request from a fork.
 

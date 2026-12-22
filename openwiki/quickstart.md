@@ -4,14 +4,12 @@ id: quickstart
 title: Quickstart
 description: What agent-verifier is, what exists today, and which page or file to open for each task.
 tags: [quickstart, overview]
-provenance:
-  source: synthesis
 links:
   - rel: references
     to: concepts-design
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T12:38:01.085Z
+    at: 2026-12-22T13:27:02.266Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
@@ -23,7 +21,7 @@ sources:
     resource: repo://docs/roadmap/test_check_roadmap.py
   - id: openwiki-source-23775c3de52f3ab95a13cb8b
     resource: repo://README.md
-generated: { by: "claude-code", at: "2026-12-22T12:38:01.085Z" }
+generated: { by: "coding-agent", at: "2026-12-22T13:27:02.266Z" }
 ---
 
 # Quickstart
@@ -46,11 +44,11 @@ There is no verifier to install or run yet.
 | --- | --- |
 | Learn the ideas and the words of the design | [The design in short](concepts/design.md) |
 | Question or change the design | [The architecture](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md) |
-| Pick up a work package, or change the roadmap | [The roadmap and its probe](workflows/roadmap-and-probe.md) |
-| Open a pull request | [Checks and merging](operations/checks-and-merging.md) |
-| Look for a pack that is kept outside this repository | [agent-verifier-packs](https://github.com/Level5Factory/agent-verifier-packs) |
+| Pick up a work package, or change the roadmap | [The roadmap and its probe](processes/roadmap-and-probe.md) |
+| Open a pull request | [Checks and merging](processes/checks-and-merging.md) |
+| See the repository for packs that are kept outside this one. It has no packs yet | [agent-verifier-packs](https://github.com/Level5Factory/agent-verifier-packs) |
 | Update this wiki | [How this wiki is written](INSTRUCTIONS.md) |
 
 ## Before a change
 
-Read [`AGENTS.md`](https://github.com/Level5Factory/agent-verifier/blob/main/AGENTS.md). Two of its rules are easy to miss: a check never goes into the core, and nothing from another project appears in this repository, not even in a commit message.
+Read [`AGENTS.md`](https://github.com/Level5Factory/agent-verifier/blob/main/AGENTS.md). Two of its rules are easy to miss: a check never goes into the core, and nothing from another project that is private or a client's appears in this repository, not even in a commit message.

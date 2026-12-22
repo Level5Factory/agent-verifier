@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:f6425e2fa38a9bba2077bfeb044a5a569a5e3e6f7b431d5c29187687ab7f1f8c",
+  "pageVersion": "sha256:ac6f2185dc5abacc2374b1d926ad2cc9b05cdbd75d628b62be7a54792c36c363",
   "claims": [
     {
-      "id": "claim_4729abfafbbc4263986491cfd5575664",
-      "statement": "AGENTS.md holds the rules for a pull request: it closes its issue, uses only permissive licences, and names nothing from another project; it also says which changes a person merges.",
+      "id": "claim_7d78f93daa9f4cb490ef3b3615e5ea1b",
+      "statement": "AGENTS.md holds the rules for a pull request: it closes its issue, uses only permissive licences, and names nothing from a private project or a client's; it also says which changes a person merges.",
       "evidence": [
         {
           "resource": "repo://AGENTS.md#L9-L17",
@@ -13,7 +13,7 @@
       ]
     },
     {
-      "id": "claim_a97aae419b30424581aacb9c3340a800",
+      "id": "claim_4ea094476c154c2eb465ddf707262821",
       "statement": "REVIEW.md lists what the reviewer blocks here, beside the rules in AGENTS.md.",
       "evidence": [
         {
@@ -23,7 +23,7 @@
       ]
     },
     {
-      "id": "claim_d220307caf704c18bc330050cb06e84c",
+      "id": "claim_6fb7a9fb68c74dfaa3ebbc09e00d0af2",
       "statement": "The Checks workflow runs on pull requests and on pushes to main. Its job roadmap runs the probe, and its job checks calls the organization's shared checks.",
       "evidence": [
         {
@@ -33,8 +33,8 @@
       ]
     },
     {
-      "id": "claim_1ee4b76e7d514e83862e1bc4fda2f827",
-      "statement": "The merge waits for the job roadmap and for the six shared jobs build, types, tests, lint, secrets and security.",
+      "id": "claim_4be3b6768a91498a86319033c6ee36ea",
+      "statement": "The merge names the job roadmap and the shared jobs build, types, tests, lint, secrets and security as the ones that must have passed.",
       "evidence": [
         {
           "resource": "repo://.github/workflows/review-and-merge.yml#L20-L30",
@@ -43,7 +43,7 @@
       ]
     },
     {
-      "id": "claim_3679c399b59145679768011278f5db14",
+      "id": "claim_281c5c22b5544277908c0cedbe5f2323",
       "statement": "The review and merge workflow calls the organization's shared one, and passes it the secrets CLAUDE_CODE_OAUTH_TOKEN and ANTHROPIC_API_KEY.",
       "evidence": [
         {
@@ -55,6 +55,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T12:38:01.085Z"
+    "at": "2026-12-22T13:27:02.266Z"
   }
 }

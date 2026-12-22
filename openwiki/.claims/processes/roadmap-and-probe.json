@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:9fc712025c09c6f031215074a273d4c0b5a4fbd4a4f27c3fcb5cf26d49fd4579",
+  "pageVersion": "sha256:4e977fdac87598345fa5d8f5dedaea8e46f8718f61dbfb6a0179cb68424f8909",
   "claims": [
     {
-      "id": "claim_fdb7a523d4ea462dbf559d2acc7d44a7",
+      "id": "claim_7a7c138b747b4e5aaba83edd30dcefdc",
       "statement": "The goals and packages are kept in docs/roadmap/packages.json, and the roadmap's two tables are written from it; package Vn is issue #n and the epic is issue #32.",
       "evidence": [
         {
@@ -13,7 +13,7 @@
       ]
     },
     {
-      "id": "claim_46a2a6eb34cb4128a9c55e5c5d7ac42a",
+      "id": "claim_84f0ff472819414bbfa37d8b46c1ccb9",
       "statement": "`check_roadmap.py --write` rewrites the two generated tables from the packages, between their marks.",
       "evidence": [
         {
@@ -27,7 +27,7 @@
       ]
     },
     {
-      "id": "claim_661cb9e7e5414374b1f391bfbb516379",
+      "id": "claim_da59f5d7e176446189397743acbc89b0",
       "statement": "The probe reports packages that are not V1 to Vn in order, a package without what, done, touches or tests, a size other than S, M or L, a need that names no package, a cycle of needs, and a goal that no package covers.",
       "evidence": [
         {
@@ -45,7 +45,7 @@
       ]
     },
     {
-      "id": "claim_5272d430882940e9b8a1dcbd1e79cb3c",
+      "id": "claim_9f523e6980af419b9217020cb58d2458",
       "statement": "The probe fails when a table of docs/ROADMAP.md differs from what the packages give.",
       "evidence": [
         {
@@ -55,7 +55,7 @@
       ]
     },
     {
-      "id": "claim_d012966ae2684f8d9fe9843bb3ee3344",
+      "id": "claim_b44d6a8d2f024e74990afa29b82b40fa",
       "statement": "With --github OWNER/REPO the probe also checks that each package's issue exists under its title and that the epic is in place.",
       "evidence": [
         {
@@ -65,7 +65,7 @@
       ]
     },
     {
-      "id": "claim_b13f9b84331042d3a7e7071045aba4ab",
+      "id": "claim_cbd778a6e428428db0186e72d011a278",
       "statement": "The probe exits with status 1 on any failure.",
       "evidence": [
         {
@@ -75,7 +75,7 @@
       ]
     },
     {
-      "id": "claim_ba3b079ad6284e5594bb62720af5e567",
+      "id": "claim_354b5296085749049bf48dc60b5faefc",
       "statement": "V1, a review of the design, and V19, a survey of comparable tools, need no other package.",
       "evidence": [
         {
@@ -89,7 +89,7 @@
       ]
     },
     {
-      "id": "claim_cb38aef26b814faaa1716f3049208550",
+      "id": "claim_72a8a97983db45778ab49bd676f79d97",
       "statement": "Without --github the probe uses the standard library only; with it, it calls the gh command line tool, and an issue that gh cannot read counts as missing.",
       "evidence": [
         {
@@ -103,7 +103,7 @@
       ]
     },
     {
-      "id": "claim_19f69128140444c8b95a9dac8e1e7d44",
+      "id": "claim_8c07680b4f004d8a9832584a12e0b796",
       "statement": "Pull requests run the probe without --github.",
       "evidence": [
         {
@@ -113,7 +113,7 @@
       ]
     },
     {
-      "id": "claim_67feca97c59e47238768b3cf0c4682c7",
+      "id": "claim_7b6b91c87f444a05a83d69145cc4182c",
       "statement": "The first general packs, V13, need V4, V6, V12 and V14, and guidance lint, V7, needs only V4.",
       "evidence": [
         {
@@ -127,18 +127,28 @@
       ]
     },
     {
-      "id": "claim_8b1b7489cd5541afac7e7399face3508",
-      "statement": "The kinds of test that a package names under tests are rows of the table in section 5, with a planted fault for each.",
+      "id": "claim_b92d92f74b344622992ae36b714b4cfc",
+      "statement": "Section 5 of the roadmap has a table of the kinds of test, with what each one measures and a planted fault that it must catch.",
       "evidence": [
         {
           "resource": "repo://docs/ROADMAP.md#L150-L177",
           "version": "repo-lines-v1:sha256:6cca42003709db5285ac77a70f9ce9cc651547e7a60741213c9a95c93b056ee1:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQwYjZmYzI4ZTNhNDRlNjlmMzU0MThkMGI3MDQ5ZWU3MmJiZGFiYzY4YWFlZTQ5NzE3YzI0ZDcwNDI0NTAzNTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcxYTE3ZjkxZjYwZWI0YTI0NWMwOGZjZDQ0NDU4YjY2YTZlZjU3MzE2ZTU5NmUzZjBhNWRmZTFiZjkzN2Q0MTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNlMGQzZjg2NGMyYTYwYzRmZDY0MWM4M2FmYjQ4MTQzZmI3ZTY5MDZkZjVmZDRhOGU2OTZiZTI2YTU3YWI1MTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFjMTY0NzNlOTMxY2RlYzhmMGVkYmQ4MmIyZWY5N2QzYzZkOWM5NzJlOGNjMTJkMTZiZTYyNWU0YjQ0MzhiNGYifQ"
         }
       ]
+    },
+    {
+      "id": "claim_8404838934694a1982ba229fd1a8b553",
+      "statement": "The probe's tests plant a need that names no package, a cycle, an uncovered goal, a missing field, a wrong size, a table that is out of date, a wrong issue title and a missing epic.",
+      "evidence": [
+        {
+          "resource": "repo://docs/roadmap/test_check_roadmap.py#L24-L64",
+          "version": "repo-lines-v1:sha256:cce5442cffa98ee7307cf5fac980f7cb259ad9aefdf940dd528d65eb90a17626:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNjODA5ZjEzZDg2NTA4MTc1YTNkMWUxMGNmYmFjNjQ5OTgyOTBlMmY5NTdjYjdjNzY4ODc4YTJjMzg1ZTZmYzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE4MjRjMjkwNTRlOTliY2MxMDEzOWE4NDA2MzQ2Y2NiNmRjNGQ1MTRmOWYyMzQ3NWM5NzcwOTY0N2FkNjZlYmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFkYjY2NDkwZjBiZGQxNzhmNzNiNTYyM2I1YjQ3YTQ3NmMyMDhmZmJiNTY5NGUxYjYzZGE4NzgzYzQyMWUxMjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU1NDVjZmZjODdiM2Q2MzA3Y2Q4MDM5NTBhZDhiMGFkZjI1NTQxNjU4NzRmNzkyZWUwZmUwODBkYzYxMDlhYjgifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T12:38:01.085Z"
+    "at": "2026-12-22T13:27:02.266Z"
   }
 }

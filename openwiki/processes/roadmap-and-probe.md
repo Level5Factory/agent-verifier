@@ -1,14 +1,12 @@
 ---
 type: process
-id: workflows-roadmap-and-probe
+id: processes-roadmap-and-probe
 title: The roadmap and its probe
 description: How goals, work packages and issues fit together, how to change them, and what the probe catches. In use today.
 tags: [roadmap, planning, contributing]
-provenance:
-  source: synthesis
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T12:38:01.085Z
+    at: 2026-12-22T13:27:02.266Z
 sources:
   - id: openwiki-source-cd9ba4e69e55e460553a85cc
     resource: repo://.github/workflows/checks.yml
@@ -16,7 +14,9 @@ sources:
     resource: repo://docs/ROADMAP.md
   - id: openwiki-source-8cd5c62d14fd22cf07af9d15
     resource: repo://docs/roadmap/check_roadmap.py
-generated: { by: "claude-code", at: "2026-12-22T12:38:01.085Z" }
+  - id: openwiki-source-8f2f2b694d3e56097352152e
+    resource: repo://docs/roadmap/test_check_roadmap.py
+generated: { by: "coding-agent", at: "2026-12-22T13:27:02.266Z" }
 ---
 
 # The roadmap and its probe
@@ -29,7 +29,7 @@ This page describes what is in use today.
 - [`docs/ROADMAP.md`](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ROADMAP.md) holds two tables that are written from that file, and text that is written by hand.
 - Package V*n* is issue #*n* of the repository. Issue #32 is the epic, which lists all the packages.
 
-Each package names the packages it needs first. V1, a review of the design, and V19, a survey of similar tools, need nothing and can start now. The first general [packs](../concepts/design.md) are V13, which needs V4, V6, V12 and V14. One pack can start sooner: V7, which checks guidance files, needs only V4.
+Each package names the packages it needs first. V1, a review of the design, and V19, a survey of similar tools, need nothing and can start now. The first general [packs](../concepts/design.md) are V13, which needs V4, V6, V12 and V14. Some packs can start sooner, such as V7, which checks guidance files and needs only V4.
 
 ## Pick up a package
 
@@ -75,6 +75,6 @@ Do not edit the two tables in `docs/ROADMAP.md` by hand. The probe fails if they
 - a table that is out of date;
 - with `--github`, a missing issue, a wrong title or a missing epic.
 
-It ends with status 1 on any failure. Its tests plant faults of these kinds and expect the probe to find them.
+It ends with status 1 on any failure. Its tests plant faults of most of these kinds and expect the probe to find them. Two have no test: packages that are not numbered in order, and a missing issue of a package.
 
-The probe also runs on every pull request, but without `--github`, so step 5 is the only comparison with the issues. See [checks and merging](../operations/checks-and-merging.md).
+The probe also runs on every pull request, but without `--github`, so step 5 is the only comparison with the issues. See [checks and merging](checks-and-merging.md).
