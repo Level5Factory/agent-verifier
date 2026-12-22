@@ -31,6 +31,7 @@ verify run pre-merge                    # what this branch adds to main
 verify run pre-merge --all              # every file, without commit messages and the branch's name
 verify run reply --message draft.md     # a text about to be sent
 verify decide                           # one step of an agent, such as a tool call, as JSON (PROTOCOL.md)
+verify serve                            # the same for one step after another, without a start for each
 verify test                             # the fixtures of the packs in use
 verify --config ../trusted run pre-merge     # verifier.toml and its packs from another folder
 ```
@@ -84,7 +85,7 @@ A check that cannot do its work raises an exception. The run then ends as "could
 
 ## 3. The packs here
 
-Each is a distribution of its own under `packs/`. The top of its module says what each check does.
+Each is a distribution of its own under `packs/`. The top of its module says what each check does. None of them reads an agent's tool calls yet, so for those you need a pack of your own.
 
 | Pack | Checks | Settings | Where it comes from |
 | --- | --- | --- | --- |
