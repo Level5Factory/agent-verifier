@@ -14,7 +14,7 @@ from agent_verifier import cli, serve
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src')
 PACK = '''
-import os, subprocess, sys
+import os, subprocess, sys, time
 print('loading')
 from agent_verifier import ENFORCE, Check, Finding, Pack
 with open(os.path.join(os.path.dirname(__file__), 'words.txt')) as f:
@@ -25,8 +25,12 @@ def said(i):
     for p in i.parts:
         if p.text == 'die': print('dying'); os._exit(7)
         if p.text == 'leave': os._exit(0)
+        if p.text == 'late': time.sleep(1.4); os._exit(0)
         if p.text == 'exit': sys.exit(1)
         if p.text == 'print': print('printed', flush=True); os.system('echo printed')
+        if p.text == 'command': subprocess.run([sys.executable, '-c', 'import os, time; print(os.getpid(), flush=True); time.sleep(60)'])
+        if p.text == 'edit':
+            with open(sys.modules['more_words'].__file__, 'w') as f: f.write('words = ["something else"]')
         if p.text == 'read': subprocess.run([sys.executable, '-c', 'import sys; sys.stdin.read()'])
         if p.text == 'safe' and os.environ.get('PYTHONSAFEPATH'): yield Finding('words.said', p.name, 'another environment', level=ENFORCE)
         while p.text == 'loop': pass
@@ -89,6 +93,41 @@ def test_a_check_that_takes_the_process_down_costs_one_answer(ask, capfd, text, 
     assert ask('a secret')[0] == 'deny'
 
 
+def alive(pid, patience=5):
+    for _ in range(patience * 10):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        time.sleep(0.1)
+    return True
+
+
+@pytest.mark.skipif(not hasattr(os, 'killpg'), reason='only POSIX has process groups')
+def test_a_command_of_a_check_ends_with_it(ask, capfd):
+    assert ask('command') == (None, 'unchecked', 'no answer within 2 seconds')
+    assert not alive(int(capfd.readouterr().err.split()[1]))
+
+
+@pytest.mark.parametrize('fault', ['os._exit(3)', 'while True: pass'])
+def test_a_pack_that_takes_the_process_down_as_it_loads_costs_only_its_own_events(home, ask, fault):
+    (home / 'bad.py').write_text('import os\n%s\n' % fault)
+    (home / 'verifier.toml').write_text(CONF + '[pack.bad]\npath = "bad.py"\n[suite.message]\nall = ["bad"]\n')
+    message = b'{"event": "message", "role": "user", "text": "Hi"}'
+    assert [ask(x)[0] for x in (CALL, message, CALL)] == ['deny', None, 'deny']
+
+
+def test_an_event_has_one_limit(ask):
+    start = time.monotonic()
+    assert ask('late')[1:] == ('unchecked', 'no answer within 2 seconds')      # it ends the process after most of the limit, each time
+    assert time.monotonic() - start < 3
+
+
+def test_no_event_at_all(home):
+    r = run(home, b'', 'serve')
+    assert (r.returncode, r.stdout, r.stderr) == (0, b'', b'')
+
+
 def test_a_worker_that_ended_while_nobody_asked_costs_nothing(ask):
     assert ask('Hi')[0] == 'allow'
     ask.server.worker.process.kill()
@@ -103,6 +142,7 @@ def test_what_changes_is_read_again(home, ask):
     (home / 'words.txt').write_text('Hi there')         # a file that the pack reads
     assert (ask('a secret')[0], ask('Hi')[0]) == ('allow', 'deny')
     (home / 'words.py').write_text(PACK.replace("it says", "it has"))   # the pack
+    assert json.loads(ask.server.answer(said('Hi')))['findings'][0]['why'] == 'it has Hi'
     (home / 'verifier.toml').write_text(CONF.replace('turn-end', 'message'))
     assert ask('Hi') == (None, 'nothing', 'verifier.toml has no [suite.turn-end]')
     (home / 'verifier.toml').write_text(CONF + '[')
@@ -117,15 +157,13 @@ def test_what_changes_is_read_again(home, ask):
     assert ask('Hi')[0] == 'allow'
 
 
-def test_the_packs_are_loaded_before_the_first_event(home, ask, capfd):
-    (home / 'words.py').write_text(PACK.replace('import os, subprocess, sys\n', 'import os, subprocess, sys\nsys.path.insert(0, os.path.dirname(__file__))\nimport more_words\n')
+def test_a_module_from_the_cache_of_python_counts_too(home, ask):
+    (home / 'words.py').write_text(PACK.replace('import os, subprocess, sys, time\n', 'import os, subprocess, sys, time\nsys.path.insert(0, os.path.dirname(__file__))\nimport more_words\n')
                                    .replace('f.read().split()', 'more_words.words'))
-    (home / 'more_words.py').write_text('words = ["secret"]\n')
+    (home / 'more_words.py').write_text('words = ["edit"]\n')
     py_compile.compile(str(home / 'more_words.py'))     # so that the source is not opened
-    ask.server.start()
-    assert ask.server.worker.pipe.poll(10) and capfd.readouterr().err == 'loading\n'
-    (home / 'more_words.py').write_text('words = ["something else"]\n')
-    assert ask('a secret')[0] == 'allow'
+    assert ask('edit')[0] == 'deny'                     # the check changes the file, which has been loaded by then
+    assert ask('edit')[0] == 'allow'
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='only POSIX sends this signal to one process')
@@ -186,11 +224,11 @@ def test_a_harness_that_stops_reading(home):
     assert p.wait(5) == 0
 
 
-@pytest.mark.skipif(not hasattr(os, 'killpg'), reason='only POSIX has process groups')
+@pytest.mark.skipif(sys.platform == 'win32', reason='a process can only be asked for so on POSIX')
 @pytest.mark.parametrize('text', ['Hi', 'loop'])
 def test_the_worker_does_not_outlive_who_asks(home, text):
     p = subprocess.Popen([sys.executable, '-m', 'agent_verifier', 'serve', '--limit', '1'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                         stderr=subprocess.DEVNULL, cwd=home, env={'PYTHONPATH': SRC}, start_new_session=True)
+                         stderr=subprocess.DEVNULL, cwd=home, env={'PYTHONPATH': SRC})
     p.stdin.write(said('Hi') + b'\n')
     p.stdin.flush()
     p.stdout.readline()
@@ -199,14 +237,7 @@ def test_the_worker_does_not_outlive_who_asks(home, text):
     time.sleep(0.3)
     p.kill()
     p.wait()
-    for _ in range(50):
-        try:
-            os.killpg(p.pid, 0)
-        except ProcessLookupError:
-            return
-        time.sleep(0.1)
-    os.killpg(p.pid, 9)
-    pytest.fail('a process is left')
+    assert not alive(int((home / 'cache.txt').read_text()))
 
 
 def test_a_tool_call_takes_a_few_milliseconds(ask):

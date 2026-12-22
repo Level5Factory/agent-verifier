@@ -138,7 +138,8 @@ verify serve
 It reads events from standard input, one JSON object on each line, and writes the answer to each as one line, in the same order. The answers are those of `verify decide`. A tool call takes about a millisecond. It ends when its input ends.
 
 - **Each line gets one answer**, an empty line and one that is no JSON too, so events and answers cannot get out of step. There is no exit code for an event: `decision`, `outcome` and `why` say it all.
-- **An event has 10 seconds**, or what you give with `--limit SECONDS`. After that its answer is `null` with the outcome `unchecked`. The same holds for a check that ends its process. The next event is judged as usual.
+- **An event has 10 seconds**, or what you give with `--limit SECONDS`. After that its answer is `null` with the outcome `unchecked`. The same holds for a check that ends its process. Where the system has process groups, the commands that the check started are ended too. The next event is judged as usual.
+- **The packs of a suite load with its first event**, which takes that much longer.
 - **What you change counts from the next event on**: `verifier.toml`, the packs, and the files that a pack opens for reading while it loads. The packs are then loaded again, which takes about 0.1 s. A new file in a folder that a pack lists is not noticed.
 - **It answers one event at a time.** For agents that work side by side, start one for each.
 - **If it is gone**, start it again, or ask `verify decide`. A harness that gets no line must take that for `null`, never for `allow`.

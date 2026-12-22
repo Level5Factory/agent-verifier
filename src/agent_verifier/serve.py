@@ -17,7 +17,6 @@ from agent_verifier.check import told
 
 LIMIT = 10.0                                            # seconds for one event, the loading of the packs included
 SAFE_PATH = 'PYTHONSAFEPATH'
-ASK, ANEW = b'?', b'!'                                  # before an event: answer it if nothing has changed, answer it now
 
 
 def _state(path):
@@ -82,12 +81,6 @@ class Judge:
                 self.plans[event] = self._load(event)
         return self.plans[event]
 
-    def warm(self):
-        """Load what the events need before the first one comes. What cannot be loaded is said when an event needs it."""
-        for event in protocol.EVENTS:
-            with contextlib.suppress(Exception):
-                self._plan(event)
-
     def decide(self, data):
         """The answer to an event, as a record."""
         i, ignored = protocol.read(data, time.time_ns())
@@ -145,6 +138,8 @@ def _restore(before):
 
 def _work(pipe, home, named, limit, before):
     """The worker. It ends when nobody can ask any more, and when a file that it has loaded is no longer the same."""
+    if hasattr(os, 'setsid'):
+        os.setsid()                                     # a group of its own, so that what a check starts can be ended with it
     signal.signal(signal.SIGINT, signal.SIG_IGN)        # an interruption is for the process that serves
     _restore(before)
     os.dup2(os.open(os.devnull, os.O_RDONLY), 0)        # the events are not for a command that a check starts
@@ -152,51 +147,46 @@ def _work(pipe, home, named, limit, before):
     if sys.stdout:                                      # what a check says must not be lost when the process is ended
         sys.stdout.reconfigure(line_buffering=True)
     judge = Judge(home, named, Watch())
-    _bell(limit + 1)
-    judge.warm()
-    pipe.send_bytes(b'')                                # from here on it listens, so that no long event gets stuck
-    while True:
-        _bell(0)
-        try:
+    with contextlib.suppress(EOFError, OSError):
+        while True:
+            _bell(0)
             data = pipe.recv_bytes()
-        except (EOFError, OSError):
-            return
-        _bell(limit + 1)
-        if data[:1] == ASK and judge.watch.changed():
-            return
-        line, _, _ = judge.answer(data[1:])
-        judge.watch.note()
-        pipe.send_bytes(line.encode('ascii'))
+            _bell(limit + 1)
+            if judge.watch.changed():
+                return
+            line, _, _ = judge.answer(data)
+            judge.watch.note()
+            pipe.send_bytes(line.encode('ascii'))
 
 
 class Worker:
     def __init__(self, home, named, limit):
         import multiprocessing                          # here, because `verify decide` would pay for it at each start
-        context, self.limit = multiprocessing.get_context('spawn'), limit
+        context = multiprocessing.get_context('spawn')
         self.pipe, there = context.Pipe()
-        self.listens = False
         with there, _safe_path() as before:
             self.process = context.Process(target=_work, args=(there, home, named, limit, before))
             self.process.start()
 
-    def _next(self, until):
+    def ended(self, patience=0.0):
+        """Whether it has ended, or does within so many seconds. It keeps its number until `end` has asked for its exit code."""
+        from multiprocessing.connection import wait
+        return bool(wait([self.process.sentinel], patience))
+
+    def ask(self, data, until):
+        """The answer to an event. EOFError or OSError: the worker has ended."""
+        self.pipe.send_bytes(data)
         if not self.pipe.poll(max(0, until - time.monotonic())):
-            raise TimeoutError('no answer within %g seconds' % self.limit)
+            raise TimeoutError
         return self.pipe.recv_bytes()
 
-    def ask(self, data):
-        """The answer to an event. EOFError or OSError: the worker has ended."""
-        until = time.monotonic() + self.limit
-        if not self.listens:
-            self._next(until)
-            self.listens = True
-        self.pipe.send_bytes(data)
-        return self._next(until)
-
     def end(self, patience=0.0):
-        """End it, and give its exit code. With patience, it has so many seconds to end by itself."""
+        """End it and what its checks have started, and give its exit code. With patience, it may end by itself."""
         self.pipe.close()
-        self.process.join(patience)
+        self.ended(patience)
+        if hasattr(os, 'killpg'):
+            with contextlib.suppress(OSError):          # it may not have made its group yet
+                os.killpg(self.process.pid, signal.SIGKILL)
         self.process.kill()
         self.process.join()
         return self.process.exitcode
@@ -206,29 +196,30 @@ class Server:
     """Keeps one worker, and another one when that has ended."""
 
     def __init__(self, home, named=False, limit=LIMIT):
-        self.given, self.worker = (home, named, limit), None
+        self.home, self.named, self.limit, self.worker = home, named, limit, None
 
     def start(self):
         if self.worker is None:
-            self.worker = Worker(*self.given)
+            self.worker = Worker(self.home, self.named, self.limit)
 
     def end(self, patience=0.0):
         worker, self.worker = self.worker, None
         return worker.end(patience) if worker else 0
 
     def _ask(self, data):
-        if self.worker and not self.worker.process.is_alive():      # it ended while nobody asked it, so not by this event
+        until = time.monotonic() + self.limit
+        if self.worker and self.worker.ended():         # while nobody asked it, so not by this event
             self.end()
-        for how in (ASK, ANEW):
+        for last in (False, True):                      # a worker ends with 0 to be followed by one that loads what has changed
             self.start()
             try:
-                return self.worker.ask(how + data)
+                return self.worker.ask(data, until)
             except TimeoutError:
                 self.end()
-                raise
+                raise TimeoutError('no answer within %g seconds' % self.limit) from None
             except (EOFError, OSError):
                 code = self.end(patience=1)
-                if code or how == ANEW:
+                if code or last:
                     raise ChildProcessError('the process of the checks ended before it answered (exit code %s)' % code) from None
 
     def answer(self, data):
