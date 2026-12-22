@@ -76,7 +76,8 @@ The output is short, because agents read it, and it says what it leaves out. [`C
    - the surfaces it reads: `change`, `push`, `commits`, `message` or `tool`, which is a tool call of an agent ([`PROTOCOL.md`](PROTOCOL.md) shows what it holds);
    - its level: a new rule starts at `SHADOW` or `WARN`, until its false alarms are known;
    - `needs`, if it must see files that a change leaves alone. The check then gets them as parts whose `before` equals their text, and no other check gets them;
-   - `alone=True`, if it judges each part by itself. A push of more than 5,000 commits or 16 MB of files comes in pieces, and only such a check gets them. Any other then ends as "could not check", because what it compares could lie in another piece.
+   - `alone=True`, if it judges each part by itself. A push of more than 5,000 commits or 16 MB of files comes in pieces, and only such a check gets them. Any other then ends as "could not check", because what it compares could lie in another piece;
+   - `notes`, if it looks at notes of git: `leaks/reader` stands for `refs/notes/leaks/reader`. It gets them in `i.notes`.
 
    A file that could not be read is named in the input's `unread`, and not among its parts. A check that is about such a file finds nothing in it, so it should say so, with a finding or an exception.
 4. List every setting with its default. A value must have the type of its default, and an unknown setting is refused.
@@ -85,17 +86,18 @@ The output is short, because agents read it, and it says what it leaves out. [`C
 
 A check that cannot do its work raises an exception. The run then ends as "could not check", which is never a pass.
 
-**Versions.** A pack states the version of the interface it was written for, now `(1, 2)`. `(1, 1)` added the surface `tool`, and `(1, 2)` the surface `commits`. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
+**Versions.** A pack states the version of the interface it was written for, now `(1, 2)`. `(1, 1)` added the surface `tool`, and `(1, 2)` the surface `commits` and the notes of git. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
 
 ## 3. The packs here
 
-Each is a distribution of its own under `packs/`. The top of its module says what each check does. None of them reads an agent's tool calls yet, so for those you need a pack of your own.
+Each is a distribution of its own under `packs/`. The top of its module says what each check does. Of these, only `disclosure` reads an agent's tool calls, so for any other rule on them you need a pack of your own.
 
 | Pack | Checks | Settings | Where it comes from |
 | --- | --- | --- | --- |
 | `licences` | `licences.dependencies`, `licences.imports`, `licences.notices` | `allowed`, `packages`, `modules`, `own`, `roots`, `sources`, `exclude` | the maintainers' own check, rewritten |
 | `disclosure` | `disclosure.terms`, `disclosure.people` | `terms`, `required`, `seen`, `show`; the private terms come from lists that `AGENT_VERIFIER_DISCLOSURE` names | the maintainers' own check, rewritten; the form of the lists and how words are matched: [common-agent-infrastructure-operations](https://github.com/Level5Factory/common-agent-infrastructure-operations) at `d2ed3c3`, `tools/leaks.py` |
 | `git-safety` | `git-safety.branches`, `git-safety.history` | `protected`, `protected_tags`, `direct`, `roots` | the maintainers' own check, rewritten |
+| `readings` | `readings.done` | `by`, `says` | the maintainers' own rule, written new |
 | `plans` | `plans.needs`, `plans.goals`, `plans.issues` | `files`, `documents`, `goal`, `outside` | the maintainers' own check, rewritten |
 | `guidance` | `guidance.references`, `guidance.losses`, `guidance.prose` | `documents`, `past`, `shortest`, `intended`, `sentence`, `passage`, `words` | [prompt-engineering](https://github.com/Level5Factory/prompt-engineering) at `61382a2`: `verify.py`, `probe.py` and `prose_scan.py`, rewritten |
 | `records` | `records.totals`, `records.numbering`, `records.copies` | `documents`, `totals`, `series`, `copies` | the same, `verify.py`, rewritten |
@@ -129,8 +131,31 @@ private:kitchen/recipes
 
 The first term also stands for `blue-heron` and `BlueHeron`, and the second is a regular expression. `zone:` and `author:` say who may appear in commits and tags, and `private:` names a repository that may hold the terms. A finding says "list 1, line 2" and not the term, as a log may be public. In a suite of the event `before-tool`, the same check reads what an agent gives to a tool, such as a post: name the tools with a guard ([`PROTOCOL.md`](PROTOCOL.md)), or it also stops work that stays inside.
 
+**The proof that somebody read it.** A program finds the terms on a list, and only a reader sees that a text gives something away. `readings` holds a push until each reader that `by` names has left a note on each commit, in git itself:
+
+```toml
+[pack.readings]
+settings = { by = ["leaks/author", "leaks/reader"] }
+
+[suite.going-out]
+gate = ["disclosure", "readings"]
+```
+
+```sh
+# after one reading of all that goes out
+for commit in $(git rev-list origin/main..HEAD); do
+  git notes --ref=leaks/reader add -m "nothing found, claude/soup too" "$commit"
+done
+```
+
+- A note belongs to one commit. Whatever changes the commit takes the note away, so only what is new is read again. After a rebase that changed nothing, as `git range-diff` shows, `git notes --ref=leaks/reader copy OLD NEW` is enough. Leave git's setting `notes.rewriteRef` alone: with it, git copies a note to a commit that says something else.
+- The name of a branch or tag goes out too, so the note on its last commit has to name it.
+- A text goes by its own id: `git notes --ref=leaks/reader add -m "nothing found" "$(git hash-object draft.md)"`, then `verify run going-out --message draft.md`.
+- In a `gate` nobody is asked to read what the first pack refuses anyway.
+- Git keeps notes in the clone, and a push takes them along only if it is told to.
+
 A check that is told nothing to look for never passes for one that looked:
-- `records.numbering`, `records.copies` and `git-safety.history` exist only where `series`, `copies` and `roots` say what to look at, and `git-safety.branches` only where something is protected.
+- `records.numbering`, `records.copies` and `git-safety.history` exist only where `series`, `copies` and `roots` say what to look at, `git-safety.branches` only where something is protected, and `readings.done` only where `by` names a reader.
 - A setting that can match nothing is refused, such as `./docs/*.md` for a file or `refs/heads/main` for a branch.
 - A run ends as "could not check" when `disclosure` has no list of private terms, when `guidance` finds no file named as `documents` says and `records` none that it can read, and when `plans` has no `files`, a pattern that matches none, documents in which no row is a goal, or a plan with no goals at all. For such a plan, name `plans.needs` and `plans.issues` in the suite.
 
@@ -142,3 +167,4 @@ Known limits:
 - `licences.notices` finds a notice by the full name of its licence, such as "GNU General Public License", and not by "GPL" alone. It reads a licence tag to the end of its line or its comment, as SPDX does, so the tag holds the expression and nothing else. For a source file that cannot be read, `licences.notices` and `licences.imports` leave it to the run to name it.
 - `disclosure` finds the terms it is given, and cannot see that a text resembles something private. On a change it leaves a file that is no text to the run, which names it. On a push it searches each one and warns that a term can be missed, as in a picture or an archive. It refuses the few that nobody could read. `seen` names those that somebody has looked at. It hides the name of a file or a branch in which it finds a term, in all that the command prints. A file that had such a name before the change is not found, so another check may name it. An issue or a comment that was edited keeps its old text where it is hosted. Nothing here looks there, so give such a text to `--message`.
 - `git-safety` runs in the clone that pushes, so whoever skips the hook skips the check. It does not read an agent's shell commands yet (V6).
+- `readings` sees that a note is there, and not who left it or how well they read. It does not ask for notes on a step of an agent (`verify decide`).

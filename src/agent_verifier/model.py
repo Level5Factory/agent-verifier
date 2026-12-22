@@ -28,7 +28,8 @@ def level_number(name):
 class Part:
     """A named text. `before` is the text it replaces: None when there is none, or when it was not text. On the surface
     `commits`, `commit` is the full id of the commit or the tag that it comes from, or that the name of a branch or tag stands
-    for. `before` then holds the texts from all parents of a merge, and is empty where the old file was too large to read."""
+    for. `before` then holds the texts from all parents of a merge, and is empty where the old file was too large to read. Of a
+    message, `commit` is the id that git gives such a text, where a check looks at notes."""
     name: str
     text: str
     kind: str = 'file'
@@ -72,7 +73,10 @@ class Input:
 
     On the surface `commits`, `tree` holds only the paths that these commits change, and `to` is the address that they go to,
     without a password in it. What is too large to hold at once comes as several inputs, and each of them is a `piece`, for the
-    checks that are `alone`."""
+    checks that are `alone`.
+
+    `notes` holds what git's notes say of these commits, tags and messages, as id -> ((name, text), ...). They stay in the
+    clone. Only the notes that some check names are there."""
     surface: str
     parts: tuple[Part, ...] = ()
     event: str = ''
@@ -89,6 +93,7 @@ class Input:
     prompts: tuple[Prompt, ...] = ()
     to: str = ''
     piece: bool = False
+    notes: Mapping[str, tuple[tuple[str, str], ...]] = field(default_factory=dict, hash=False)
 
 
 @dataclass(frozen=True, slots=True)
