@@ -12,4 +12,5 @@ Versions follow [Semantic Versioning](https://semver.org). While the version is 
 - A third outcome beside pass and fail: "could not check". It is never a pass.
 - Six packs: `licences`, `disclosure`, `git-safety`, `plans`, `guidance` and `records`. Each is off until a suite names it.
 - Short answers for agents: `verify run` limits its text and counts what it leaves out, `--quiet` says nothing when all is well, and `--full` prints everything. A test holds the length of each answer.
+- The benchmarks, with the architecture's bounds as gates.
 - The pack author's guide and a template.

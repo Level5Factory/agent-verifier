@@ -81,6 +81,8 @@ def checks(s):
         raise ValueError('documents: %s' % (', '.join(idle(s['documents'])) + ' matches no file' if s['documents'] else 'name a file'))
     if min(s['shortest'], s['sentence'], s['passage']) < 1:
         raise ValueError('shortest, sentence and passage must be 1 or more')
+    if not all(x.strip() for x in [*s['past'], *s['intended']]):        # an empty one is in every line, and excuses it
+        raise ValueError('past and intended must not hold an empty text')
     past = re.compile(r'\b(?:%s)\b' % '|'.join(map(re.escape, s['past'])), re.I) if s['past'] else None
 
     def documents(i):

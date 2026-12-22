@@ -113,9 +113,9 @@ def _from(given, name=''):
 def _built(d):
     """(what it lists, the files that setuptools takes the list from) for each list that pyproject.toml leaves to the build."""
     tool = d.get('tool', {})
-    given = tool.get('setuptools', {}).get('dynamic', {})
+    given, poetry = tool.get('setuptools', {}).get('dynamic', {}), tool.get('poetry', {}).get('dependencies')
     for what in ('dependencies', 'optional-dependencies'):
-        if what in d.get('project', {}).get('dynamic', []) and not tool.get('poetry', {}).get('dependencies'):     # poetry's are read
+        if what in d.get('project', {}).get('dynamic', []) and (what in given or not poetry):      # poetry's own tables are read
             tables = [given.get(what, {})] if what == 'dependencies' else list(given.get(what, {}).values())
             files = [t.get('file', []) for t in tables]
             yield what, [x for f in files for x in ([f] if isinstance(f, str) else f)]
@@ -384,6 +384,9 @@ FIXTURES = [
     Fixture('licences.dependencies', True, _change('pyproject.toml', '[project]\ndynamic = ["dependencies"]\n'), KNOWN),
     Fixture('licences.dependencies', True, _change('pyproject.toml', '[project]\ndynamic = ["dependencies"]\n[tool.setuptools.dynamic]\n'
                                                    'dependencies = {file = ["needs.txt"]}\n', 'needs.txt'), KNOWN),
+    Fixture('licences.dependencies', True, _change('pyproject.toml', '[project]\ndynamic = ["dependencies"]\n[tool.setuptools.dynamic]\n'
+                                                   'dependencies = {file = ["needs.txt"]}\n[tool.poetry.dependencies]\nleft-pad-py = "1"\n',
+                                                   'needs.txt'), KNOWN),
     Fixture('licences.dependencies', True, _change('pyproject.toml', '[tool.poetry.group.dev.dependencies]\nunheard-of = "1"\n'), KNOWN),
     Fixture('licences.dependencies', True, _change('pyproject.toml', '[tool.hatch.envs.dev]\ndependencies = ["unheard-of"]\n'), KNOWN),
     Fixture('licences.dependencies', False, _change('pyproject.toml', '[project]\ndynamic = ["dependencies"]\n[tool.poetry.dependencies]\n'
