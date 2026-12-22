@@ -15,8 +15,8 @@
     ]
 
 An item is a name, or a table with one of: `all`, `gate`, `first` (lists of items), or `when`, `each`, `at` with `run`
-(an item). `when` takes `event`, `surface`, `path` and `kind`, and holds when each one given matches. `each = "part"`
-runs its item on one part at a time."""
+(an item). `when` takes `event`, `surface`, `path` and `kind`, and holds when each one given matches. Its item then sees the
+whole input, not only what matched. `each = "part"` runs its item on one part at a time."""
 import os
 import tomllib
 from dataclasses import dataclass, field, replace

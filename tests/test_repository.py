@@ -77,6 +77,70 @@ def test_a_file_whose_name_is_not_text_is_looked_at(repo):
         assert [p.text for p in i.parts if p.name == 'bad\\xff.md'] == ['Salt'] and 'bad\\xff.md' in i.tree
 
 
+def files(i):
+    return {p.name: (p.text, p.before) for p in i.parts if p.kind == 'file'}
+
+
+def test_no_part_of_a_commit_message_is_hidden(repo):
+    repo.git('checkout', '-q', '-b', 'lunch')
+    repo.commit('Fix\x01Salt\n\nMore\x02 salt')
+    repo.commit('Taste')
+    i = repository.change(str(repo.path))
+    assert [p.text.strip() for p in i.parts if p.kind == 'commit'] == ['Taste', 'Fix\x01Salt\n\nMore\x02 salt']
+
+
+def submodule(repo, name):
+    (repo.path / name).mkdir()
+    repo.git('update-index', '--add', '--cacheinfo', '160000,%s,%s' % ('ab' * 20, name))
+    repo.git('commit', '-q', '-m', 'Add ' + name)
+
+
+def test_a_submodule(repo):
+    submodule(repo, 'gone')
+    submodule(repo, 'swapped')
+    repo.git('checkout', '-q', '-b', 'lunch')
+    submodule(repo, 'new')
+    repo.git('rm', '-q', '--cached', 'gone', 'swapped')
+    for name in ('gone', 'swapped'):
+        (repo.path / name).rmdir()
+    repo.write('swapped', 'Salt\n')
+    repo.git('add', 'swapped')
+    repo.git('commit', '-q', '-m', 'Take two out')
+    i = repository.change(str(repo.path))
+    assert files(i) == {'swapped': ('Salt\n', None)} and i.unread == ('new',)
+    assert repository.repository(str(repo.path)).unread == ('new',)
+
+
+def test_a_file_that_gives_way_to_a_folder(repo):
+    repo.git('checkout', '-q', '-b', 'lunch')
+    (repo.path / 'old.md').unlink()
+    repo.write('old.md/new.md', 'New\n')
+    for _ in range(2):                                  # before it is committed, and after
+        assert files(repository.change(str(repo.path))) == {'old.md': ('', 'Old\n'), 'old.md/new.md': ('New\n', None)}
+        repo.commit('Swap')
+
+
+def test_nothing_is_read_through_a_link_to_a_folder(repo, tmp_path):
+    repo.commit('Add docs', **{'docs/a_md': 'Ours\n'})
+    (tmp_path / 'other').mkdir()
+    (tmp_path / 'other' / 'a.md').write_text('Not ours\n')
+    repo.git('checkout', '-q', '-b', 'lunch')
+    repo.git('rm', '-q', 'docs/a.md')
+    (repo.path / 'docs').symlink_to(tmp_path / 'other')
+    i = repository.change(str(repo.path))
+    assert files(i) == {'docs/a.md': ('', 'Ours\n')} and i.unread == ('docs',)
+    repo.git('reset', '-q')                             # git still tracks docs/a.md
+    assert 'Not ours\n' not in [p.text for p in repository.repository(str(repo.path)).parts]
+
+
+def test_a_large_file_is_named_and_not_read(repo, monkeypatch):
+    monkeypatch.setattr(repository, 'LARGEST', 5)
+    repo.write('five.md', '12345')
+    repo.write('six.md', '123456')
+    i = repository.repository(str(repo.path))
+    assert 'five.md' in files(i) and i.unread == ('six.md', 'still.md')
+
+
 def test_a_folder_inside_a_repository_is_refused(repo):
     repo.write('a/b.md', 'Deep\n')
     for look in (repository.change, repository.repository):

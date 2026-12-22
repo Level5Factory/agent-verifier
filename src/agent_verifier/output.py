@@ -25,7 +25,7 @@ def as_text(report, unread=(), level=ENFORCE):
             lines.append('    fix: %s' % f.fix)
     lines += ['%s could not finish: %s' % e for e in report.errors]
     if unread:
-        lines.append('not read, because not text or too large: %d file(s), %s' % (
+        lines.append('not checked, because not text, a link, a submodule or too large: %d, %s' % (
             len(unread), ', '.join(unread[:5]) + (', ...' if len(unread) > 5 else '')))
     shadow = sum(f.level == SHADOW for f in report.findings)
     lines.append('%s: %d check(s) ran, %d finding(s)%s%s' % (

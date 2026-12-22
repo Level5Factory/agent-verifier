@@ -4,12 +4,14 @@
     gate(a, b, ...)   b runs only when a finished and found nothing at the level enforce
     when(p, a)        a runs only where the predicate p holds
     each(split, a)    a runs on each input that split gives
-    first(a, b, ...)  the first check that applies runs
+    first(a, b, ...)  the first in which a check runs is the only one that does
     at(level, a)      a, with its findings set to a level
 
+A guard decides whether its check runs. It does not narrow what the check sees: `each` does that.
+
 `compile_plan` turns a suite into one function. It first puts the suite into a normal form by the laws that
-tests/test_compose.py tests: nested `all_` and `gate` are flattened, guards are fused, and the empty check vanishes. So
-a nested suite compiles to the same plan as the same checks written flat."""
+tests/test_compose.py tests: nested `all_`, `gate` and `first` are flattened, guards are fused, and the empty check
+vanishes. So a nested suite compiles to the same plan as the same checks written flat."""
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -94,12 +96,9 @@ def normal(c):
     order inside `all_`, which no result depends on."""
     if isinstance(c, Check):
         return c
-    if isinstance(c, (All, Gate)):
+    if isinstance(c, (All, Gate, First)):
         items = _flat(type(c), c.items)
         return empty if not items else items[0] if len(items) == 1 else type(c)(items)
-    if isinstance(c, First):
-        items = tuple(x for x in map(normal, c.items) if x != empty)
-        return empty if not items else items[0] if len(items) == 1 else First(items)
     if isinstance(c, When):
         item = normal(c.item)
         if item == empty:
@@ -114,19 +113,6 @@ def normal(c):
             return empty
         return At(c.level, item.item if isinstance(item, At) else item)
     raise TypeError('%r is not a check' % (c,))
-
-
-def applies(c, i):
-    """Whether any check in the suite would look at the input: what `first` chooses by."""
-    if isinstance(c, Check):
-        return i.surface in c.reads
-    if isinstance(c, (All, Gate, First)):
-        return any(applies(x, i) for x in c.items)
-    if isinstance(c, When):
-        return all(t(i) for t in c.tests) and applies(c.item, i)
-    if isinstance(c, Each):
-        return any(applies(c.item, x) for x in c.split(i))
-    return applies(c.item, i)
 
 
 def checks_in(c):
@@ -162,7 +148,7 @@ def _join(out, sub):
 
 
 def _asked(fn, i, out, what):
-    """What a guard, a split or a choice answers, or None when it fails, which is reported like a broken check."""
+    """What a guard or a split answers, or None when it fails, which is reported like a broken check."""
     try:
         return fn(i)
     except (Exception, SystemExit) as e:
@@ -170,9 +156,15 @@ def _asked(fn, i, out, what):
         return None
 
 
+def _nothing(i, out):
+    """The step of a suite without a check. Its guards are not asked, because they have nothing to rule out."""
+
+
 def _step(c):
     if isinstance(c, Check):
         return _leaf(c)
+    if not checks_in(c):
+        return _nothing
     if isinstance(c, All):
         steps = [_step(x) for x in c.items]
 
@@ -192,15 +184,14 @@ def _step(c):
                     return
         return run_gate
     if isinstance(c, First):
-        steps = [(x, _step(x)) for x in c.items]
+        steps = [_step(x) for x in c.items]
 
         def run_first(i, out):
-            for x, s in steps:
-                answer = _asked(lambda j, x=x: applies(x, j), i, out, 'first')
-                if answer is None:
-                    return
-                if answer:
-                    s(i, out)
+            for s in steps:
+                sub = Report()
+                s(i, sub)
+                _join(out, sub)
+                if sub.ran or sub.errors:
                     return
         return run_first
     if isinstance(c, When):
@@ -208,7 +199,7 @@ def _step(c):
 
         def run_when(i, out):
             for t in tests:
-                answer = _asked(t, i, out, 'when')
+                answer = _asked(lambda j, t=t: bool(t(j)), i, out, 'when')
                 if not answer:
                     out.skipped += answer is not None
                     return
@@ -235,9 +226,9 @@ def _step(c):
     return run_at
 
 
-def compile_plan(suite):
-    """The suite as one function from an input to a Report, its findings in a fixed order and each once."""
-    step = _step(normal(suite))
+def as_written(suite):
+    """The suite as one function, with none of the laws used. It is what the laws are tested on."""
+    step = _step(suite)
 
     def plan(i):
         out = Report()
@@ -246,3 +237,8 @@ def compile_plan(suite):
         out.errors = sorted(set(out.errors))
         return out
     return plan
+
+
+def compile_plan(suite):
+    """The suite as one function from an input to a Report, its findings in a fixed order and each once."""
+    return as_written(normal(suite))

@@ -14,13 +14,16 @@ path = "tools/my_pack"
 settings = { words = ["NAME", "DATE"] }
 
 [suite.pre-merge]
-all = ["my-pack", { when = { path = "**/*.md" }, run = "spelling" }]
+all = [
+  "my-pack",
+  { each = "part", run = { when = { path = "**/*.md" }, run = "spelling" } },     # the Markdown files alone
+]
 
 [suite.reply]
 all = ["my-pack"]
 ```
 
-`spelling` stands for any pack that you installed. This repository ships none yet.
+`spelling` stands for any pack that you installed. This repository ships none yet. `when` alone decides only whether its pack runs, and the pack then sees everything that changed. `each = "part"` around it hands over one file at a time.
 
 ```sh
 verify run pre-merge                    # what this branch adds to main
@@ -48,7 +51,7 @@ exec verify run pre-push --push
 
 Whatever holds a merge or a push back must accept 0 alone. An agent's hook may let work go on after 3 and 4, and must say so.
 
-A file that is not UTF-8 text, is a link or is larger than 4 MB is not checked. The output names each one, and the run can still pass.
+A file that is not UTF-8 text or is larger than 4 MB, a link and a submodule are not checked. The output names each one, and the run can still pass.
 
 ## 2. Write a pack
 

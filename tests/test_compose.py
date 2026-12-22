@@ -1,10 +1,11 @@
 """The laws of the combinators, on suites and inputs made at random from fixed seeds."""
 import random
+import time
 
 import pytest
 
 from agent_verifier import ASK, ENFORCE, SHADOW, WARN, Check, Finding, Input, Part, all_, at, compile_plan, each, empty, first, gate, when
-from agent_verifier.compose import All, normal
+from agent_verifier.compose import All, as_written, normal
 
 CHANGE = frozenset({'change'})
 
@@ -27,7 +28,7 @@ def has(letter):
     return lambda i: any(letter in p.text for p in i.parts)
 
 
-GUARDS = [has('a'), has('d'), has('e')]
+GUARDS = [has('a'), has('d'), has('e'), lambda i: None]                  # a guard may answer as re.search does
 
 
 def parts(i):
@@ -55,7 +56,8 @@ def change(r):
 
 
 def seen(c, i):
-    report = compile_plan(c)(i)
+    """What a suite does as it is written. compile_plan would use the laws that are tested here."""
+    report = as_written(c)(i)
     return report.findings, report.errors, report.outcome()
 
 
@@ -77,10 +79,13 @@ LAWS = {
     'the empty check is the unit of all': (lambda a, b, c: all_(a, empty), lambda a, b, c: all_(a)),
     'the empty check is the unit of gate': (lambda a, b, c: gate(empty, a, empty), lambda a, b, c: gate(a)),
     'gate is associative': (lambda a, b, c: gate(a, gate(b, c)), lambda a, b, c: gate(gate(a, b), c)),
+    'first is associative': (lambda a, b, c: first(a, first(b, c)), lambda a, b, c: first(first(a, b), c)),
+    'a lone item is itself': (lambda a, b, c: all_(first(a), gate(b)), lambda a, b, c: all_(a, b)),
+    'a guard distributes over all': (lambda a, b, c: when(P, all_(a, b)), lambda a, b, c: all_(when(P, a), when(P, b))),
     'guards fuse': (lambda a, b, c: when(P, when(Q, a)), lambda a, b, c: when(lambda i: P(i) and Q(i), a)),
     'each distributes over all': (lambda a, b, c: each(parts, all_(a, b)), lambda a, b, c: all_(each(parts, a), each(parts, b))),
     'the outer level wins': (lambda a, b, c: at(ENFORCE, at(WARN, a)), lambda a, b, c: at(ENFORCE, a)),
-    'the normal form changes nothing': (lambda a, b, c: a, lambda a, b, c: normal(a)),
+    'the normal form changes nothing': (lambda a, b, c: all_(a, b), lambda a, b, c: normal(all_(a, b))),
 }
 
 
@@ -100,7 +105,37 @@ def test_a_nested_suite_compiles_to_the_flat_one():
     a, b, c, d = LEAVES[:4]
     assert normal(all_(all_(a, empty), all_(b, all_(c, d)))) == All((a, b, c, d))
     assert normal(gate(gate(a, b), gate(c, d))) == gate(a, b, c, d)
+    assert normal(first(first(a, b), first(c, d))) == first(a, b, c, d)
     assert normal(when(P, when(Q, all_(a)))) == normal(when(P, when(Q, a)))
+
+
+def nested(make, items, r):
+    """The items in their order, grouped at random, and each group in groups again."""
+    items = list(items)
+    while len(items) > 2:
+        at_, size = r.randrange(len(items) - 1), r.randrange(2, 4)
+        items[at_:at_ + size] = [make(empty, *items[at_:at_ + size])]
+    return make(*items)
+
+
+@pytest.mark.parametrize('make', [all_, gate, first])
+def test_any_nesting_has_the_plan_of_the_flat_suite(make):
+    r = random.Random(7)
+    for _ in range(100):
+        items = [when(r.choice(GUARDS), r.choice(LEAVES)) for _ in range(9)]
+        assert normal(nested(make, items, r)) == normal(make(*items))
+
+
+def test_a_nested_suite_costs_what_the_flat_one_costs():
+    items = [when(has('x'), LEAVES[n % 5]) for n in range(30)]
+    plans = compile_plan(nested(all_, items, random.Random(7))), compile_plan(all_(*items))
+    i, least = Input('change', (Part('f', 'x' * 2000),)), [float('inf')] * 2
+    for _ in range(300):                                # by turns, and the least time, which other work can only add to
+        for k, plan in enumerate(plans):
+            start = time.perf_counter()
+            plan(i)
+            least[k] = min(least[k], time.perf_counter() - start)
+    assert least[0] < 1.25 * least[1]
 
 
 def test_gate_stops_at_what_blocks_and_only_there():
@@ -112,8 +147,11 @@ def test_gate_stops_at_what_blocks_and_only_there():
     assert compile_plan(gate(LEAVES[5], b))(i).ran == 1     # what could not be checked does not open the gate
 
 
-def test_first_takes_the_first_that_applies():
+def test_first_takes_the_first_in_which_a_check_runs():
     i = Input('change', (Part('f', 'bd'),))
+    out = compile_plan(first(when(has('z'), LEAVES[1]), LEAVES[3], LEAVES[5]))(i)
+    assert [f.rule for f in out.findings] == ['t.d'] and (out.ran, out.errors) == (1, [])
+    assert compile_plan(first(when(broken, LEAVES[1]), LEAVES[3]))(i).ran == 0      # nobody knows whether it was the one
     assert [f.rule for f in compile_plan(first(LEAVES[6], LEAVES[1], LEAVES[3]))(i).findings] == ['t.b']
 
 
@@ -121,7 +159,9 @@ def test_first_takes_the_first_that_applies():
     (LEAVES[1], 'pass'), (LEAVES[3], 'fail'), (LEAVES[5], 'unchecked'), (LEAVES[6], 'unchecked'), (empty, 'unchecked'),
     (when(has('z'), LEAVES[3]), 'pass'), (all_(LEAVES[3], LEAVES[5]), 'fail'), (all_(LEAVES[1], LEAVES[5]), 'unchecked'),
     (when(broken, LEAVES[1]), 'unchecked'), (each(broken, LEAVES[1]), 'unchecked'), (first(when(broken, LEAVES[1])), 'unchecked'),
-    (first(when(broken, LEAVES[1]), LEAVES[1]), 'unchecked'),
+    (first(when(broken, LEAVES[1]), LEAVES[1]), 'unchecked'), (first(LEAVES[6], LEAVES[6]), 'unchecked'),
+    (first(when(has('y'), LEAVES[3]), when(has('z'), LEAVES[3])), 'pass'), (when(lambda i: None, LEAVES[3]), 'pass'),
+    (when(has('z'), empty), 'unchecked'), (each(parts, empty), 'unchecked'),
 ])
 def test_outcome(c, outcome):
     assert compile_plan(c)(Input('change', (Part('f', 'bd'),))).outcome() == outcome
