@@ -2,14 +2,19 @@
 
 An input is a surface (what kind of thing is looked at) and its parts (the named texts in it). A message is one part.
 A change is one part per file, commit message and branch name. A push is one part per ref and per root commit. A tool
-call is one part per value in the tool's input and, once it ran, in its output."""
+call is one part per value in the tool's input and, once it ran, in its output.
+
+The surface `commits` is what a push sends, commit by commit, or all that a repository has ever kept: what one commit adds
+is there though a later one takes it out. It has a part for each version of a file (`data` where it is no text), message (of
+a commit or of a tag with one), person (who made it: `name <address> +0200`), other line of its header, and name of a branch
+or tag. A change that several commits make alike comes once, with the last of them."""
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 SHADOW, WARN, ASK, ENFORCE = 0, 1, 2, 3
 LEVELS = ('shadow', 'warn', 'ask', 'enforce')
-SURFACES = ('change', 'push', 'message', 'tool')
-KINDS = ('file', 'commit', 'branch', 'message', 'ref', 'root', 'input', 'output')           # of the parts
+SURFACES = ('change', 'push', 'message', 'tool', 'commits')
+KINDS = ('file', 'commit', 'branch', 'message', 'ref', 'root', 'input', 'output', 'data', 'person', 'header')               # of the parts
 
 
 def level_number(name):
@@ -21,11 +26,14 @@ def level_number(name):
 
 @dataclass(frozen=True, slots=True)
 class Part:
-    """A named text. `before` is the text it replaces: None when there is none, or when it was not text."""
+    """A named text. `before` is the text it replaces: None when there is none, or when it was not text. On the surface
+    `commits`, `commit` is the full id of the commit or the tag that it comes from, or that the name of a branch or tag stands
+    for. `before` then holds the texts from all parents of a merge, and is empty where the old file was too large to read."""
     name: str
     text: str
     kind: str = 'file'
     before: str | None = None
+    commit: str = ''
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +68,11 @@ class Input:
     text. No guard looks at them. Each check gets the ones that it needs itself among its parts and `unread`.
 
     `tool` is the call that the surface `tool` is about. `role` says who wrote a message, `context` what the agent works on,
-    such as its stage or its task, and `prompts` which instructions it has. A harness gives them (docs/PROTOCOL.md)."""
+    such as its stage or its task, and `prompts` which instructions it has. A harness gives them (docs/PROTOCOL.md).
+
+    On the surface `commits`, `tree` holds only the paths that these commits change, and `to` is the address that they go to.
+    A large push comes as several inputs. Each then has in `rest` the (name, kind) of what all of them can hold together, so
+    that a guard decides the same for each."""
     surface: str
     parts: tuple[Part, ...] = ()
     event: str = ''
@@ -75,6 +87,8 @@ class Input:
     role: str = ''
     context: Mapping[str, tuple[str, ...]] = field(default_factory=dict, hash=False)
     prompts: tuple[Prompt, ...] = ()
+    to: str = ''
+    rest: frozenset[tuple[str, str]] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)

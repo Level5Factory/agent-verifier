@@ -30,6 +30,7 @@ pip install ./agent-verifier ./agent-verifier/packs/guidance     # until the fir
 verify run pre-merge                    # what this branch adds to main
 verify run pre-merge --all              # every file, without commit messages and the branch's name
 verify run reply --message draft.md     # a text about to be sent
+verify run pre-push --history           # every commit of the branches and tags that this clone has
 verify decide                           # one step of an agent, such as a tool call, as JSON (PROTOCOL.md)
 verify test                             # the fixtures of the packs in use
 verify --config ../trusted run pre-merge     # verifier.toml and its packs from another folder
@@ -39,8 +40,10 @@ For a suite named `pre-push`, as git's hook in `.git/hooks/pre-push`:
 
 ```sh
 #!/bin/sh
-exec verify run pre-push --push
+exec verify run pre-push --push "$@"
 ```
+
+A check that reads the surface `push` gets what the push does to each branch and tag. One that reads `commits` gets what the push sends, each commit by itself: what one commit adds counts even where a later one takes it out, because git keeps it. For that, the verifier asks the destination which commits it has. If others have pushed there since your last `git fetch`, it can take some of theirs for yours, and says so. Git tells a hook nothing about the options of a push (`-o`), so nothing here looks at them. Before you make a repository public, use `--history` in a clone that has everything: `git fetch --all --tags`.
 
 `src/agent_verifier/config.py` describes every key at its top.
 
@@ -58,16 +61,16 @@ A change is read as it stands, with what is not committed yet. So commit or put 
 
 Whatever holds a merge or a push back must accept 0 alone. What an agent's harness does without a decision is in [`PROTOCOL.md`](PROTOCOL.md), section 3.
 
-An empty input is never a pass, because whatever was to write it may have failed: a text without a word, a branch that adds nothing, a push that names no ref. Git makes such a push when all is up to date, and with this hook it then says that the push failed, though there was nothing to push.
+An empty input is never a pass, because whatever was to write it may have failed: a text without a word, a branch that adds nothing, a push that names no ref. Git makes such a push when all is up to date, and with this hook it then says that the push failed, though there was nothing to push. It also does when a branch is behind and git refuses it anyway.
 
-A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link and a submodule are not checked. The output names each one, and the run can still pass.
+A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link and a submodule are not checked. The output names each one, and the run can still pass. Among the commits of a push or of `--history`, only a file of Git LFS, one larger than 64 MB and a message in an encoding that Python does not know are left out. A link counts as the path that it holds. A file that is no text comes as `data`, once for each way to read it. A word can be found in it, but not where it is compressed, as in an office document or an archive.
 
 ## 2. Write a pack
 
 1. Copy `templates/pack/`, and put your pack's name in place of `my-pack` and `my_pack`.
 2. Write the checks. A check is a function from an `Input` to its `Finding`s. It reads no file and runs no command: what it needs is in the input. `src/agent_verifier/model.py` describes the records.
 3. Name each check `<pack>.<rule>`, and give it:
-   - the surfaces it reads: `change`, `push`, `message` or `tool`, which is a tool call of an agent ([`PROTOCOL.md`](PROTOCOL.md) shows what it holds);
+   - the surfaces it reads: `change`, `push`, `commits`, `message` or `tool`, which is a tool call of an agent ([`PROTOCOL.md`](PROTOCOL.md) shows what it holds);
    - its level: a new rule starts at `SHADOW` or `WARN`, until its false alarms are known;
    - `needs`, if it must see files that a change leaves alone. The check then gets them as parts whose `before` equals their text, and no other check gets them.
 
@@ -78,7 +81,7 @@ A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link
 
 A check that cannot do its work raises an exception. The run then ends as "could not check", which is never a pass.
 
-**Versions.** A pack states the version of the interface it was written for, now `(1, 1)`, which added the surface `tool`. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
+**Versions.** A pack states the version of the interface it was written for, now `(1, 2)`. `(1, 1)` added the surface `tool`, and `(1, 2)` the surface `commits`. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
 
 ## 3. The packs here
 

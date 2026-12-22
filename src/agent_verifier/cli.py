@@ -1,7 +1,7 @@
 """The command `verify`.
 
-    verify run EVENT [--base REF [--branch NAME] | --all | --push | --message FILE...]
-                          check a change, the whole repository, a push, or texts about to be sent
+    verify run EVENT [--base REF [--branch NAME] | --all | --push [REMOTE ADDRESS] | --history | --message FILE...]
+                          check a change, the whole repository, a push, every commit that this clone has, or texts about to be sent
     verify decide         read one event of an agent's work as JSON (a message, a tool call before or after it runs, the end
                           of a turn) from standard input, and answer allow, warn, ask or deny (docs/PROTOCOL.md)
     verify test [PACK...] run the fixtures of the packs, those that suites name when none is given
@@ -39,12 +39,15 @@ def _parser():
     p.add_argument('--config', type=_given, metavar='FOLDER', help='the folder that holds verifier.toml, and that the paths in it start '
                    'from (default: the repository to check)')
     sub = p.add_subparsers(dest='command', required=True)
-    run = sub.add_parser('run', help='run the suite of an event')
+    run = sub.add_parser('run', help='run the suite of an event', usage='verify run EVENT [--base REF [--branch NAME] | --all | --push '
+                         '[REMOTE ADDRESS] | --history | --message FILE...] [--format FORM] [--fail-on LEVEL]')
     run.add_argument('event')
     what = run.add_mutually_exclusive_group()
     what.add_argument('--base', type=_given, default='main', help='check what the branch adds to this one (default: main)')
     what.add_argument('--all', action='store_true', help='check every file of the repository')
-    what.add_argument('--push', action='store_true', help='check a push, read as git gives it to a pre-push hook')
+    what.add_argument('--push', nargs='*', metavar='REMOTE ADDRESS', help='check a push, read as git gives it to a pre-push hook, whose '
+                      'two arguments a check of the commits needs')
+    what.add_argument('--history', action='store_true', help='check every commit of the branches and tags that this clone has')
     what.add_argument('--message', nargs='+', metavar='FILE', help='check texts about to be sent (- is standard input)')
     run.add_argument('--branch', type=_given, help='the name of the branch, where git does not know it because HEAD is detached')
     run.add_argument('--format', choices=('text', 'json'), default='text')
@@ -67,23 +70,47 @@ def _nothing(why, form='text'):
     return output.NOTHING
 
 
+def _pushed(args, suite, theirs):
+    """The inputs of a push. What it sends is read only where a check asks for it."""
+    lines, reads = repository.given(sys.stdin), {surface for c in compose.checks_in(suite) for surface in c.reads}
+    if 'commits' not in reads or 'push' in reads:
+        yield repository.push(args.root, lines, args.event)
+    if 'commits' in reads:
+        if len(args.push) != 2 or not args.push[1].strip():
+            raise repository.RepositoryError('a check of the commits needs to know where they go: verify run %s --push "$@"' % args.event)
+        yield from repository.commits(args.root, lines, args.push[1], args.event, args.push[0], theirs)
+
+
 def _run(args, conf):
     suite = config.suite(conf, args.event)
     if suite is None:
         return _nothing('%s has no [suite.%s]' % (config.NAME, args.event), args.format)
+    theirs = []                                         # the branches where a push goes whose commits this clone lacks
     if args.message:
-        i = repository.message(args.message, args.event, sys.stdin)
-    elif args.push:
-        i = repository.push(args.root, sys.stdin, args.event)
+        inputs = [repository.message(args.message, args.event, sys.stdin)]
+    elif args.push is not None:
+        inputs = _pushed(args, suite, theirs)
+    elif args.history:
+        inputs = repository.history(args.root, args.event)
     elif args.all:
-        i = repository.repository(args.root, args.event)
+        inputs = [repository.repository(args.root, args.event)]
     else:
         needs = sorted({n for c in compose.checks_in(suite) for n in c.needs})
-        i = repository.change(args.root, args.base, args.event, needs, args.branch)
-    report, level = compose.compile_plan(suite)(i), level_number(args.fail_on)
+        inputs = [repository.change(args.root, args.base, args.event, needs, args.branch)]
+    unread, level = [], level_number(args.fail_on)
+
+    def noting():
+        for i in inputs:                                # one at a time, as a push can be more than fits at once
+            unread.extend(i.unread + i.still_unread)
+            yield i
+    report = compose.over(compose.compile_plan(suite), noting())
     show = output.as_json if args.format == 'json' else output.as_text
-    _say(show(report, i.unread + i.still_unread, level))
-    return output.exit_code(report, level)
+    _say(show(report, tuple(dict.fromkeys(unread)), level))
+    code = output.exit_code(report, level)
+    if report.findings and theirs:
+        print('verify: the destination has commits that this clone lacks, so some of these may be there already. After git fetch, only '
+              'yours count', file=sys.stderr)
+    return code
 
 
 def _decision(home, named):

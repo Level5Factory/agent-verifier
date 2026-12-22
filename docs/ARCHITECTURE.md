@@ -220,7 +220,7 @@ For an input, the planner takes the rules of its kinds and, for each, the probab
 
 | Surface | Use | State |
 | --- | --- | --- |
-| Command line | `verify run EVENT` (a change, a whole repository, a push or a message), `verify decide` (one event of the harness protocol), `verify test` (the fixtures), `verify packs`; planned: `verify record URL`, `verify lint`, `verify bench` | `run`, `decide`, `test` and `packs` work |
+| Command line | `verify run EVENT` (a change, a whole repository, a push, every commit or a message), `verify decide` (one event of the harness protocol), `verify test` (the fixtures), `verify packs`; planned: `verify record URL`, `verify lint`, `verify bench` | `run`, `decide`, `test` and `packs` work |
 | Agent hooks | before a tool runs, after it, and at the end of a turn, in the harnesses that offer them (Claude Code first). A hook answers allow, warn, ask or deny with a fix. A resident process answers, so no start-up cost falls on each call; if it is not running, a one-shot process does the same work more slowly. | planned |
 | Git hooks and CI | the repository's rules on commits and change requests, run locally first and in CI where the project runs it. The checks of section 1.1 run here at their events. | the command works in both; nothing sets it up yet |
 | Library | `agent_verifier.check(input) -> [Finding]`; a team's profile calls it in place of its own scripts | planned |

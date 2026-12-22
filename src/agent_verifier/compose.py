@@ -271,6 +271,13 @@ def _step(c):
     return run_at
 
 
+def _settled(out):
+    """The report with its findings and errors in a fixed order, and each once."""
+    out.findings = sorted(set(out.findings), key=lambda f: f.key())
+    out.errors = sorted(set(out.errors))
+    return out
+
+
 def as_written(suite):
     """The suite as one function, with none of the laws used. It is what the laws are tested on."""
     step = _step(suite)
@@ -278,10 +285,16 @@ def as_written(suite):
     def plan(i):
         out = Report()
         step(i, out)
-        out.findings = sorted(set(out.findings), key=lambda f: f.key())
-        out.errors = sorted(set(out.errors))
-        return out
+        return _settled(out)
     return plan
+
+
+def over(plan, inputs):
+    """One report of a plan on several inputs, such as the parts of a push too large to hold at once."""
+    out = Report()
+    for i in inputs:
+        _join(out, plan(i))
+    return _settled(out)
 
 
 def compile_plan(suite):
