@@ -147,7 +147,7 @@ def _leaf(c):
         out.ran += 1
         try:
             found = [f if f.level is not None else replace(f, level=level) for f in run(i)]
-        except Exception as e:                      # a broken check is reported, and never taken for a pass
+        except (Exception, SystemExit) as e:        # a broken check is reported, and never taken for a pass
             out.errors.append((name, '%s: %s' % (type(e).__name__, e)))
         else:
             out.findings += found
@@ -165,7 +165,7 @@ def _asked(fn, i, out, what):
     """What a guard, a split or a choice answers, or None when it fails, which is reported like a broken check."""
     try:
         return fn(i)
-    except Exception as e:
+    except (Exception, SystemExit) as e:
         out.errors.append((what, '%s: %s' % (type(e).__name__, e)))
         return None
 

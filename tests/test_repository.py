@@ -1,6 +1,7 @@
 """The edge, against real git repositories, and the command from end to end."""
 import io
 import json
+import os
 import subprocess
 
 import pytest
@@ -57,6 +58,30 @@ def test_a_change(repo):
     assert [p.text for p in i.parts if p.kind == 'branch'] == ['lunch']
     assert i.unread == ('latin.txt', 'photo.png')
     assert 'photo.png' in i.tree and i.event == 'x'
+
+
+def test_what_cannot_be_read_is_named(repo):
+    repo.write('still.md', b'\0')
+    repo.commit('Make a needed file unreadable')
+    repo.git('checkout', '-q', '-b', 'lunch')
+    (repo.path / 'shelf').mkdir()
+    (repo.path / 'link').symlink_to('shelf')
+    assert repository.change(str(repo.path), needs=['still.md']).unread == ('link', 'still.md')
+    assert repository.repository(str(repo.path)).unread == ('link', 'still.md')
+
+
+def test_a_file_whose_name_is_not_text_is_looked_at(repo):
+    with open(os.fsencode(str(repo.path)) + b'/bad\xff.md', 'wb') as f:
+        f.write(b'Salt')
+    for i in (repository.change(str(repo.path)), repository.repository(str(repo.path))):
+        assert [p.text for p in i.parts if p.name == 'bad\\xff.md'] == ['Salt'] and 'bad\\xff.md' in i.tree
+
+
+def test_a_folder_inside_a_repository_is_refused(repo):
+    repo.write('a/b.md', 'Deep\n')
+    for look in (repository.change, repository.repository):
+        with pytest.raises(repository.RepositoryError, match='the folder a/ of a repository'):
+            look(str(repo.path / 'a'))
 
 
 def test_the_whole_repository(repo):
@@ -146,6 +171,17 @@ def test_messages_and_json(run, repo):
     assert run('run', 'x', '--message', str(repo.path / 'absent'))[0] == 2
 
 
+@pytest.mark.parametrize('old, new, code', [
+    ("raise RuntimeError('broken')", 'raise SystemExit(0)', 3),             # in a check
+    ('def checks(s):', 'def checks(s):\n    raise SystemExit(0)', 2),        # while the checks are made
+    ('def change', 'raise SystemExit(0)\ndef change', 2),                   # while the pack is loaded
+])
+def test_a_pack_that_exits_is_not_a_pass(run, repo, old, new, code):
+    assert old in PACK
+    repo.write('checks.py', (PACK % 'True').replace(old, new, 1))
+    assert run('run', 'x', '--message', '-', stdin='BREAK')[0] == code
+
+
 def test_fixtures(run, repo):
     assert run('test')[0] == 0
     repo.write('checks.py', PACK % 'False')
@@ -154,6 +190,9 @@ def test_fixtures(run, repo):
     repo.write('checks.py', (PACK % 'True').replace("False, change('Rice')", "True, change('Salt')"))
     code, out = run('test', 'kitchen')
     assert code == 1 and 'nothing shows that it can pass' in out
+    repo.write('checks.py', "from agent_verifier import Pack\npack = Pack('kitchen', (1, 0), lambda s: [])\n")
+    code, out = run('test', 'kitchen')
+    assert code == 1 and 'makes no check' in out
 
 
 def test_packs(run, repo):

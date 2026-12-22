@@ -8,7 +8,10 @@ def problems(pack):
     """What is wrong with a pack's fixtures, as lines."""
     out = []
     have = {(f.check, f.finds) for f in pack.fixtures}
-    for c in checks_of(pack):
+    checks = checks_of(pack)
+    if not checks:
+        out.append('%s makes no check with its default settings' % pack.name)
+    for c in checks:
         if (c.name, True) not in have:
             out.append('%s has no fixture that it must find something in, so nothing shows that it can fail' % c.name)
         if (c.name, False) not in have:

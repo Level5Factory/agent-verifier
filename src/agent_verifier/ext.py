@@ -94,7 +94,7 @@ def find(name, path=None):
         pack = _by_path(name, path) if path else _by_entry_point(name)
     except PackError:
         raise
-    except Exception as e:
+    except (Exception, SystemExit) as e:                # a pack that exits must not end the run with its own status
         raise PackError('pack %s could not be loaded: %s: %s' % (name, type(e).__name__, e)) from e
     if not isinstance(pack, Pack):
         raise PackError('pack %s: `pack` is a %s, not a Pack' % (name, type(pack).__name__))
@@ -117,7 +117,7 @@ def checks_of(pack, settings=None):
         values[key] = value
     try:
         checks = list(pack.checks(values))
-    except (KeyError, OSError, TypeError, ValueError) as e:
+    except (Exception, SystemExit) as e:
         raise PackError('pack %s refuses its settings: %s' % (pack.name, e)) from e
     for c in checks:
         if not c.name.startswith(pack.name + '.'):

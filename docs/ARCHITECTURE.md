@@ -5,7 +5,7 @@
 | Where it lives | This file, `docs/ARCHITECTURE.md` in [Level5Factory/agent-verifier](https://github.com/Level5Factory/agent-verifier). |
 | Issue | #1 (V1) |
 | Goals | [`docs/ROADMAP.md`](ROADMAP.md), section 1 |
-| State | version 0.4, for review by a contributor who did not write it (V1). A first core and seven packs run ([`PACKS.md`](PACKS.md)), and they may change with the review. |
+| State | version 0.4, for review by a contributor who did not write it (V1). A first core runs ([`PACKS.md`](PACKS.md)), and it may change with the review. |
 
 ## 1. What it is for
 
