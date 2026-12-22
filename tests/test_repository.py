@@ -63,6 +63,7 @@ def test_a_change(repo):
 
 def test_a_detached_head_needs_the_name_of_its_branch(repo):
     repo.git('checkout', '-q', '--detach')
+    repo.commit('Begin')
     with pytest.raises(repository.RepositoryError, match='give its name with --branch'):
         repository.change(str(repo.path))
     for given in ('', ' ', 'HEAD', 'refs/heads/'):
@@ -76,6 +77,7 @@ def test_a_detached_head_needs_the_name_of_its_branch(repo):
 def test_a_tag_does_not_change_the_name_of_a_branch(repo):
     repo.git('tag', 'lunch')
     repo.git('checkout', '-q', '-b', 'lunch')
+    repo.commit('Begin')
     assert [p.text for p in repository.change(str(repo.path)).parts if p.kind == 'branch'] == ['lunch']
 
 
@@ -237,6 +239,16 @@ def test_a_text_that_git_would_keep_otherwise_is_refused(repo):
             look(str(repo.path))
 
 
+def test_an_attribute_without_a_value_asks_for_nothing(repo):
+    repo.git('checkout', '-q', '-b', 'lunch')
+    repo.write('.gitattributes', 'a.md working-tree-encoding=\nb.md working-tree-encoding=UTF-7\n')
+    repo.write('a.md', 'Salt\n')
+    assert files(repository.change(str(repo.path)))['a.md'] == ('Salt\n', None)
+    repo.write('b.md', 'Salt\n')
+    with pytest.raises(repository.RepositoryError, match='^b.md: .gitattributes sets working-tree-encoding=UTF-7'):
+        repository.change(str(repo.path))
+
+
 def test_a_changed_text_that_looks_unchanged_is_looked_at(repo):
     kept_as(repo, 'soup.md', 'Leek\r\n', 'text')         # for git, the text of main once it has cleaned the line's end
     assert 'soup.md' not in repo.git('diff', '--name-only', 'main').split()
@@ -321,6 +333,7 @@ def run(repo, capsys, monkeypatch):
     repo.write('verifier.toml', '[pack.kitchen]\npath = "checks.py"\nlevel = "enforce"\n[suite.x]\nall = ["kitchen"]\n')
     repo.commit('Checks')
     repo.git('checkout', '-q', '-b', 'lunch')
+    repo.commit('Begin')
 
     def go(*args, stdin=''):
         monkeypatch.setattr('sys.stdin', io.StringIO(stdin))
@@ -339,6 +352,10 @@ def test_exit_codes(run, repo):
     code, out = run('run', 'x')
     assert code == 3 and 'kitchen.salt could not finish: RuntimeError: broken' in out
     assert run('run', 'x', '--base', 'nowhere')[0] == 2
+    repo.git('checkout', '-q', '--orphan', 'apart')
+    repo.commit('Apart')
+    code, out = run('run', 'x')
+    assert code == 2 and 'git merge-base: exit status 1' in out     # with no commit in common, it says nothing itself
     assert run('run', 'y')[0] == 4
     refs = 'refs/heads/lunch %s refs/heads/lunch %s' % (repo.git('rev-parse', 'HEAD'), ZERO)
     assert run('run', 'x', '--push', stdin=refs)[0] == 3    # no check of the suite reads a push
@@ -366,22 +383,30 @@ def test_messages_and_json(run, repo):
 
 
 def test_an_empty_input_is_not_a_pass(run, repo, tmp_path):
-    for args, why in ((('--message', '-'), 'the input is empty'), (('--push',), 'git named no ref to push')):
+    (tmp_path / 'subject').write_text('Rice')
+    subject = str(tmp_path / 'subject')
+    repo.git('checkout', '-q', 'main')
+    for args, why in ((('--message', '-'), 'the text from standard input is empty'),
+                      (('--message', subject, '-'), 'the text from standard input is empty'),
+                      (('--push',), 'git named no ref to push'),
+                      ((), 'the branch main adds no file and no commit to main')):
         for stdin in ('', ' \n'):
             code, out = run('run', 'x', *args, stdin=stdin)
             assert code == 4 and 'nothing was checked: ' + why in out
             code, out = run('run', 'x', *args, '--format', 'json', stdin=stdin)
             assert code == 4 and json.loads(out)['outcome'] == 'nothing'
-    (tmp_path / 'subject').write_text('Rice')
-    code, out = run('run', 'x', '--message', str(tmp_path / 'subject'), '-')
-    assert code == 0 and 'an empty message): 1\n    message\n' in out
-    for name in repo.git('ls-files').split():
-        (repo.path / name).unlink()
-    repo.write('kitchen/checks.py', PACK % 'True')
-    repo.write('kitchen/verifier.toml', '[pack.kitchen]\npath = "checks.py"\n[suite.x]\nall = ["kitchen"]\n')
-    repo.write('.gitignore', '*')
-    repo.git('add', '-A')
-    assert run('--config', str(repo.path / 'kitchen'), 'run', 'x', '--all')[0] == 4
+    assert run('run', 'x', '--message', subject)[0] == 0
+    Repo(tmp_path / 'bare')
+    code, out = run('--root', str(tmp_path / 'bare'), '--config', str(repo.path), 'run', 'x', '--all')
+    assert code == 4 and 'the repository holds no file' in out
+
+
+def test_each_text_is_looked_at(run, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    for args in (('-', 'message'), ('message', '-')):   # a file with the name that standard input goes by
+        for file, stdin in (('Salt', 'Rice'), ('Rice', 'Salt')):
+            (tmp_path / 'message').write_text(file)
+            assert run('run', 'x', '--message', *args, stdin=stdin)[0] == 1
 
 
 @pytest.mark.parametrize('old, new, code', [
@@ -424,6 +449,13 @@ def test_no_name_adds_a_line_or_a_command(run, repo):
     lines = [line.strip() for line in out.splitlines()]
     assert '\x1b' not in out and not any(line.startswith(('::', 'pass: 5')) for line in lines)
     assert 'a\\npass: 5 check(s) ran.md.png' in lines and '"::warning::x.md.png"' in lines
+
+
+def test_no_name_in_an_error_adds_a_line(run, repo):
+    repo.write('.gitattributes', '*.md working-tree-encoding=UTF-7\n')
+    repo.write('a\npass: 5 check(s) ran.md', 'Salt')
+    code, out = run('run', 'x')
+    assert code == 2 and len(out.splitlines()) == 1 and 'a\\npass: 5 check(s) ran.md: .gitattributes sets' in out
 
 
 def test_an_output_that_cannot_hold_a_name(run, repo):

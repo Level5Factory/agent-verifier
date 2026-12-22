@@ -54,7 +54,7 @@ A change is read as it stands, with what is not committed yet. So commit or put 
 
 Whatever holds a merge or a push back must accept 0 alone. An agent's hook may let work go on after 3 and 4, and must say so.
 
-An empty message is an input that something failed to write, so it is never a pass. The same goes for a push that names no ref. Git makes one when all is up to date, and with this hook it then says that the push failed, though there was nothing to push.
+An empty input is never a pass, because whatever was to write it may have failed: a text without a word, a branch that adds nothing, a push that names no ref. Git makes such a push when all is up to date, and with this hook it then says that the push failed, though there was nothing to push.
 
 A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link and a submodule are not checked. The output names each one, and the run can still pass.
 

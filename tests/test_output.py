@@ -12,7 +12,7 @@ def test_nothing_in_a_finding_or_an_error_adds_a_line():
     report = Report([Finding('t.x', ODD, ODD, ODD, 3, WARN)], [('t.y', ODD)], ran=2)
     assert as_text(report, [ODD]).split('\n') == [
         '%s:3: warn: %s [t.x]' % (PLAIN, PLAIN), '    fix: ' + PLAIN, 't.y could not finish: ' + PLAIN,
-        'not checked (no text, too large, a link, a submodule, in Git LFS, or an empty message): 1', '    ' + PLAIN,
+        'not checked (no text, too large, a link, a submodule, or in Git LFS): 1', '    ' + PLAIN,
         'unchecked: 2 check(s) ran, 1 finding(s), 1 check(s) could not finish']
     assert json.loads(as_json(report, [ODD]))['findings'][0]['why'] == ODD
     assert exit_code(report) == 3

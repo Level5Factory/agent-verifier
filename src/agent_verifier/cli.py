@@ -54,7 +54,7 @@ def _say(text):
 
 
 def _nothing(why, form='text'):
-    _say(output.nothing_as_json(why) if form == 'json' else 'nothing was checked: %s' % why)
+    _say(output.nothing_as_json(why) if form == 'json' else 'nothing was checked: %s' % output.plain(why))
     return output.NOTHING
 
 
@@ -71,8 +71,6 @@ def _run(args, conf):
     else:
         needs = sorted({n for c in compose.checks_in(suite) for n in c.needs})
         i = repository.change(args.root, args.base, args.event, needs, args.branch)
-    if not i.parts and not (args.all and i.unread):     # what was to write the input may have failed
-        return _nothing('git named no ref to push, as when all is up to date' if args.push else 'the input is empty', args.format)
     report, level = compose.compile_plan(suite)(i), level_number(args.fail_on)
     show = output.as_json if args.format == 'json' else output.as_text
     _say(show(report, i.unread, level))
@@ -116,8 +114,10 @@ def main(argv=None):
         if conf is None:
             return _nothing('there is no %s in %s' % (config.NAME, home), getattr(args, 'format', 'text'))
         return _run(args, conf) if args.command == 'run' else _test(args, conf)
+    except repository.Empty as e:
+        return _nothing(str(e), args.format)
     except (config.ConfigError, ext.PackError, repository.RepositoryError, OSError, UnicodeDecodeError) as e:
-        print('verify: %s' % e, file=sys.stderr)
+        print('verify: %s' % output.plain(str(e)), file=sys.stderr)
         return output.MISUSED
     except Exception:                                   # a fault of the verifier's own: nobody knows what it would find
         traceback.print_exc()

@@ -17,19 +17,23 @@ class RepositoryError(RuntimeError):
     """Git could not answer. The message holds what it said."""
 
 
+class Empty(ValueError):
+    """There is nothing to look at. A check would find nothing in it and pass, though whatever was to write it may have failed."""
+
+
 def _git(root, *args, text=True, stdin=None):
     try:
         r = subprocess.run(['git', '-C', root, *args], capture_output=True, input=stdin)
     except OSError as e:
         raise RepositoryError('git could not be run: %s' % e) from e
     if r.returncode:
-        raise RepositoryError('git %s: %s' % (args[0], r.stderr.decode('utf-8', 'replace').strip()))
+        raise RepositoryError('git %s: %s' % (args[0], r.stderr.decode('utf-8', 'replace').strip() or 'exit status %d' % r.returncode))
     return r.stdout.decode('utf-8', 'replace') if text else r.stdout
 
 
-def _names(root, *args, stdin=None):
+def _names(root, *args):
     """The paths that git gives, apart from one another. A byte that is not UTF-8 stays in them as a surrogate."""
-    return [x.decode('utf-8', 'surrogateescape') for x in _git(root, *args, text=False, stdin=stdin).split(b'\0') if x]
+    return [x.decode('utf-8', 'surrogateescape') for x in _git(root, *args, text=False).split(b'\0') if x]
 
 
 def _shown(name):
@@ -135,9 +139,10 @@ def _texts(root, files):
     stored = _stored(root, [e[1] for e in files.values() if e and _file(e)])
     loose = [name for name, e in files.items() if e is None]
     if loose:
-        rows = _names(root, 'check-attr', '-z', '--stdin', ENCODING, stdin='\0'.join(loose).encode('utf-8', 'surrogateescape'))
-        for name, value in zip(rows[::3], rows[2::3]):
-            if value.lower() not in ('unspecified', 'unset', 'utf-8', 'utf8'):
+        rows = _git(root, 'check-attr', '-z', '--stdin', ENCODING, text=False,
+                    stdin='\0'.join(loose).encode('utf-8', 'surrogateescape')).split(b'\0')
+        for name, value in zip(loose, (x.decode('utf-8', 'replace') for x in rows[2::3]), strict=True):     # a value may be empty
+            if value.lower() not in ('', 'unspecified', 'unset', 'utf-8', 'utf8'):
                 raise RepositoryError('%s: .gitattributes sets %s=%s, so git keeps another text than the one in the working '
                                       'tree. Commit the file, and the text that git keeps is checked' % (_shown(name), ENCODING, value))
     return {name: _read(root, name) if e is None else stored[e[1]] if _file(e) else None for name, e in files.items()}
@@ -173,6 +178,8 @@ def repository(root='.', event=''):
     """The whole repository as it stands: one part per text file. What is not text is named in `unread`, a submodule
     included."""
     files, tree = _standing(root)
+    if not files:
+        raise Empty('the repository holds no file')
     texts = sorted(_texts(root, files).items())
     return Input('change', tuple(Part(_shown(name), text) for name, text in texts if text is not None), event=event,
                  source=root, time_ns=time.time_ns(), tree=tree, unread=tuple(_shown(name) for name, text in texts if text is None))
@@ -203,24 +210,27 @@ def change(root='.', base='main', event='', needs=(), branch=None):
             unread.append(_shown(name))
         elif before is not None:                        # deleted, or a folder has taken its place
             parts.append(Part(_shown(name), '', before=before))
-    parts += [Part('commit %s' % sha[:9], text, kind='commit') for sha, text in _said(root, '%s..HEAD' % start)]
+    commits = [Part('commit %s' % sha[:9], text, kind='commit') for sha, text in _said(root, '%s..HEAD' % start)]
+    if not changed and not commits:                     # as when a build server took the wrong commit
+        raise Empty('the branch %s adds no file and no commit to %s' % (branch, base))
+    parts += commits
     parts.append(Part('branch', branch, kind='branch'))
     return Input('change', tuple(parts), event=event, source=root, time_ns=time.time_ns(), tree=tree,
                  unread=tuple(unread))
 
 
 def message(files, event='', stdin=None):
-    """Texts about to be sent, one part per file. `-` reads standard input. An empty one is named in `unread`: whatever
-    was to write it may have failed."""
-    texts = {}
+    """Texts about to be sent, one part per file. `-` reads standard input."""
+    parts = []
     for name in files:
         if name == '-':
-            texts['message'] = stdin.read()
+            parts.append(Part('message', stdin.read(), kind='message'))
         else:
             with open(name, encoding='utf-8') as f:
-                texts[name] = f.read()
-    return Input('message', tuple(Part(name, text, kind='message') for name, text in texts.items() if text.strip()),
-                 event=event, time_ns=time.time_ns(), unread=tuple(name for name, text in texts.items() if not text.strip()))
+                parts.append(Part(name, f.read(), kind='message'))
+        if not parts[-1].text.strip():
+            raise Empty('the text from %s is empty' % ('standard input' if name == '-' else name))
+    return Input('message', tuple(parts), event=event, time_ns=time.time_ns())
 
 
 def push(root, lines, event=''):
@@ -247,5 +257,7 @@ def push(root, lines, event=''):
             newer = subprocess.run(['git', '-C', root, 'merge-base', '--is-ancestor', remote, local], capture_output=True)
             state = 'forced' if newer.returncode else 'updated'
         parts.append(Part(remote_ref, state, kind='ref'))
+    if not parts:
+        raise Empty('git named no ref to push, as when all is up to date')
     parts += [Part('root', r, kind='root') for r in sorted(roots)]
     return Input('push', tuple(parts), event=event, source=root, time_ns=time.time_ns())
