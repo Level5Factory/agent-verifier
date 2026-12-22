@@ -37,7 +37,7 @@ def as_text(report, unread=(), level=ENFORCE):
         lines.append('not checked (no text, too large, a link, a submodule, or in Git LFS): %d' % len(unread))
         lines += ['    %s' % _name(name) for name in unread]
     shadow = sum(f.level == SHADOW for f in report.findings)
-    lines.append('%s: %d check(s) ran, %d finding(s)' % (report.outcome(level), report.ran, len(report.findings) - shadow)
+    lines.append('%s: checks ran %d time(s), %d finding(s)' % (report.outcome(level), report.ran, len(report.findings) - shadow)
                  + ''.join(', ' + what % n for n, what in (
                      (shadow, '%d in shadow'), (len(report.errors), '%d check(s) could not finish'),
                      (report.skipped, '%d skipped by a guard or a gate'), (report.other, '%d for another kind of input')) if n))

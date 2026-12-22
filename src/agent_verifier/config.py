@@ -16,7 +16,8 @@
 
 An item is a name, or a table with one of: `all`, `gate`, `first` (lists of items), or `when`, `each`, `at` with `run`
 (an item). `when` takes `event` (the name of a suite), `surface`, `path` and `kind`, and holds when each one given matches. Its item then sees the
-whole input, not only what matched. `each = "part"` runs its item on one part at a time."""
+whole input, not only what matched. `each = "part"` runs its item on one part at a time. For both, a file that could not
+be read counts too."""
 import os
 import posixpath
 import tomllib
@@ -103,21 +104,21 @@ def _condition(table, where, events):
         odd = sorted(set(want.get(key, ())) - set(known))
         if odd:                                         # the guard would never hold, and its item would never run
             raise ConfigError('%s.%s: unknown %s (known: %s)' % (where, key, ', '.join(odd), ', '.join(known)))
-    odd = [x for x in want.get('path', ()) if x != posixpath.normpath(x) or x.startswith(('/', '..'))]
+    odd = [x for x in want.get('path', ()) if x != posixpath.normpath(x) or x == '.' or x.startswith(('/', '..'))]
     if odd:
         raise ConfigError('%s.path: %s matches no file (paths start at the top of the repository, without ./ or /, and what '
                           'is in a folder is folder/**)' % (where, ', '.join(odd)))
 
-    def holds(i):
+    def holds(i):                                       # a file that could not be read is there too, for its check to miss
         return (('event' not in want or i.event in want['event'])
                 and ('surface' not in want or i.surface in want['surface'])
-                and ('path' not in want or any(matches(p.name, want['path']) for p in i.parts))
-                and ('kind' not in want or any(p.kind in want['kind'] for p in i.parts)))
+                and ('path' not in want or any(matches(name, want['path']) for name in (*(p.name for p in i.parts), *i.unread)))
+                and ('kind' not in want or any(kind in want['kind'] for kind in (*(p.kind for p in i.parts), *('file' for _ in i.unread)))))
     return holds
 
 
 def _parts(i):
-    return [replace(i, parts=(p,)) for p in i.parts]
+    return [replace(i, parts=(p,), unread=()) for p in i.parts] + [replace(i, parts=(), unread=(name,)) for name in i.unread]
 
 
 def pack(config, name):

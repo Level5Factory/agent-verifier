@@ -232,8 +232,20 @@ def test_a_branch_cannot_hide_a_text_from_the_checks(repo, encoding, shown):
         assert files(look(str(repo.path)))['new.sh'] == ('New\n', None)
 
 
-def test_a_text_that_git_would_keep_otherwise_is_refused(repo):
-    kept_as(repo, 'cook.sh', 'Salt’\r\n', 'text working-tree-encoding=UTF-7')      # for git, never as it is kept
+@pytest.mark.parametrize('data, attributes', [('$Id: Salt $\n', 'ident'), ('Salt’\r\n', 'text working-tree-encoding=UTF-7')])
+def test_a_checkout_that_git_takes_for_edited(repo, data, attributes):
+    repo.write('cook.sh', '$Id$\n')
+    repo.commit('Add cook')
+    kept_as(repo, 'cook.sh', data, attributes)
+    os.utime(repo.path / 'cook.sh', (1, 1))             # so that git compares the texts, and not the times alone
+    assert 'cook.sh' in repo.git('diff', '--name-only').split()
+    assert files(repository.change(str(repo.path)))['cook.sh'] == (data, '$Id$\n')
+    assert files(repository.repository(str(repo.path)))['cook.sh'] == (data, None)
+
+
+def test_an_edit_that_git_would_keep_otherwise_is_refused(repo):
+    kept_as(repo, 'cook.sh', 'Salt’\n', 'working-tree-encoding=UTF-7')
+    repo.write('cook.sh', 'Pepper+IBk\n')
     for look in (repository.change, repository.repository):
         with pytest.raises(repository.RepositoryError, match='cook.sh: .gitattributes sets working-tree-encoding=UTF-7'):
             look(str(repo.path))
@@ -398,7 +410,10 @@ def test_an_empty_input_is_not_a_pass(run, repo, tmp_path):
     assert run('run', 'x', '--message', subject)[0] == 0
     Repo(tmp_path / 'bare')
     code, out = run('--root', str(tmp_path / 'bare'), '--config', str(repo.path), 'run', 'x', '--all')
-    assert code == 4 and 'the repository holds no file' in out
+    assert code == 4 and 'the repository holds no text, and 0 file(s)' in out
+    (tmp_path / 'bare' / 'photo.png').write_bytes(b'\0')
+    code, out = run('--root', str(tmp_path / 'bare'), '--config', str(repo.path), 'run', 'x', '--all')
+    assert code == 4 and 'the repository holds no text, and 1 file(s)' in out
 
 
 def test_each_text_is_looked_at(run, tmp_path, monkeypatch):

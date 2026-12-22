@@ -111,6 +111,19 @@ def _read(root, name):
         return _decode(f.read())
 
 
+def _untouched(root, name, entry):
+    """Whether a file that git takes for edited is just what git wrote at checkout. By .gitattributes, git can write
+    another text than it keeps, and not know it again."""
+    path = os.path.join(root, name)
+    if not _file(entry) or os.path.islink(path) or not os.path.isfile(path) or int(_git(root, 'cat-file', '-s', entry[1])) > LARGEST:
+        return False
+    written = _git(root, 'cat-file', '--filters', '--path=' + name, entry[1], text=False)
+    if os.path.getsize(path) != len(written):
+        return False
+    with open(path, 'rb') as f:
+        return f.read() == written
+
+
 def _standing(root):
     """What stands in the repository: the files that git tracks or would add, as path -> (mode, id) or, where git does
     not keep the file as it stands, None; and the path of each of them and of every folder that holds one. A file that
@@ -124,7 +137,7 @@ def _standing(root):
     for name in _names(root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'):
         path = os.path.join(root, name)
         folder = os.path.isdir(path) and not os.path.islink(path)
-        if name in kept and name not in edited:
+        if name in kept and (name not in edited or _there(root, name) and _untouched(root, name, kept[name])):
             files[name] = kept[name]
         # a folder is a file's own place taken by others, unless git keeps or finds another repository there
         elif _there(root, name) and (not folder or kept.get(name, ('',))[0] == SUBMODULE or name.endswith('/')):
@@ -178,9 +191,9 @@ def repository(root='.', event=''):
     """The whole repository as it stands: one part per text file. What is not text is named in `unread`, a submodule
     included."""
     files, tree = _standing(root)
-    if not files:
-        raise Empty('the repository holds no file')
     texts = sorted(_texts(root, files).items())
+    if all(text is None for _, text in texts):
+        raise Empty('the repository holds no text, and %d file(s) that cannot be read as one' % len(texts))
     return Input('change', tuple(Part(_shown(name), text) for name, text in texts if text is not None), event=event,
                  source=root, time_ns=time.time_ns(), tree=tree, unread=tuple(_shown(name) for name, text in texts if text is None))
 
@@ -193,9 +206,9 @@ def change(root='.', base='main', event='', needs=(), branch=None):
     start = _git(root, 'merge-base', base, 'HEAD').strip()
     branch = _branch(root, branch)
     files, tree = _standing(root)
-    changed = set(_names(root, 'diff', *DIFF, start))
-    # .gitattributes can make a changed text look unchanged here, but then it is not the text that git keeps
-    changed |= {name for name, entry in files.items() if entry is None}
+    changed = {name for name, entry in files.items() if entry is None}
+    # both the working tree and what git keeps, as .gitattributes can make a changed text look unchanged in the first
+    changed |= {name for more in ((), ('--cached',)) for name in _names(root, 'diff', *DIFF, *more, start)}
     old = {name: entry for name, entry in _entries(root, 'ls-tree', '-r', '-z', start).items() if name in changed and _file(entry)}
     stored = _stored(root, [entry[1] for entry in old.values()])
     wanted = {name for name in files if name not in changed and matches(name, needs)}

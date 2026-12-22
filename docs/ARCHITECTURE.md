@@ -201,12 +201,12 @@ For an input, the planner takes the rules of its kinds and, for each, the probab
 | --- | --- |
 | `all(a, b, ...)` | every check runs; the findings are joined |
 | `gate(a, b)` | `b` runs only when `a` finished and found nothing at the level `enforce` (a merge gate: tests before merge) |
-| `when(p, a)` | `a` runs only where `p` holds: a kind, a path, a repository, an event |
-| `each(part, a)` | `a` runs on each part: an item of a message, a changed file, a dependency |
+| `when(p, a)` | `a` runs only where `p` holds: a surface, a kind, a path, an event; planned: a repository |
+| `each(part, a)` | `a` runs on each part: a changed file, a commit message, a text to be sent; planned: an item of a message, a dependency |
 | `first(a, b, ...)` | the first in which a check runs is the only one that does (a fallback) |
 | `at(level, a)` | `a` with its findings raised or lowered to a level (shadow, warn, ask, enforce) |
 
-- **Suites from configuration.** A repository declares its suites in `verifier.toml`, one per event, from named packs and its own checks: a module with the same interface, found by its name. For example: `[suite.pre-merge] all = ["licences", "secrets", "plans"]`.
+- **Suites from configuration.** A repository declares its suites in `verifier.toml`, one per event, from named packs and its own checks. Its own are a pack too, a module with the same interface, found by the path that `verifier.toml` gives. For example: `[suite.pre-merge] all = ["licences", "secrets", "plans"]`.
 - **The laws.** Each is a property test over generated checks and inputs:
   - `all` is associative and commutative, with the empty check as its unit; findings are compared in a fixed order;
   - `gate` and `first` are associative;

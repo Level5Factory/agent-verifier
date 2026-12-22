@@ -66,6 +66,8 @@ A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link
    - the surfaces it reads: `change`, `push` or `message`;
    - its level: a new rule starts at `SHADOW` or `WARN`, until its false alarms are known;
    - `needs`, if it must see files that a change leaves alone.
+
+   A file that could not be read is named in the input's `unread`, and not among its parts. A check that is about such a file finds nothing in it, so it should say so, with a finding or an exception.
 4. List every setting with its default. A value must have the type of its default, and an unknown setting is refused.
 5. Give every check a fixture that it must find something in, and one that it must not. `verify test` fails on a check that lacks either one.
 6. Keep the pack in your repository with `path = "..."` under `[pack.<name>]`, or install it: the entry point in `pyproject.toml` makes it known.

@@ -1,6 +1,7 @@
 """verifier.toml: strict keys, suites, packs by path, and the versions of the interface."""
 import subprocess
 import sys
+from dataclasses import replace
 
 import pytest
 
@@ -95,6 +96,7 @@ def test_a_configuration_that_cannot_be_read(make, text, why):
     ('all = [{ when = { day = "Monday" }, run = "kitchen" }]', 'unknown key day'),
     ('all = [{ when = { path = [] }, run = "kitchen" }]', 'must be a string or a list'),
     ('all = [{ when = { path = [""] }, run = "kitchen" }]', 'none of them empty'),
+    ('all = [{ when = { path = "." }, run = "kitchen" }]', '[.] matches no file'),
     ('all = [{ when = { path = "docs/" }, run = "kitchen" }]', 'docs/ matches no file'),
     ('all = [{ when = { path = "./docs/**" }, run = "kitchen" }]', './docs/.. matches no file'),
     ('all = [{ when = { path = "/docs/**" }, run = "kitchen" }]', '/docs/.. matches no file'),
@@ -188,3 +190,16 @@ def test_an_installed_pack(tmp_path, make, monkeypatch):
     installed_pack(tmp_path / 'site', 'kitchen', 'second_kitchen')
     with pytest.raises(ext.PackError, match='kitchen is installed twice: installed_kitchen:pack, second_kitchen:pack'):
         ext.find('kitchen')
+
+
+def test_a_file_that_could_not_be_read_meets_its_guard(make):
+    salt = PACK.replace('for w in', "for w in ('pinch',) if False] + [Finding('kitchen.spice', n, 'not read') for n in i.unread] + [\n"
+                        "        Finding('kitchen.spice', p.name, 'too much ' + w) for p in i.parts for w in")
+    unread = Input('change', (Part('notes.md', 'chilli'),), unread=('menu/soup.md',))
+    for guard in ('path = "menu/**"', 'path = "menu/**", kind = "file"'):
+        item = '{ when = { %s }, run = "kitchen" }' % guard
+        assert found(make(HERE + '[suite.x]\nall = [%s]' % item, salt), i=unread) == [('menu/soup.md', 1), ('notes.md', 1)]
+        assert found(make(HERE + '[suite.x]\nall = [{ each = "part", run = %s }]' % item, salt), i=unread) == [('menu/soup.md', 1)]
+    only = replace(unread, parts=(Part('branch', 'x', kind='branch'),))
+    assert found(make(HERE + '[suite.x]\nall = [{ when = { kind = "file" }, run = "kitchen" }]', salt), i=only) == [('menu/soup.md', 1)]
+    assert found(make(HERE + '[suite.x]\nall = [{ when = { kind = "commit" }, run = "kitchen" }]', salt), i=only) == []

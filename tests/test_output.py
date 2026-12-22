@@ -13,12 +13,12 @@ def test_nothing_in_a_finding_or_an_error_adds_a_line():
     assert as_text(report, [ODD]).split('\n') == [
         '%s:3: warn: %s [t.x]' % (PLAIN, PLAIN), '    fix: ' + PLAIN, 't.y could not finish: ' + PLAIN,
         'not checked (no text, too large, a link, a submodule, or in Git LFS): 1', '    ' + PLAIN,
-        'unchecked: 2 check(s) ran, 1 finding(s), 1 check(s) could not finish']
+        'unchecked: checks ran 2 time(s), 1 finding(s), 1 check(s) could not finish']
     assert json.loads(as_json(report, [ODD]))['findings'][0]['why'] == ODD
     assert exit_code(report) == 3
 
 
 def test_a_shadow_finding_is_counted_and_not_shown():
     report = Report([Finding('t.x', 'f', 'odd', level=SHADOW)], ran=1)
-    assert as_text(report) == 'pass: 1 check(s) ran, 0 finding(s), 1 in shadow' and exit_code(report) == 0
+    assert as_text(report) == 'pass: checks ran 1 time(s), 0 finding(s), 1 in shadow' and exit_code(report) == 0
     assert exit_code(Report([Finding('t.x', 'f', 'odd', level=ENFORCE)], ran=1)) == 1
