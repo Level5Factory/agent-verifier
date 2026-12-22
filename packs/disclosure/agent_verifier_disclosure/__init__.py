@@ -155,15 +155,16 @@ def checks(s):
         def run(i):
             if rule == TERMS and s['required'] and not any(x.terms for x in private):
                 raise LookupError('there is no list of private terms: name one in %s' % VARIABLE)
-            if done[0][0] is not i:
+            last = done[0]
+            if last[0] is not i:
                 have, broken = [], None
                 try:
                     for f in look(i):
                         have.append(f)
                 except Exception as e:                  # what was found up to here holds, and both checks have to say that they broke
                     broken = e
-                done[0] = i, have, broken
-            _, have, broken = done[0]
+                last = done[0] = i, have, broken
+            _, have, broken = last                      # and not what another run may have put there
             looks = rule == KEYS or any(x.terms and x.holds(i.to) for x in lists)
             yield from (f for f in have if f.rule == rule or f.rule == UNREAD and looks)
             if broken:
@@ -295,7 +296,7 @@ FIXTURES = [
     *[Fixture('disclosure.keys', found, _said(FIRST % ('QyNTUxOQAAACB%s' % text)), {'samples': [FIRST % 'QyNTUxOQAAACBsoup']}) for text, found in (('soup', False), ('bread', True))],
     *[Fixture('disclosure.keys', found, given, {'samples': ['sk_li' + 've_made0up1for2this3guide']}) for given, found in (
         (_said('token: %s' % KEY), True), (_said('sk_li' + 've_made0up1for2this3guide'), False),
-        (_said('gh' + 'p_' + 'x' * 36), False), (_said('"-----BEGIN PRIVATE' + ' KEY-----", "which starts a private key"'), False), (_said('a' + KEY), False),
+        (_said('gh' + 'p_' + 'x' * 36), False), (_said('"-----BEGIN PRIVATE' + ' KEY-----", "which starts a private key"'), False), (_said('a' + KEY), True), (_said('the task-ant-colony-optimization-of-a-kitchen'), False),
         (_said('postgres://cook:$PASSWORD@git.example/menu', 'postgres://cook:postgres@localhost/menu'), False),
         (Input('change', (Part(KEY + '.md', 'x'),)), True), (Input('change', (Part('a.md', KEY, before='Soup\n' + KEY),)), False),
         (_commits(Part('commit 1', 'Add ' + KEY, 'commit')), True), (Input('tool', (Part('tool/input/text', KEY, 'input'),), tool=ToolCall('mail_send')), True))],

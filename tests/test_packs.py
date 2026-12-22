@@ -438,16 +438,38 @@ def test_a_term_is_found_in_whatever_it_is_packed():
         assert list(pack['hits'](pack['read_as'](pack['even']('%s\n%s\n' % (rng.choice(words), text))), [pack['read']('a list', [term])])), (path, text)
 
 
+# where a key usually stands
+AROUND = ['key = "%s"', "KEY='%s'", 'export TOKEN=%s && run', 'token: %s', '{"a": "{\\"token\\":\\"%s\\"}"}', '<Token>%s</Token>', '<!--%s-->', 'https://git.example/x?token=%s&a=1', 'https://cook:%s@git.example/a',
+          'curl -H "Authorization: Bearer %s" https://git.example', 'run --token %s', '- `%s`', '**%s**', '_%s_', '| a | %s |', '(%s)', 'The key is %s.', 'Server=x;Key=%s;Db=y', '"a\\n%s\\r\\n"',
+          '//git.example/:_authToken=%s', '&quot;%s&quot;', 'token%%3D%s%%26a', '${TOKEN:-%s}', "b'%s'", '\u201c%s\u201d', 'a\xa0%s\xa0b', '\u9375%s\u3067\u3059']
+
+
 def test_each_kind_of_key_is_found():
-    """And not as a part of something longer."""
+    """Also right behind a letter, but not where its start is the end of a word."""
     rng, pack = random.Random(3), ext.find('disclosure', folder('disclosure')).checks.__globals__
     assert {x for x, _, _ in pack['keys'].__globals__['ROWS']} == {x for x, *_ in SHAPES}
     for what, *shape in SHAPES:
         key = ''.join(x if isinstance(x, str) else ''.join(rng.choice(x[0]) for _ in range(x[1])) for x in shape)
-        for text, line in ((key, 1), ('a\nit = <%s>\n' % key, 2), ('a\n\n' + base64.b64encode(b'it is ' + key.encode()).decode(), 3)):
+        for text, line in ((key, 1), ('a\nit = <%s>\n' % key, 2), ('a\n\n' + base64.b64encode(b'it is ' + key.encode()).decode(), 3), *((x % key, 1) for x in AROUND)):
             assert (line, what) in {(first, x) for first, _, x in pack['keys'](pack['read_as'](text))}, (what, text)
-        if shape[0] in ('AKIA', 'ghp_', 'npm_', 'SK', 'eyJ', 'hf_', 'sk_live_'):
-            assert not list(pack['keys'](pack['read_as']('a' + key))), key
+        if what not in ('a private key', 'an address with a password'):
+            alone = shape[0] in ('SK', 'eyJ', 'SG.') or key.startswith('sk-') and 'T3BlbkFJ' not in key
+            assert bool(list(pack['keys'](pack['read_as']('https://git.example/bot%s,' % key)))) != alone, key
+
+
+FORTY = 'a1B2/c3D4+e5F6g7' + 'H8i9J0k1L2m3N4o5P6q7R8s9'
+
+
+@pytest.mark.parametrize(('text', 'found'), [
+    ('https://api.telegram.org/bot5820473916:' + 'AAa1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q/sendMessage', True), ('x = 258204739165820:' + 'AAa1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q', False),
+    ('https://canary.discord.com/api/v10/webhooks/582047391658204739/' + FORTY.replace('/', '-').replace('+', '_') * 2, True),
+    ('<SecretAccessKey>%s</SecretAccessKey>' % FORTY, True), ('secretKey := "%s"' % FORTY, True), ('os.environ["AWS_SECRET_ACCESS_KEY"] = \'%s\'' % FORTY, True), ('Secret access key: ' + FORTY, True),
+    ('{\\"SecretAccessKey\\":\\"%s\\"}' % FORTY, True), ('${AWS_SECRET_ACCESS_KEY:-%s}' % FORTY, True), ('["AWS_SECRET_ACCESS_KEY", "%s"]' % FORTY, True), ('secretKey' + FORTY, False),
+    ('secret key ' + 'a1B2' * 11, False), ('/'.join(('secret_key', FORTY)), False),
+    ('the task-ant-colony-optimization-of-a-kitchen', False), ('a desk-admin-with-3-drawers-and-9-boxes-for-salt-and-leek', False)])
+def test_a_key_in_a_form_of_its_own(text, found):
+    pack = ext.find('disclosure', folder('disclosure')).checks.__globals__
+    assert bool(list(pack['keys'](pack['read_as'](text)))) == found
 
 
 @pytest.mark.parametrize(('password', 'found'), [
