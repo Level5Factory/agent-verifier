@@ -92,7 +92,8 @@ def checks(s):
     return [Check('kitchen.salt', salt, frozenset({'change', 'message'}))]
 def change(text):
     return Input('change', (Part('f', text),))
-pack = Pack('kitchen', (1, 0), checks, fixtures=[Fixture('kitchen.salt', %s, change('Salt'))])
+pack = Pack('kitchen', (1, 0), checks, fixtures=[
+    Fixture('kitchen.salt', %s, change('Salt')), Fixture('kitchen.salt', False, change('Rice'))])
 '''
 
 
@@ -150,6 +151,9 @@ def test_fixtures(run, repo):
     repo.write('checks.py', PACK % 'False')
     code, out = run('test', 'kitchen')
     assert code == 1 and 'nothing shows that it can fail' in out and 'gives a finding' in out
+    repo.write('checks.py', (PACK % 'True').replace("False, change('Rice')", "True, change('Salt')"))
+    code, out = run('test', 'kitchen')
+    assert code == 1 and 'nothing shows that it can pass' in out
 
 
 def test_packs(run, repo):

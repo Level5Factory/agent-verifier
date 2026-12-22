@@ -151,7 +151,7 @@ def _plan(packages, *more, **tables):
 
 BED, SEED, TABLE = {'id': 'P1'}, {'id': 'P2', 'needs': ['P1']}, Part('garden.md', '| G1 | Tomatoes by June |\n')
 HERE = {'files': ['plan.json'], 'documents': ['garden.md']}
-FIXTURES = [Fixture(*x, HERE) for x in (
+FIXTURES = [Fixture(check, finds, i, HERE) for check, finds, i in (
     ('plans.needs', False, _plan([BED, SEED])),
     ('plans.needs', True, _plan([SEED])),
     ('plans.needs', True, _plan([BED, BED])),

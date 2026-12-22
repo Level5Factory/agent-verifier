@@ -18,6 +18,11 @@ import re
 
 import yaml
 
+try:
+    from yaml import CSafeLoader as SafeLoader          # the C one, where PyYAML has it
+except ImportError:
+    from yaml import SafeLoader
+
 from agent_verifier import ENFORCE, Check, Finding, Fixture, Input, Pack, Part
 from agent_verifier.match import matches
 
@@ -359,7 +364,7 @@ def check_adoption(doc, record):
             yield f"tailoring entry {number} changes a core rule, which every project keeps"
 
 
-class UniqueKeyLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):     # the C one where PyYAML has it
+class UniqueKeyLoader(SafeLoader):
     """YAML silently keeps the last of two equal keys. Refuse them instead."""
 
     def construct_mapping(self, node, deep=False):
@@ -373,7 +378,8 @@ class UniqueKeyLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):     # the 
 def read(part):
     """The YAML of a file. ValueError when it cannot be read."""
     try:
-        return yaml.load(part.text, Loader=UniqueKeyLoader)
+        # bandit knows only PyYAML's own safe loaders. This one is a SafeLoader too, so it builds nothing but plain data.
+        return yaml.load(part.text, Loader=UniqueKeyLoader)     # nosec B506
     except yaml.YAMLError as e:
         raise ValueError(" ".join(str(e).split())) from e
 

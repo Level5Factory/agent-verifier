@@ -1,4 +1,5 @@
-"""Run the fixtures that a pack carries. A check that no fixture makes fail proves nothing."""
+"""Run the fixtures that a pack carries. Each check needs both kinds: one that it finds something in, which shows that it
+can fail, and one that it leaves alone, which shows that it does not fail at everything."""
 from agent_verifier.compose import compile_plan
 from agent_verifier.ext import checks_of
 
@@ -6,9 +7,12 @@ from agent_verifier.ext import checks_of
 def problems(pack):
     """What is wrong with a pack's fixtures, as lines."""
     out = []
-    can_fail = {f.check for f in pack.fixtures if f.finds}
-    out += ['%s has no fixture that it must find something in, so nothing shows that it can fail' % c.name
-            for c in checks_of(pack) if c.name not in can_fail]
+    have = {(f.check, f.finds) for f in pack.fixtures}
+    for c in checks_of(pack):
+        if (c.name, True) not in have:
+            out.append('%s has no fixture that it must find something in, so nothing shows that it can fail' % c.name)
+        if (c.name, False) not in have:
+            out.append('%s has no fixture that it must leave alone, so nothing shows that it can pass' % c.name)
     for n, f in enumerate(pack.fixtures):
         where = '%s: fixture %d' % (f.check, n)
         check = next((c for c in checks_of(pack, f.settings) if c.name == f.check), None)

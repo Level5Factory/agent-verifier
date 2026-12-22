@@ -8,6 +8,7 @@ from agent_verifier.compose import normal
 
 FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'bench', 'bench.py')
 spec = importlib.util.spec_from_file_location('bench', FILE)
+assert spec and spec.loader
 bench = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bench)
 

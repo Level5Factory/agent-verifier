@@ -75,7 +75,7 @@ Known limits:
    - its level: a new rule starts at `SHADOW` or `WARN`, until its false alarms are known;
    - `needs`, if it must see files that a change leaves alone.
 4. List every setting with its default. A value must have the type of its default, and an unknown setting is refused.
-5. Give every check a fixture that it must find something in, and one that it must not. `verify test` fails on a check that no fixture makes fail.
+5. Give every check a fixture that it must find something in, and one that it must not. `verify test` fails on a check that lacks either one.
 6. Keep the pack in your repository with `path = "..."` under `[pack.<name>]`, or install it: the entry point in `pyproject.toml` makes it known.
 
 A check that cannot do its work raises an exception. The run then ends as "could not check", which is never a pass.

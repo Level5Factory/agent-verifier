@@ -25,3 +25,6 @@ where = ["src"]
 testpaths = ["tests", "packs", "docs/roadmap"]
 pythonpath = ["src", "docs/roadmap"]
 addopts = "--import-mode=importlib"
+
+[tool.mypy]
+mypy_path = "src"
