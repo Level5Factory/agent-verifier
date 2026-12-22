@@ -2,7 +2,7 @@
 
 A harness is the program that runs an agent. It tells the verifier what the agent is about to do or has done, and gets a decision back: `allow`, `warn`, `ask` or `deny`. Both are JSON, and the names belong to no harness.
 
-**What works today:** the command `verify decide`, which reads one event and answers it. **Planned** in [issue 6](https://github.com/Level5Factory/agent-verifier/issues/6): a process that stays running, an adapter for a first harness, and a reader for shell commands.
+**What works today:** the command `verify decide`, which reads one event and answers it, and `verify serve`, which stays running and answers one after another. **Planned** in [issue 6](https://github.com/Level5Factory/agent-verifier/issues/6): an adapter for a first harness, and a reader for shell commands.
 
 ## 1. Try it
 
@@ -125,11 +125,25 @@ A check that breaks gives `null`, unless a finding holds the step back anyway. T
 | 3 | no decision: a check or the verifier itself could not finish, or no check reads this kind of event |
 | 4 | no decision: there is no `verifier.toml`, no suite for this event, or the text is empty |
 
-With 2, 3 and 4 the last line on standard error says why. **4 is not a failure.** A harness that stops asking after several failures must not count it, or the events that have a suite are no longer checked either. A folder named with `--config` that holds no `verifier.toml` is a slip, and gives 2.
+With 2, 3 and 4 the last line on standard error says why. **4 is not a failure.** A harness that stops asking after several failures must not count it, or the events that have a suite are no longer checked either. A folder that does not exist is a slip, and so is one named with `--config` that holds no `verifier.toml`. Both give 2.
 
-The verifier has no time limit, so set one. If no line of JSON comes in time, or none at all, whatever the exit code, treat it as `null` with the outcome `unchecked`.
+`verify decide` has no time limit, so set one. If no line of JSON comes in time, or none at all, whatever the exit code, treat it as `null` with the outcome `unchecked`.
 
-## 4. For whoever writes a check
+## 4. Without a start for each event
+
+```sh
+verify serve
+```
+
+It reads events from standard input, one JSON object on each line, and writes the answer to each as one line, in the same order. The answers are those of `verify decide`. A tool call takes about a millisecond. It ends when its input ends.
+
+- **Each line gets one answer**, an empty line and one that is no JSON too, so events and answers cannot get out of step. There is no exit code for an event: `decision`, `outcome` and `why` say it all.
+- **An event has 10 seconds**, or what you give with `--limit SECONDS`. After that its answer is `null` with the outcome `unchecked`. The same holds for a check that ends its process. The next event is judged as usual.
+- **What you change counts from the next event on**: `verifier.toml`, the packs, and the files that a pack opens for reading while it loads. The packs are then loaded again, which takes about 0.1 s. A new file in a folder that a pack lists is not noticed.
+- **It answers one event at a time.** For agents that work side by side, start one for each.
+- **If it is gone**, start it again, or ask `verify decide`. A harness that gets no line must take that for `null`, never for `allow`.
+
+## 5. For whoever writes a check
 
 An event becomes an `Input` (`src/agent_verifier/model.py`), and the suite of its name runs.
 
@@ -152,10 +166,10 @@ def recipients(i):
 
 `agent_verifier.protocol.as_input` makes such an input from an event, for a fixture: `as_input({...})[0]`.
 
-## 5. Good to know
+## 6. Good to know
 
 - **A guard that never fits is quiet.** With `when = { tool = "Mail" }`, a tool called `mail_send` is allowed, and only `skipped` shows that a check was kept from it. Try each guard with an event that has to be denied. `*` stands for any text, a slash included.
 - **A guard by `path` is for files.** On a tool call it gives no decision, because it cannot tell yet which files the call is about. On a message or a turn's end it is compared with the name `text`, so `docs/**` never fits there, and the checks under it are skipped.
 - **An agent that can write to `verifier.toml` or to a pack can loosen its own checks.** Keep them out of its reach, and name their folder with `verify --config FOLDER decide`.
-- **Each call starts a process**, which takes about 0.1 s. The process that stays running is to bring a tool call under 10 ms.
+- **`verify decide` starts a process each time**, which takes about 0.1 s. Where that is too slow, use `verify serve`.
 - **Let only one program ask about each step.** If your harness and an extension both do, the step is checked twice.

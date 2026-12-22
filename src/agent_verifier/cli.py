@@ -4,6 +4,7 @@
                           check a change, the whole repository, a push, or texts about to be sent
     verify decide         read one event of an agent's work as JSON (a message, a tool call before or after it runs, the end
                           of a turn) from standard input, and answer allow, warn, ask or deny (docs/PROTOCOL.md)
+    verify serve          stay running, and answer events like that, one on each line, without the time that a start takes
     verify test [PACK...] run the fixtures of the packs, those that suites name when none is given
     verify packs          the packs installed, and the packs configured
 
@@ -16,11 +17,9 @@ import contextlib
 import json
 import os
 import sys
-import time
 import traceback
 
-from agent_verifier import compose, config, ext, fixtures, output, protocol
-from agent_verifier.check import told
+from agent_verifier import compose, config, ext, fixtures, output, serve
 from agent_verifier.edge import repository
 from agent_verifier.model import LEVELS, level_number
 
@@ -50,6 +49,9 @@ def _parser():
     run.add_argument('--format', choices=('text', 'json'), default='text')
     run.add_argument('--fail-on', choices=LEVELS[1:], default='enforce', help='the lowest level that fails the run')
     sub.add_parser('decide', help='answer one event of an agent, given as JSON on standard input')
+    stay = sub.add_parser('serve', help='stay running, and answer each line of standard input like decide')
+    stay.add_argument('--limit', type=serve.seconds, default=serve.LIMIT, metavar='SECONDS',
+                      help='the time for one event, after which there is no decision (default: %g)' % serve.LIMIT)
     test = sub.add_parser('test', help='run the fixtures of packs')
     test.add_argument('pack', nargs='*')
     sub.add_parser('packs', help='list packs')
@@ -86,51 +88,29 @@ def _run(args, conf):
     return output.exit_code(report, level)
 
 
-def _decision(home, named):
-    """The answer to the event on standard input, as a record."""
-    i, ignored = protocol.read(sys.stdin.buffer.read(), time.time_ns())
-    conf = config.load(home)
-    suite = conf and config.suite(conf, i.event)
-    if conf is None and named:                          # somebody chose this folder, so it is a slip and no choice
-        raise config.ConfigError('there is no %s in %s' % (config.NAME, home))
-    if suite is None:
-        why = '%s has no [suite.%s]' % (config.NAME, i.event) if conf else 'there is no %s in %s' % (config.NAME, home)
-        return protocol.no_answer('nothing', why, ignored)
-    if i.surface == 'message' and not i.parts[0].text.strip():
-        return protocol.no_answer('nothing', 'the text is empty', ignored)
-    return protocol.answer(compose.compile_plan(suite)(i), ignored)
-
-
-def _own_output():
-    """The standard output, for the answer alone. What anything else writes there until the process ends, be it a check or a
-    command that it starts, goes to standard error."""
-    out = os.fdopen(os.dup(1), 'w', encoding='ascii')
-    os.dup2(2 if sys.stderr else os.open(os.devnull, os.O_WRONLY), 1)
-    return out
-
-
 def _decide(home, named):
     """Answer one event. Whatever goes wrong, the answer is still JSON, and says that there is no decision."""
-    code = output.PASSED
-    with _own_output() as out:
-        try:
-            answer = _decision(home, named)
-            line = json.dumps(answer)                   # in ASCII and on one line, so that any reader can take it
-            if answer['decision'] is None:
-                code = output.CODES.get(answer['outcome'], output.NOTHING)
-        except BaseException as e:
-            used = isinstance(e, (protocol.EventError, config.ConfigError, ext.PackError, OSError))
-            if not used:                                # a fault of the verifier's own
-                traceback.print_exc()
-            answer = protocol.no_answer('unchecked', str(e) if used else 'the verifier failed: ' + told(e))
-            line, code = json.dumps(answer), output.MISUSED if used else output.UNCHECKED
+    with os.fdopen(os.dup(1), 'w', encoding='ascii') as out:
+        serve.quiet()                                   # until the process ends, the answer has the output for itself
+        data = b''
+        with contextlib.suppress(AttributeError, OSError, ValueError):      # nothing can be read, which is no event either
+            data = sys.stdin.buffer.read()
+        line, code, why = serve.Judge(home, named).answer(data)
         print(line, file=out)
     with contextlib.suppress(OSError, ValueError):      # the answer is out, and its code must stand
         sys.stdout.flush()                              # so that what a check printed comes before the reason
     if code:
         with contextlib.suppress(OSError, ValueError):
-            print('verify: no decision: %s' % output.plain(answer['why']), file=sys.stderr)
+            print('verify: no decision: %s' % output.plain(why), file=sys.stderr)
     return code
+
+
+def _serve(home, named, limit):
+    """Answer events until there are no more, or nobody listens."""
+    with contextlib.suppress(BrokenPipeError, KeyboardInterrupt), os.fdopen(os.dup(1), 'wb') as out:
+        serve.quiet()                                   # without a standard error, Python prints to the output instead
+        serve.serve(serve.Server(home, named, limit), sys.stdin.buffer, out)
+    return output.PASSED
 
 
 def _test(args, conf):
@@ -165,6 +145,8 @@ def main(argv=None):
     home = args.root if args.config is None else args.config
     if args.command == 'decide':
         return _decide(home, args.config is not None)
+    if args.command == 'serve':
+        return _serve(home, args.config is not None, args.limit)
     try:
         conf = config.load(home)
         if args.command == 'packs':

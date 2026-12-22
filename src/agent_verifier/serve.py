@@ -1,0 +1,245 @@
+"""Answering events, once or for as long as a harness sends them.
+
+`Judge` answers one event after another by the `verifier.toml` of a folder. `verify decide` asks it once. `verify serve`
+keeps it in a worker process, which the packs share with nobody: whatever a check does there, be it a crash, a loop or a
+print, it costs at most the answer to its own event. That one then says that there is no decision."""
+import contextlib
+import json
+import math
+import multiprocessing
+import os
+import signal
+import sys
+import time
+import traceback
+
+from agent_verifier import compose, config, ext, output, protocol
+from agent_verifier.check import told
+
+LIMIT = 10.0                                            # seconds for one event, the loading of the packs included
+ASK, ANEW = b'?', b'!'                                  # before an event: answer it if nothing has changed, answer it now
+
+
+def _state(path):
+    """What tells one version of a file from another, or None where there is none."""
+    try:
+        s = os.stat(path)
+    except (OSError, ValueError):
+        return None
+    return s.st_mtime_ns, s.st_size, s.st_ino, s.st_dev
+
+
+class Watch:
+    """The files read while the packs load, each as it was just before. A process can have one, and has it to its end."""
+
+    def __init__(self):
+        self.files, self.on, self.modules = {}, False, len(sys.modules)
+        sys.addaudithook(self._heard)
+
+    def _heard(self, what, args):
+        if self.on and what == 'open' and isinstance(args[0], str) and not args[2] & (os.O_WRONLY | os.O_RDWR):
+            self.files.setdefault(os.path.abspath(args[0]), _state(args[0]))
+
+    @contextlib.contextmanager
+    def loading(self):
+        self.on = True
+        try:
+            yield
+        finally:
+            self.on = False
+            self.note()
+
+    def note(self):
+        """Take in the modules that are new. Python may read one from its cache, so that nobody opens the source."""
+        if len(sys.modules) != self.modules:
+            for m in list(sys.modules.values()):
+                file = getattr(m, '__file__', None)
+                if isinstance(file, str) and file not in self.files:
+                    self.files[file] = _state(file)
+            self.modules = len(sys.modules)
+
+    def changed(self):
+        return any(_state(path) != state for path, state in self.files.items())
+
+
+class Judge:
+    """Answers events by the configuration in one folder. `named` says that somebody chose the folder."""
+
+    def __init__(self, home, named=False, watch=None):
+        self.home, self.named, self.watch = home, named, watch
+        self.conf, self.plans = None, {}
+
+    def _load(self, event):
+        self.conf = self.conf or config.load(self.home)
+        if self.conf is None and (self.named or not os.path.isdir(self.home)):      # it is a slip and no choice
+            raise config.ConfigError('there is no %s in %s' % (config.NAME, self.home))
+        suite = self.conf and config.suite(self.conf, event)
+        return suite and compose.compile_plan(suite)
+
+    def _plan(self, event):
+        if event not in self.plans:
+            with self.watch.loading() if self.watch else contextlib.nullcontext():
+                self.plans[event] = self._load(event)
+        return self.plans[event]
+
+    def warm(self):
+        """Load what the events need before the first one comes. What cannot be loaded is said when an event needs it."""
+        for event in protocol.EVENTS:
+            with contextlib.suppress(Exception):
+                self._plan(event)
+
+    def decide(self, data):
+        """The answer to an event, as a record."""
+        i, ignored = protocol.read(data, time.time_ns())
+        plan = self._plan(i.event)
+        if plan is None:
+            why = '%s has no [suite.%s]' % (config.NAME, i.event) if self.conf else 'there is no %s in %s' % (config.NAME, self.home)
+            return protocol.no_answer('nothing', why, ignored)
+        if i.surface == 'message' and not i.parts[0].text.strip():
+            return protocol.no_answer('nothing', 'the text is empty', ignored)
+        return protocol.answer(plan(i), ignored)
+
+    def answer(self, data):
+        """The answer as JSON in ASCII and on one line, so that any reader can take it, the exit code that goes with it, and
+        why there is no decision. Whatever goes wrong, there is an answer."""
+        try:
+            record = self.decide(data)
+            line = json.dumps(record)
+            code = output.PASSED if record['decision'] is not None else output.CODES.get(record['outcome'], output.NOTHING)
+        except BaseException as e:
+            used = isinstance(e, (protocol.EventError, config.ConfigError, ext.PackError, OSError))
+            if not used:                                # a fault of the verifier's own
+                traceback.print_exc()
+            record = protocol.no_answer('unchecked', str(e) if used else 'the verifier failed: ' + told(e))
+            line, code = json.dumps(record), output.MISUSED if used else output.UNCHECKED
+        return line, code, record['why']
+
+
+def quiet():
+    """Send what anything writes to the standard output, be it a check or a command that it starts, to standard error."""
+    os.dup2(2 if sys.stderr else os.open(os.devnull, os.O_WRONLY), 1)
+
+
+def _bell(seconds):
+    """End this process after so many seconds, 0 for never. The one that serves sees to that itself, but it may be gone."""
+    if hasattr(signal, 'setitimer'):
+        signal.setitimer(signal.ITIMER_REAL, seconds)
+
+
+def _work(pipe, home, named, limit):
+    """The worker. It ends when nobody can ask any more, and when a file that it has loaded is no longer the same."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)        # an interruption is for the process that serves
+    quiet()
+    if sys.stdout:                                      # what a check says must not be lost when the process is ended
+        sys.stdout.reconfigure(line_buffering=True)
+    judge = Judge(home, named, Watch())
+    _bell(limit + 1)
+    judge.warm()
+    pipe.send_bytes(b'')                                # from here on it listens, so that no long event gets stuck
+    while True:
+        _bell(0)
+        try:
+            data = pipe.recv_bytes()
+        except (EOFError, OSError):
+            return
+        _bell(limit + 1)
+        if data[:1] == ASK and judge.watch.changed():
+            return
+        line, _, _ = judge.answer(data[1:])
+        judge.watch.note()
+        pipe.send_bytes(line.encode('ascii'))
+
+
+class Worker:
+    def __init__(self, home, named, limit):
+        context, self.limit = multiprocessing.get_context('spawn'), limit
+        self.pipe, there = context.Pipe()
+        self.process, self.listens = context.Process(target=_work, args=(there, home, named, limit)), False
+        try:
+            self.process.start()
+        finally:
+            there.close()
+
+    def _next(self, until):
+        if not self.pipe.poll(max(0, until - time.monotonic())):
+            raise TimeoutError('no answer within %g seconds' % self.limit)
+        return self.pipe.recv_bytes()
+
+    def ask(self, data):
+        """The answer to an event. EOFError or OSError: the worker has ended."""
+        until = time.monotonic() + self.limit
+        if not self.listens:
+            self._next(until)
+            self.listens = True
+        self.pipe.send_bytes(data)
+        return self._next(until)
+
+    def end(self, patience=0.0):
+        """End it, and give its exit code. With patience, it has so many seconds to end by itself."""
+        self.pipe.close()
+        self.process.join(patience)
+        self.process.kill()
+        self.process.join()
+        return self.process.exitcode
+
+
+class Server:
+    """Keeps one worker, and another one when that has ended."""
+
+    def __init__(self, home, named=False, limit=LIMIT):
+        self.given, self.worker = (home, named, limit), None
+
+    def start(self):
+        if self.worker is None:
+            self.worker = Worker(*self.given)
+
+    def end(self, patience=0.0):
+        worker, self.worker = self.worker, None
+        return worker.end(patience) if worker else 0
+
+    def _ask(self, data):
+        if self.worker and not self.worker.process.is_alive():      # it ended while nobody asked it, so not by this event
+            self.end()
+        for how in (ASK, ANEW):
+            self.start()
+            try:
+                return self.worker.ask(how + data)
+            except TimeoutError:
+                self.end()
+                raise
+            except (EOFError, OSError):
+                code = self.end(patience=1)
+                if code or how == ANEW:
+                    raise ChildProcessError('the process of the checks ended before it answered (exit code %s)' % code) from None
+
+    def answer(self, data):
+        """The answer to an event, as a line. There always is one."""
+        try:
+            return self._ask(data)
+        except Exception as e:
+            why = str(e) if isinstance(e, (TimeoutError, ChildProcessError)) else 'the verifier failed: ' + told(e)
+            with contextlib.suppress(OSError, ValueError):
+                print('verify: no decision: %s' % output.plain(why), file=sys.stderr)
+            return json.dumps(protocol.no_answer('unchecked', why)).encode('ascii')
+
+
+def serve(server, events, out):
+    """Answer each line of `events` with a line, in order, until there are no more."""
+    try:
+        with contextlib.suppress(OSError):
+            server.start()
+        for data in events:
+            out.write(server.answer(data) + b'\n')
+            out.flush()
+            with contextlib.suppress(OSError):          # one that ended has a successor before the next event comes
+                server.start()
+    finally:
+        server.end(patience=1)
+
+
+def seconds(text):
+    """A time limit as somebody writes it."""
+    value = float(text)
+    if not (math.isfinite(value) and value > 0):
+        raise ValueError(text)
+    return value
