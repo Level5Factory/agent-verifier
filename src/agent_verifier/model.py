@@ -46,7 +46,7 @@ class Prompt:
     source: str = ''
     lines: tuple[int, ...] = ()
     digest: str = ''
-    context: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    context: Mapping[str, tuple[str, ...]] = field(default_factory=dict, hash=False)
     kind: str = ''
     rule: str = ''
 
@@ -73,7 +73,7 @@ class Input:
     still_unread: tuple[str, ...] = ()
     tool: ToolCall | None = None
     role: str = ''
-    context: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    context: Mapping[str, tuple[str, ...]] = field(default_factory=dict, hash=False)
     prompts: tuple[Prompt, ...] = ()
 
 

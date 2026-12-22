@@ -86,12 +86,12 @@ The answer is one line, and every field is always there. A later release may add
 
 | `decision` | The gravest finding | What the harness does |
 | --- | --- | --- |
-| `allow` | none | goes on. This is no approval: the harness's own permissions still apply |
+| `allow` | none. When `ran` is 0, guards kept every check from this step, and nothing looked at it | goes on. This is no approval: the harness's own permissions still apply |
 | `warn` | at the level `warn` | goes on, and shows the agent the findings |
 | `ask` | at the level `ask` | holds the step until a person agrees |
 | `deny` | at the level `enforce` | does not take the step, and tells the agent why |
 | `null`, with the outcome `unchecked` | | nobody knows. The harness goes on or holds the step, as its user has set, and says that the step was not checked |
-| `null`, with the outcome `nothing` | | goes on: nobody asked for a check here |
+| `null`, with the outcome `nothing` | | goes on, and need not say so: there is no suite for this event, or no text to look at. `why` tells which. If your harness did not expect an empty text, report that |
 
 Where a step cannot be held:
 - **After a tool** the findings go to the agent, for `ask` as for `deny`. What has run cannot be undone.
@@ -107,6 +107,11 @@ Where a step cannot be held:
 | `shadow` | findings of rules on trial. Log them, and do not show them to the agent |
 | `errors` | each `check` that could not finish, with its `error` |
 | `ran`, `skipped`, `other` | how often a check ran, was kept from running by a guard or a gate, and was for another kind of input |
+
+**What the agent reads.** The JSON is for the harness, and an agent pays for each word that it is given. So hand it only what it can act on:
+- for `allow`, nothing;
+- for the others the findings alone, a line for each: `where`, `why`, `fix` and `rule`. Put the gravest first, and after a few of them say how many there are;
+- nothing that changes from call to call, such as a time or a count, and always at the end of the conversation. What the agent has read before then stays as it was, and its provider can take it from the cache.
 
 `where` is a [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) without its first slash, such as `text` or `tool/input/to/0`.
 

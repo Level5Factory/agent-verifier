@@ -46,6 +46,7 @@ def test_what_every_event_may_have():
     prompt = {'id': 'a', 'text': 'b', 'title': 'c', 'source': 'd', 'lines': [1, 2], 'digest': 'e', 'for': {'stage': ['f']}, 'kind': 'g', 'rule': 'h'}
     i, ignored = as_input({**SAID, 'session': 's', 'time_ns': 5, 'context': {'stage': ['x', 'y']}, 'prompts': [prompt, {'id': 'z'}]}, now=9)
     assert (i.session, i.time_ns, i.context, ignored) == ('s', 5, {'stage': ('x', 'y')}, ())
+    assert hash(i) == hash(i)                           # a pack may keep what it worked out for an input
     assert i.prompts == (Prompt('a', 'b', 'c', 'd', (1, 2), 'e', {'stage': ('f',)}, 'g', 'h'), Prompt('z'))
     assert as_input({**SAID, **dict.fromkeys(('version', 'session', 'time_ns', 'context', 'prompts'))}, 9) == as_input(SAID, 9)
     for table in (i.context, i.prompts[0].context):     # what one check does to it must not reach the next

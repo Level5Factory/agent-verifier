@@ -4,6 +4,7 @@ An event is one step of an agent's work: a message, a tool call before it runs a
 it into an input for the suite of its name, and `answer` turns that suite's report into a decision. The names of the fields
 belong to no harness: whoever connects one translates its own."""
 import json
+from collections import Counter
 from dataclasses import replace
 from types import MappingProxyType
 
@@ -115,8 +116,8 @@ def _once(pairs):
     """An object of the event. Of a name that comes twice, the harness may use the value that no check would see."""
     out = dict(pairs)
     if len(out) < len(pairs):
-        names = [name for name, _ in pairs]
-        raise EventError('one object has a name twice: %s' % ', '.join(name for name in out if names.count(name) > 1))
+        times = Counter(name for name, _ in pairs)
+        raise EventError('one object has a name twice: %s' % ', '.join(name for name in out if times[name] > 1))
     return out
 
 
