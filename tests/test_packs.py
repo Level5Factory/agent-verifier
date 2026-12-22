@@ -108,9 +108,9 @@ LONG = [(before, sign, after) for before, after in (
         for sign in (' ', 'a', '1', '(', '*', '-', '`', '\\')]
 
 
-@pytest.mark.parametrize('name', ['AGENTS.md', 'a.py', 'requirements.txt'])
+@pytest.mark.parametrize('name', ['AGENTS.md', 'a.py', 'requirements.txt', 'lifecycle.yaml'])
 def test_no_text_takes_long(name):
-    given = {'disclosure': {'terms': ['blue heron']}, 'records': {'documents': ['**']}, 'guidance': {}, 'licences': {}}
+    given = {'disclosure': {'terms': ['blue heron']}, 'records': {'documents': ['**']}, 'guidance': {}, 'licences': {}, 'lifecycle-definition': {}}
     plan = compile_plan(all_(*(c for pack, s in given.items() for c in ext.checks_of(ext.find(pack, folder(pack)), s))))
     for before, unit, after in [('', x, '') for x in UNITS] + LONG:
         start = time.perf_counter()

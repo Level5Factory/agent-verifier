@@ -3,7 +3,8 @@
 path = "packs/licences/agent_verifier_licences"
 [pack.licences.settings]
 own = ["agent-verifier"]
-packages = { setuptools = "MIT", pytest = "MIT" }
+packages = { setuptools = "MIT", PyYAML = "MIT", pytest = "MIT" }
+modules = { yaml = "PyYAML" }
 
 [pack.git-safety]
 path = "packs/git-safety/agent_verifier_git_safety"
@@ -21,6 +22,9 @@ path = "packs/records/agent_verifier_records"
 
 [pack.disclosure]
 path = "packs/disclosure/agent_verifier_disclosure"
+
+[pack.lifecycle-definition]
+path = "packs/lifecycle-definition/agent_verifier_lifecycle_definition"
 
 [suite.pre-merge]
 all = ["licences", "plans", "guidance", "records"]
