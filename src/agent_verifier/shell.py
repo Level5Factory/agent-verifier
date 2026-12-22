@@ -13,13 +13,15 @@ from functools import cache
 HOLES = range(0xF0000, 0x110000)                        # characters that nobody uses: each stands for one gap in a word
 HOLE = re.compile('[%s-%s]' % (chr(HOLES[0]), chr(HOLES[-1])))
 TRIES = 100                                             # how often a line may turn out to be something else than it looked like
-MOST = 100_000                                          # how many commands may stand in all the `takes` of a line
+MOST = 100_000                                          # how many commands a line may have, and how many all their `takes`
+MOST_READ = 2_000_000                                   # how many characters may stand in all the scripts in a line
 NAME = r'[A-Za-z_][A-Za-z_0-9]*'
 BLANK = re.compile(r'[ \t]+')
 PLAIN = re.compile(r'''[^ \t\n\\'"$`|&;()<>*?\[{~]+''')
 QUOTED = re.compile(r'[^\\"$`]+')
-BRACES = re.compile(r'''\{(?:[^ \t\n|&;()<>'"\\]|'[^']*'|"[^"]*"|\\.)*?(?:,|\.\.)''', re.S)
+BRACES = re.compile(r'''\{(?:(?!,|\.\.)[^ \t\n|&;()<>'"\\]|'[^']*'|"[^"]*"|\\.)*(,|\.\.)?''', re.S)
 HARMLESS = re.compile(r"'[^'\"}$`\\]*'")
+ROUGHLY = re.compile(r'''\\.|'[^']*'|"(?:[^"\\]|\\.)*"|[()'"]''', re.S)       # brackets and quotes, for who does not look at the rest
 SPLIT = re.compile(r"""(?:[^\\'\n#]|\\[^\n]|(?<![ \t\n;|&()<>])(?<!^)#)*""")        # up to the end of a line that goes on, or a sign that may change that
 TEST = re.compile(r'\[\[?(?=[ \t\n;]|$)')                 # the commands `[` and `[[`
 VARIABLE = re.compile(r'\$(?:%s|[0-9*@#?$!-])' % NAME)
@@ -38,7 +40,7 @@ COUNTED = re.compile(r'[!#]?(?:%s|[0-9@*]+)(?:\[|:(?![-=?+]))' % NAME)       # `
 STDIN = re.compile('/dev/stdin|(?:/dev|/proc/self)/fd/[0-9]+')              # where a script is what comes in
 LINE = re.compile(r'(?:[^\\\n]|\\.)*(?:\n|\Z)', re.S)      # with those in which it goes on
 
-SHELLS = {'sh': True, 'ash': True, 'dash': True, 'bash': False, 'ksh': False, 'mksh': False, 'zsh': False}      # whether it is a plain one
+SHELLS = {**dict.fromkeys(('sh', 'ash', 'dash'), True), **dict.fromkeys(('bash', 'rbash', 'ksh', 'ksh93', 'mksh', 'zsh'), False)}   # whether it is a plain one
 SHELL_LONG = {'debugger', 'dump-po-strings', 'dump-strings', 'help', 'login', 'noediting', 'noprofile', 'norc', 'posix',
               'pretty-print', 'restricted', 'verbose', 'version'}
 # Of each command that starts another one: its options without a value, those with one, those whose value must be attached,
@@ -52,6 +54,7 @@ STARTS = {
             'unset chdir split-string', 0),
     'exec': ('cl', 'a', '', '', '', 0),
     'ionice': ('thV', 'cnpPu', '', 'ignore help version', 'class classdata pid pgid uid', 0),
+    'jobs': ('lnprsx', '', '', '', '', 0),
     'nice': ('0123456789', 'n', '', 'help version', 'adjustment', 0),
     'nocorrect': ('', '', '', '', '', 0),
     'noglob': ('', '', '', '', '', 0),
@@ -70,6 +73,8 @@ STARTS = {
               'null no-run-if-empty verbose interactive open-tty exit show-limits eof replace max-lines help version',
               'arg-file delimiter max-args max-procs max-chars process-slot-var', 0),
 }
+# What sets a variable among the words of a command that starts another one. `time` is also a word of the shell's own.
+SETS = {'env': re.compile(r'([^=]*)='), 'sudo': re.compile(r'(?!/)([^=]*)='), 'time': ASSIGN}
 USER = ('flmpPThV', 'cgGsuw', '', 'fast login pty no-pty preserve-environment help version',
         'command session-command group supp-group shell user whitelist-environment', 0)
 
@@ -139,7 +144,7 @@ class _Run:
     """What the readers of a line and of the scripts inside it share."""
 
     def __init__(self):
-        self.drafts, self.holes, self.failed = [], [], 0
+        self.drafts, self.holes, self.failed, self.read = [], [], 0, 0
 
     def hole(self, written):
         """A character for a gap that is written so."""
@@ -166,6 +171,8 @@ class _Run:
     def add(self, draft):
         """Take a command, and what it starts."""
         place, name = len(self.drafts), _name(draft.words)
+        if place == MOST:
+            raise ShellError('too many commands')
         self.drafts.append(draft)
         if name in SHELLS and _shell(draft.words) is True or name in ('.', 'source') and any(map(STDIN.fullmatch, draft.words)):
             for feed in draft.feeds:
@@ -179,6 +186,9 @@ class _Run:
     def script(self, place, text):
         """Read a script that the command at `place` runs."""
         draft = self.drafts[place]
+        self.read += len(text) + 100                    # an empty one takes its time too
+        if self.read > MOST_READ:
+            raise ShellError('too much to read')
         try:
             _Reader(text, self, SHELLS.get(_name(draft.words), draft.plain), place, draft.feeds).script()
         except ShellError as e:
@@ -229,6 +239,7 @@ class _Reader:
     def __init__(self, text, run, plain, by=None, stdin=()):
         self.text, self.run, self.plain, self.by, self.stdin, self.at = text, run, plain, by, stdin, 0
         self.whole, self.joins = 0, []                  # up to where no line goes on in the next one, and where one did
+        self.flat = 0                                   # up to where no { stands for several words
         self.bodies = []                                # the here-documents whose text comes after this line
         self.feed, self.gives = _Feed(), []             # what goes into the command being read, and the feeds that it fills
 
@@ -345,15 +356,21 @@ class _Reader:
 
     def pipeline(self, stdin):
         while (word := self.own()) in ('!', 'time'):
+            at = self.at
             self.at += len(word)
             self.blank()
             for option in ('-p', '--') if word == 'time' else ():
                 if self.own() == option:
                     self.at += 2
                     self.blank()
+            if word == 'time' and (self.sees('-') or self.plain and not self.sees('(') and self.own() not in ('!', 'time', *self.OWN)):
+                self.at = at                            # some shells start a program here, which has options of its own
+                break
         out = self.command(stdin)
         self.blank()
         while not self.sees('||') and self.take('|&', '|'):
+            if self.plain and self.sees('#'):           # as in [[ a =~ b|#c ]]
+                self.fail('a # that not every shell reads in the same way', _Unclear)
             self.gap()
             out = self.command((_Feed(out),))
             self.blank()
@@ -456,13 +473,52 @@ class _Reader:
             self.take(';;&', ';;', ';&')
 
     def read_test(self, stdin):
+        regex = False
         while True:
             self.gap()
             if self.own() == ']]':
                 self.at += 2
                 return []
-            if (self.sees('<(', '>(') or not self.take('(', ')', '<', '>', '&', '|')) and self.run.hides(self.word()):
+            if not regex and not self.sees('<(', '>(') and self.take('(', ')', '<', '>', '&', '|'):
+                continue
+            at = self.at
+            if self.run.hides(self.operand(regex)):
                 self.fail('[[ may run a command that stands in a text', _Unclear)
+            regex = self.text[at:self.at] == '=~'
+            if regex and re.compile(r'[ \t]*#').match(self.text, self.at):
+                self.fail('a # that not every shell reads in the same way', _Unclear)
+
+    def operand(self, regex):
+        """One word of a test. The brackets of a pattern belong to it, and in a regular expression | does too."""
+        start, out = self.at, []
+        while True:
+            c = self.text[self.at] if self.more() else ''
+            if c == '(' and (regex or self.at > start and self.text[self.at - 1] in '?*+@!'):
+                out.append(self.group_in_pattern(self.text[start:self.at] == '!'))
+            elif c == '|' and regex:
+                self.at += 1
+            elif self.at == start or c and (c not in ' \t\n|&;()<>' or self.sees('<(', '>(')):
+                out.append(self.word(False))
+            else:
+                return ''.join(out)
+
+    def group_in_pattern(self, test):
+        """Pass over `(...)` in a pattern, where a blank or a # is a sign like any other. `test` says that some shells take it
+        for a group of tests."""
+        start, depth = self.at, 0
+        while depth or self.at == start:
+            self.join()
+            c = self.text[self.at:self.at + 1]
+            if c in ("'", '\\', ''):
+                self.quote_or_fail(c)
+            elif self.sees('<(', '>(') or c == '#' and test:
+                self.fail('brackets in a pattern that not every shell reads in the same way', _Unclear)
+            else:
+                depth += (c == '(') - (c == ')')
+                self.any(c, False)
+        if self.run.hides(re.sub(r'''['"\\]''', '', self.text[start:self.at])):
+            self.fail('[[ may run a command that stands in a text', _Unclear)
+        return self.run.hole(self.text[start:self.at])
 
     def read_function(self, stdin):
         self.blank()
@@ -580,8 +636,8 @@ class _Reader:
 
     # Words
 
-    def word(self):
-        """One word. A gap in it is one character of `HOLES`."""
+    def word(self, array=True):
+        """One word. A gap in it is one character of `HOLES`. `array` says whether it may be `a=(...)`."""
         start, out = self.at, []
         while self.more():
             c = self.text[self.at]
@@ -606,7 +662,7 @@ class _Reader:
                 out.append(self.backquoted())
             elif c in '<>' and self.text.startswith('(', self.at + 1):
                 out.append(self.process(c))
-            elif c == '(' and ASSIGN.fullmatch(self.text, start, self.at):
+            elif c == '(' and array and ASSIGN.fullmatch(self.text, start, self.at):
                 out.append(self.array())
             elif c in '*?[{~':
                 out.append(self.pattern(c, start))
@@ -622,7 +678,13 @@ class _Reader:
         if at == start and (m := TEST.match(self.text, at)):
             self.at = m.end()
             return m.group()
-        if c == '{' and not BRACES.match(self.text, at) or c == '~' and at > start and self.text[at - 1] not in '=:':
+        if c == '{':
+            m = BRACES.match(self.text, at) if at >= self.flat else None
+            if m and not m.group(1):                    # so no other { up to there does either
+                self.flat = min(m.end(), self.whole)
+            if not m or not m.group(1):
+                return c
+        elif c == '~' and at > start and self.text[at - 1] not in '=:':
             return c
         return self.run.hole(c)
 
@@ -633,7 +695,8 @@ class _Reader:
             self.gap()
             if self.take(')'):
                 return self.run.hole(self.text[start:self.at])
-            self.word()
+            if self.run.hides('a' + self.word()):       # what stands before the value in a=([1]=x) is calculated
+                self.fail('a list may run a command that stands in a text', _Unclear)
 
     def quoted(self, ends=True):
         """The rest of a text in double quotes, or a here-document, which has no end."""
@@ -663,7 +726,7 @@ class _Reader:
         start = self.at
         if self.sees('$(('):
             self.at += 3
-            if not self.until('))'):                    # `bash` looks for its end in a way of its own
+            if not self.until('))') or not _closes(self.text[start + 3:self.at - 2]):       # `bash` looks at its brackets once more
                 self.fail('$(( begins a calculation, and a command in brackets needs a blank between them')
         elif self.sees('$('):
             self.at += 2
@@ -810,6 +873,16 @@ def _joined(text):
     return re.sub(r'\\(.)', lambda m: '' if m[1] == '\n' else m[0], text, flags=re.S)
 
 
+def _closes(text):
+    """Whether the brackets of a text close each other for a reader who knows nothing but quotes."""
+    depth = 0
+    for m in ROUGHLY.finditer(text):
+        depth += (m.group() == '(') - (m.group() == ')')
+        if depth < 0 or m.group() in ("'", '"'):
+            return False
+    return not depth
+
+
 def _escaped(m):
     for text, base in ((m[1], 16), (m[2], 16), (m[3], 16), (m[4], 8)):
         if text:
@@ -830,18 +903,24 @@ def _table(name):
     return flags, valued, attached, {**dict.fromkeys(long[0].split(), False), **dict.fromkeys(long[1].split(), True)}, own
 
 
-def _options(name, words, mixed=False):
-    """The options of a command as a dict, and the words after them. `mixed` says that options may come after other words."""
+def _options(name, words):
+    """The options of a command as a dict, in the order in which each was set last, and the words after them. Some may come
+    after other words: for `su` after any, and for `sudo` after a variable. After -S of `env`, all the words are its rest."""
     flags, valued, attached, long, _ = _table(name)
     options, rest, n = {}, [], 1
-    while n < len(words):
+
+    def put(option, value):
+        options.pop(option, None)
+        options[option] = value
+
+    while n < len(words) and not (name == 'env' and {'S', 'split-string'} & set(options)):
         word = words[n]
         n += 1
         if word == '--':
             break
         if word[:1] != '-' or word == '-':
             rest.append(word)
-            if not mixed:
+            if name not in ('su', 'runuser') and not (name == 'sudo' and SETS[name].match(word)):
                 break
         elif word.startswith('--'):
             start, is_set, value = word[2:].partition('=')
@@ -850,25 +929,32 @@ def _options(name, words, mixed=False):
                 raise _Unclear('%s: the option %s is not known here' % (name, word))
             if long[fits[0]] and not is_set:
                 value, n = ''.join(words[n:n + 1]), n + 1
-            options[fits[0]] = value
+            put(fits[0], value)
         else:
             for k, letter in enumerate(word[1:], 2):
                 if letter in valued:
-                    options[letter] = word[k:] or ''.join(words[n:n + 1])
+                    put(letter, word[k:] or ''.join(words[n:n + 1]))
                     n += not word[k:]
                     break
                 if letter in attached:
-                    options[letter] = word[k:]
+                    put(letter, word[k:])
                     break
                 if letter not in flags:
                     raise _Unclear('%s: the option %s is not known here' % (name, word))
-                options[letter] = ''
+                put(letter, '')
     return options, rest + words[n:]
 
 
-def _shell(words):
-    """What a shell is told to run: its script, True if it reads one from its input, or None if that is in a file."""
-    n, script, stdin = 1, False, False
+def _shell(words, sure=True):
+    """What a shell is told to run: its script, True if it reads one from its input, or None if that is in a file, or in one if
+    these are not options, for which `sure` is False."""
+    name, n, script, stdin = _name(words), 1, False, False
+    known = 'abefhiklmnprstuvxBCDEHPco' + ('OT' if name in ('sh', 'bash', 'rbash') else '')
+
+    def unknown():
+        if sure or script:
+            raise _Unclear('%s: the option %s is not known here' % (words[0], word))
+
     while n < len(words) and words[n][:1] in ('-', '+') and len(words[n]) > 1:
         word = words[n]
         n += 1
@@ -878,22 +964,33 @@ def _shell(words):
             if word[2:] in ('rcfile', 'init-file'):
                 n += 1
             elif word[2:] not in SHELL_LONG:
-                raise _Unclear('%s: the option %s is not known here' % (words[0], word))
+                return unknown()
             continue
-        for letter in word[1:]:
-            if not (letter.isascii() and letter.isalpha()):
-                raise _Unclear('%s: the option %s is not known here' % (words[0], word))
-            script, stdin = script or letter == 'c' and word[0] == '-', stdin or letter == 's'
+        for k, letter in enumerate(word[1:], 2):
+            if letter not in known:
+                return unknown()
+            script, stdin = script or letter == 'c', stdin or letter == 's'
+            if letter == 'o' and word[k:] and name not in ('sh', 'ash', 'dash', 'bash', 'rbash'):
+                break                                   # the rest of the word is its value
             n += letter in 'oO'
     if n < len(words) and words[n] == '-':
         n += 1
     if script:
         return words[n] if n < len(words) else None
+    if n < len(words) and words[n - 1] not in ('-', '--') and HOLE.match(words[n]):
+        bare = HOLE.sub('', words[n])                   # as in bash $X -c a, where the gap may be an option, or nothing
+        if bare[:1] in ('', '-', '+') and isinstance(told := _shell([name, *([bare] if bare else ()), *words[n + 1:]], False), str):
+            return told
     return True if stdin or n >= len(words) or STDIN.fullmatch(words[n]) else None
 
 
 def _name(words):
     return posixpath.basename(words[0]) if words else ''
+
+
+def _last(options, *names):
+    """The value of the one of these options that was set last, or None."""
+    return ([None] + [value for option, value in options.items() if option in names])[-1]
 
 
 def _started(words, run):
@@ -916,14 +1013,19 @@ def _started(words, run):
                 end = next(ends, len(words))
                 yield _filled(words[n + 1:end], '{}', run), []
     elif name in ('su', 'runuser'):
-        direct = name == 'runuser' and any(re.match('-u|--u', w) for w in words)
-        options, rest = _options(name, words, mixed=not direct)
-        script = options.get('c', options.get('command', options.get('session-command')))
-        rest = rest if direct else rest[1 + (rest[:1] == ['-']):]
-        yield rest if direct else ['sh', *rest] if script is None else ['sh', '-c', script, *rest], []
+        options, rest = _options(name, words)
+        rest = rest[rest[:1] == ['-']:]
+        if name == 'su' or _last(options, 'u', 'user') is None:
+            shell, script = _last(options, 's', 'shell'), _last(options, 'c', 'command', 'session-command')
+            rest = [shell if shell and not HOLE.search(shell) else 'sh', *(['-f'] if {'f', 'fast'} & set(options) else ()),
+                    *(() if script is None else ('-c', script)), *rest[1:]]
+        yield rest, []
+    elif name == 'alias' and any(re.match(r'''[^ \t\n|&;()<>'"\\$`=]+=''', w) for w in words):
+        raise _Unclear('alias: which command a name stands for from here on is not known here')
     elif name in STARTS:
         yield from _wrapped(name, words, run)
-    elif (name in READ_AGAIN or name in ('[', 'printf', 'test') and '-v' in words) and any(map(run.hides, words)) or (
+    elif (name in READ_AGAIN or name in ('[', 'test') and '-v' in words or name == 'printf' and any(w.startswith('-v') for w in words)
+          ) and any(map(run.hides, words)) or run.hides(words[0] if words else '') or (
             name in ('compgen', 'mapfile', 'readarray') and any(re.match('-[A-Za-z]*C', w) or name == 'compgen' and re.search(r'\$\(|`', w) for w in words)):
         raise _Unclear('%s may run a command that stands in a text' % name)
 
@@ -937,9 +1039,10 @@ def _filled(words, sign, run):
 
 def _wrapped(name, words, run):
     options, rest = _options(name, words)
-    if name == 'command' and {'v', 'V'} & set(options) or name in ('sudo', 'doas') and {'e', 'edit', 'l', 'list', 'v', 'validate'} & set(options):
+    if name == 'command' and {'v', 'V'} & set(options) or name == 'jobs' and 'x' not in options or (
+            name in ('sudo', 'doas') and {'e', 'edit', 'l', 'list', 'v', 'validate'} & set(options)):
         return
-    split = options.get('S', options.get('split-string')) if name == 'env' else None
+    split = _last(options, 'S', 'split-string') if name == 'env' else None
     if split is not None:                               # as in the first line of a script
         if re.search(r'[\\$]', split):
             raise _Unclear('env: what a \\ or a $ stands for in -S is not known here')
@@ -950,13 +1053,11 @@ def _wrapped(name, words, run):
             reader.blank()
         yield from _wrapped(name, ['env', *parts, *rest], run)
         return
-    env = []
-    if name == 'env' and rest[:1] == ['-']:              # the same as -i
-        rest = rest[1:]
-    while name in ('env', 'sudo', 'doas') and rest and (m := re.match(r'([^=]*)=', rest[0])):
-        env.append((m.group(1), rest[0][m.end():]))
-        rest = rest[1:]
-    rest = rest[_table(name)[4]:]
+    env, n = [], int(name == 'env' and rest[:1] == ['-'])       # which is the same as -i
+    while name in SETS and n < len(rest) and (m := SETS[name].match(rest[n])):
+        env.append((m.group(1), rest[n][m.end():]))
+        n += 1
+    rest = rest[n + _table(name)[4]:]
     if name == 'watch' and not {'x', 'exec'} & set(options):
         rest = ['sh', '-c', ' '.join(rest)]
     if name == 'xargs':

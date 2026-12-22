@@ -41,6 +41,7 @@ def show(line, plain=False):
     ("rm '$HOME' \\$X $ '*'", ["rm $HOME $X $ *"]),
     ('rm *.py a? [ab] {a,b} {1..3} ~ ~/x --to=~', ['rm <*.py> <a?> <[ab]> <{a,b}> <{1..3}> <~> <~/x> <--to=~>']),
     ('git show HEAD~1 HEAD^ a@{0} {} [', ['git show HEAD~1 HEAD^ a@{0} {} [']),
+    ("a {b{c {d,e} {f'g,h',i {j\\\nk {l,m}", ["a {b{c <{d,e}> <{fg,h,i> {jk <{l,m}>"]),
     ('$X -rf /', ['<$X> -rf /']),
     ('echo $((1 + (2))) $[1+1]', ['echo <$((1 + (2)))> <$[1+1]>']),
     # variables and files
@@ -68,10 +69,16 @@ def show(line, plain=False):
     ('until a; do b; done & select x in y; do c; done', ['a', 'b', 'c']),
     ('case $x in a|"b c") d;; ( * ) e;& f) esac', ['d', 'e']),
     ('[[ -f $(a) && b =~ ^(c|d)$ ]] && e', ['a', 'e']),
+    # tests, in which the brackets of a pattern hold what else would end a word or begin a comment
+    ('[[ a =~ (#) ]]; b x\n: ]]', ['b x', ': ]]']),
+    ('[[ a =~ a=(#) ]]; b\n[[ a =~ x|#y|(c d;)"(" ]] && [[ a == @(#|b (c) d;)* ]]; c # ]]', ['b', 'c']),
+    ("[[ a =~ ($(b)')')|`c`x && ( a < b # ) ]]; d\n || ! -e <(e) ) ]]; f", ['b', 'c', 'e', 'f']),
+    ('[[ !(a == b) || $x != ?(\\)|"$(c)" ")")+(y) ]]; d', ['c', 'd']),
     ('f() { a; }; function g { b; }; function h() (c); f', ['a', 'b', 'c', 'f']),
     ('coproc a b; coproc X { c; }; time -p d', ['a b', 'c', 'd']),
     # commands in words
     ('a $((`b` + 1)) $[`c`]', ['b', 'c', 'a <$((`b` + 1))> <$[`c`]> takes 0 1']),
+    ('a $(( $(b "(" \')\' \\") + "$(c "d")" ))', ["b ( ) \"", 'c d', 'a <$(( $(b "(" \')\' \\") + "$(c "d")" ))> takes 0 1']),
     ('a ${X:-<(b)} ${X:-\\}} c', ['b', 'a <${X:-<(b)}> <${X:-\\}}> c takes 0']),
     ('a "$(b "$(c)")" `d \\`e\\``', ['c', 'b <$(c)> takes 0', 'e', 'd <`e`> takes 2', 'a <$(b "$(c)")> <`d \\`e\\``> takes 0 1 2 3']),
     ("((a > '2'))", []),
@@ -94,7 +101,7 @@ def show(line, plain=False):
     ("((a 'x)'); b)", ['a x)', 'b']),
     ('coproc X if a; then b; fi; coproc "Y" while c; do d; done; coproc Z [[ -n $(e) ]]', ['a', 'b', 'c', 'd', 'e']),
     ('coproc X (a); coproc for x in y; do b; done; coproc X c d; coproc X\ne', ['a', 'b', 'X c d', 'X', 'e']),
-    ('time -- a; time -p -- b; time ! time -p c; time -- -p d; ! time -p -p e', ['a', 'b', 'c', '-p d', '-p e']),
+    ('time -- a; time -p -- b; time ! time -p c; time -- -p d; ! time -p -f %e e', ['a', 'b', 'c', 'time -- -p d', '-p d by 3', 'time -p -f %e e', 'e by 5']),
 ])
 def test_commands(line, found):
     assert show(line) == found
@@ -112,10 +119,17 @@ def test_commands(line, found):
     ("eval a 'b; c'; trap 'd' EXIT; trap - EXIT", ["eval a 'b; c'", 'a b by 0', 'c by 0', 'trap d EXIT', 'd by 3', 'trap - EXIT']),
     ('A=1 env -i -u X B=2 nice -n5 a -b', ['A=1 env -i -u X B=2 nice -n5 a -b', 'B=2 nice -n5 a -b by 0', 'a -b by 1']),
     ("env - =1 a; env -S ' B=1 a b ' c; sudo -n", ['env - =1 a', '=1 a by 0', "env -S ' B=1 a b ' c", 'B=1 a b c by 2', 'sudo -n']),
-    ('sudo -n --user=x -g y A=1 -- a', ['sudo -n --user=x -g y A=1 -- a', 'A=1 -- a by 0']),
+    ("env -S 'a b' -S c; env -iS 'A=1 b' -u x", ["env -S 'a b' -S c", 'a b -S c by 0', "env -iS 'A=1 b' -u x", 'A=1 b -u x by 2']),
+    ('sudo -n --user=x -g y A=1 -- a', ['sudo -n --user=x -g y A=1 -- a', 'A=1 a by 0']),
+    ('sudo A=1 -u x B=2 a -b; sudo /c=1 -u x; doas -u x A=1 b', ['sudo A=1 -u x B=2 a -b', 'A=1 B=2 a -b by 0', 'sudo /c=1 -u x', '/c=1 -u x by 2',
+                                                                 'doas -u x A=1 b', 'A=1 b by 4']),
     ('a | sudo -s; sudo -l a; sudo -e x', ['a', 'sudo -s takes 0', 'sh takes 0 by 1', 'sudo -l a', 'sudo -e x']),
     ("su - x -c 'a'; su x", ['su - x -c a', 'sh -c a by 0', 'a by 1', 'su x', 'sh by 3']),
     ("runuser -u x -- a -c; runuser x -c b", ['runuser -u x -- a -c', 'a -c by 0', 'runuser x -c b', 'sh -c b by 2', 'b by 3']),
+    ('runuser -pu x -- a -c; runuser b -u x a; runuser -- x b', ['runuser -pu x -- a -c', 'a -c by 0', 'runuser b -u x a', 'b a by 2', 'runuser -- x b', 'sh b by 4']),
+    ('su -fs /bin/a - x b; su x -c a --shell=/bin/bash y', ['su -fs /bin/a - x b', '/bin/a -f b by 0', 'su x -c a --shell=/bin/bash y', '/bin/bash -c a y by 2', 'a by 3']),
+    ('su --command a -s "$X" x -c b --session-command c', ['su --command a -s <$X> x -c b --session-command c', 'sh -c c by 0', 'c by 1']),
+    ('su -c a --command b x -c d', ['su -c a --command b x -c d', 'sh -c d by 0', 'd by 1']),
     ('timeout -k 5 --sig KILL 10 a -k', ['timeout -k 5 --sig KILL 10 a -k', 'a -k by 0']),
     ('a | xargs -0 -I{} -P 4 b {}', ['a', 'xargs -0 -I{} -P 4 b {} takes 0', 'b <{}> takes 0 by 1']),
     ("find . -exec a {} \\; -execdir sh -c 'b \"$1\"' _ {} +",
@@ -128,6 +142,11 @@ def test_commands(line, found):
     ("env --split-string='a b'; su --command a x; nohup; chroot /x", ["env '--split-string=a b'", 'a b by 0', 'su --command a x', 'sh -c a by 2', 'a by 3',
                                                                       'nohup', 'chroot /x', 'sh by 6']),
     ('busybox sh -c a', ['busybox sh -c a', 'sh -c a by 0', 'a by 1']),
+    ('bash +c a; bash -oOc errexit extglob b; mksh -oerrexit -c c', ['bash +c a', 'a by 0', 'bash -oOc errexit extglob b', 'b by 2', 'mksh -oerrexit -c c', 'c by 4']),
+    ('bash $X -c a; bash "$X" b c; bash "$X" --new -n; bash -- $X -c a', ['bash <$X> -c a', 'a by 0', 'bash <$X> b c', 'bash <$X> --new -n', 'bash -- <$X> -c a']),
+    ('bash -e $X$Y-c a; sh $X/-c a; sh "$X" -7 -c a; bash - $X -c a; sh + b', ['bash -e <$X$Y-c> a', 'a by 0', 'sh <$X/-c> a', 'sh <$X> -7 -c a', 'bash - <$X> -c a', 'sh + b']),
+    ('jobs -x a b; jobs -l %1; \\time -f %e a; \\time B=1 b', ['jobs -x a b', 'a b by 0', 'jobs -l %1', 'time -f %e a', 'a by 3', 'time B=1 b', 'B=1 b by 5']),
+    ("alias a; printf '%s' '-v' 'x' \"a[1]\"; printf 'a[$(b)]'", ['alias a', 'printf %s -v x a[1]', 'printf a[$(b)]']),
     ("source /dev/stdin <<< 'a b'; . /dev/fd/3 3<<X\nc\nX", ["source /dev/stdin <<< 'a b'", 'a b by 0', ". /dev/fd/3 3<< 'c\n'", 'c by 2']),
     ("source x <<< 'a b'; bash /dev/fd/0 <<< c", ["source x <<< 'a b'", 'bash /dev/fd/0 <<< c', 'c by 1']),
     # texts that some commands of the shell may read once more, but have nothing to run in them
@@ -158,6 +177,8 @@ def test_what_a_command_starts(line, found):
     ('${ a; }', '${ with a command is not known here'), ('a \0', 'a character that no command has'), ("a $'\\0'", 'a character that no command has'),
     ('a \U000F0000', 'a character that no command has'), ("a $'\\U000F0000'", 'a character that no command has'),
     ('sudo --new a', 'sudo: the option --new is not known here'), ('env -y a', 'env: the option -y is not known here'),
+    ('a $(( (b) | $(case x in x) c;; esac) ))', '$(( begins a calculation'), ("a $(( (b) + $(c <<X\nit's\nX\n) ))", '$(( begins a calculation'),
+    ('bash $X -c --new a', 'bash: the option --new is not known here'), ('sh $X -c -7 a', 'sh: the option -7 is not known here'),
     ('nohup -$X a', 'nohup: the option -$X is not known here'), ('sudo --log a', 'sudo: the option --log is not known here'),
     ('bash --new', 'bash: the option --new is not known here'), ('bash -$X', 'bash: the option -$X is not known here'),
     ("sh -c '('", 'in the script of sh, line 1: ) is missing'), ('a ' + '$(' * 5000, 'nested too deep'),
@@ -169,7 +190,12 @@ def test_what_a_command_starts(line, found):
     ("compgen -W '$(a)'", 'compgen may run'), ('mapfile -tC a b', 'mapfile may run'), ("a ${b['$(c)']}", 'not every shell reads in the same way'),
     ("a ${b:1:'c[$(d)]'}", 'not every shell reads in the same way'),
     ('xargs -I $X a b', 'where xargs puts its input is only known when it runs'), ('a \\\n b "c\\\n\n', 'line 4: a " has no end'),
-    ('a | ' * 500 + 'b', 'too many commands that hand something on'),
+    ('a | ' * 500 + 'b', 'too many commands that hand something on'), ('{ ' + 'bash; ' * 300 + '}' + ' <<< a' * 100, 'too much to read'),
+    ('[[ a', 'the end is not expected'), ('[[ a =~ (b ]]', 'a bracket or a quote has no end'), ('[[ a =~ \t#b ]]\n x ]]', 'a # that not every shell reads'),
+    ('[[ a =~ (<(b)) ]]', 'brackets in a pattern that not every shell reads'), ('[[ !(a # b) ]]', 'brackets in a pattern that not every shell reads'),
+    ("[[ 1 -eq 2*('a[$(b)]') ]]", '[[ may run'), ("a=(['$(b)']=1)", 'a list may run'), ("a['$(b)']=1", 'may run a command that stands in a text'),
+    ("printf '-va[$(b)]' 1", 'printf may run'), ("printf -v 'a[$(b)]' 1", 'printf may run'), ('alias a=b', 'alias: which command a name stands for'),
+    ('mksh -T x -c a', 'mksh: the option -T is not known here'), ('zsh -O x a', 'zsh: the option -O is not known here'),
 ])
 def test_what_cannot_be_read_is_refused(line, why):
     with pytest.raises(shell.ShellError) as e:
@@ -184,14 +210,26 @@ def test_a_plain_shell_reads_some_things_in_another_way():
     assert show("(((bash) + 1)) <<< 'a b'", plain=True) == [" <<< 'a b'"]
     assert show("dash -c \"\\$'rm'\"; bash -c \"\\$'rm'\"") == ["dash -c $'rm'", "<$'rm'> by 0", "bash -c $'rm'", 'rm by 2']
     assert show('a &>b', plain=True) == ['a &> b']
+    assert show('time -f %e a; time -p b | time A=1 c', plain=True) == ['time -f %e a', 'a by 0', 'time -p b', 'b by 2', 'time A=1 c takes 2 3', 'A=1 c takes 2 3 by 4']
+    assert show('time (a); time -p -- if b; then c; fi; time ! time -o x d', plain=True) == ['a', 'b', 'c', 'time -o x d', 'd by 3']
     assert show("a <<X\n$(b 'c d') e\\\nf\nX", plain=True) == ["a << <$(b 'c d') ef\n> takes 1", 'b \'c d\'']
     with pytest.raises(shell.ShellError, match='a line in the text up to X that not every shell joins'):
         shell.commands("a <<X\n$(b 'c\\\nd')\nX", plain=True)
     with pytest.raises(shell.ShellError, match='what follows &> is a command of its own for some shells'):
         shell.commands("sh -c 'a &>b rm c'")
-    for line, why in [('((env -y rm))', 'the option -y is not known here'), ("((eval \"'\"))", 'in the script of eval'), ("a $'\\''", 'not every shell')]:
+    for line, why in [('((env -y rm))', 'the option -y is not known here'), ("((eval \"'\"))", 'in the script of eval'), ("a $'\\''", 'not every shell'),
+                      ('[[ a =~ b|#c ]]; d', 'a # that not every shell')]:
         with pytest.raises(shell.ShellError, match=why):
             shell.commands(line, plain=True)
+
+
+def test_a_line_with_too_many_commands_is_refused(monkeypatch):
+    monkeypatch.setattr(shell, 'MOST', 50)
+    line = "{ bash; bash; bash; } <<< '" + 'a;' * 15 + "'"              # which is 1 + 3 + 3 * 15 commands
+    assert len(shell.commands(line)) == 49
+    assert len(shell.commands(line + '; b')) == 50
+    with pytest.raises(shell.ShellError, match='too many commands$'):
+        shell.commands(line + '; b; c')
 
 
 def test_the_name_of_a_command():
@@ -203,11 +241,12 @@ def test_a_long_line_does_not_take_long():
     start = time.perf_counter()
     shell.commands("a 'b c' \"$d\" | " * 300 + "e <<'X'\n" + 'some text, "and" $more\n' * 20000 + 'X\n')
     for text in ('$((' * 60, '((' * 60 + ' ' + '))' * 60, '(( $( ' * 40 + '1' + ') ) )' * 40, 'a\\\n' * 20000, "'a'\\\n" * 5000,
-                 'find -exec ' * 100, 'bash <<<a\n' * 1000, '{ ' + 'a; ' * 900 + '} | { ' + 'b; ' * 900 + '}'):
+                 'find -exec ' * 100, 'bash <<<a\n' * 1000, '{ ' + 'a; ' * 900 + '} | { ' + 'b; ' * 900 + '}', 'a ' + '{b' * 40000, 'sudo ' + 'A=1 ' * 60000 + 'a',
+                 '[[ x =~ ' + '(' * 9000 + ')' * 9000 + ' ]]'):
         for plain in (False, True):
             with contextlib.suppress(shell.ShellError):
                 shell.commands(text, plain)
-    assert time.perf_counter() - start < 1
+    assert time.perf_counter() - start < 3
 
 
 # Against bash: invented commands that only write down how they were called
@@ -220,6 +259,7 @@ STARTS = ['env B=1', 'env -u X nice', 'nice -n 5', 'timeout 5', 'command', 'eval
           'echo c3 | xargs -I c3', 'echo c1 {} | xargs -IX sh -c "X; c2 X" ;']
 GROUPS = ['{ %s; }', '(%s)', 'if %s; then %s; else %s; fi', 'for i in a "$V"; do %s; done', 'case b in (a|b) %s;; *) %s;; esac', 'NAME() { %s; }; NAME',
           '((%s) )', "((%s '));' ; %s) )", '((1 + $(%s)))', 'coproc NAME if %s; then %s; fi', 'coproc NAME { %s; }',
+          '[[ "$V" =~ (#|$(%s))|(v w;) ]]; %s\n: ) ]]', '[[ $(%s) != @(#|x y)* || ! -e x ]] && %s',
           'find . -prune -exec c0 a{} {} \\;', "find . -prune -exec sh -c 'c1 {}' \\;", 'bash <<NAME\n%s\nNAME\n:', "bash <<'NAME'\n%s\nNAME\n:", 'c0 <<NAME | c1\nit\'s $(%s) "\nNAME\n:']
 
 

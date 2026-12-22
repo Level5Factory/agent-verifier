@@ -193,9 +193,11 @@ This finds the `rm` in `ls && rm x`, `echo "$(rm x)"`, `sudo -u ana rm x`, `find
 What it does not do:
 
 - **It reads a line as `bash` does.** Say `commands(text, plain=True)` for a line that goes to `sh`, which is a smaller shell on some systems. It is not for PowerShell or `cmd`.
-- **It never guesses.** A line with a mistake, one that shells read in different ways, or a text that the shell reads once more as code, as in `let 'a[$(rm x)]'`, is a `ShellError`. If your check lets it pass, the decision is `null`: nobody could check.
-- **It follows what starts another command only where it knows how**: a shell with `-c` or with its script behind `<<`, `eval`, `trap`, `env`, `sudo`, `doas`, `su`, `runuser`, `xargs`, `find -exec`, `timeout`, `nice`, `nohup`, `watch`, `time`, `exec`, `command` and a few like them. It does not look into `ssh`, `docker exec` or `python -c`.
-- **It cannot see what only the run brings**: a script in a file, an alias, the text that `echo` hands to `sh`, the value of a variable, what `find` puts for `{}`, the words that `xargs` adds. All that is in the line itself is found, also what an `if` may never reach.
+- **It never guesses.** A line with a mistake, one that shells read in different ways, a name that the line itself gives to a text with `alias`, or a text that a command reads once more as code, as in `let 'a[$(rm x)]'`, is a `ShellError`. If your check lets it pass, the decision is `null`: nobody could check.
+- **It follows what starts another command only where it knows how**: a shell with `-c` or with its script behind `<<`, `eval`, `trap`, `exec`, `command`, `builtin`, `jobs -x`, `env`, `sudo`, `doas`, `su`, `runuser`, `chroot`, `xargs`, `find -exec`, `timeout`, `time`, `watch`, `nice`, `ionice`, `nohup`, `setsid`, `stdbuf`, `busybox`, and `noglob` and `nocorrect` of `zsh`. It does not look into `ssh`, `docker exec` or `python -c`.
+- **It cannot see what only the run brings**: a script in a file, an alias from before, the text that `echo` hands to `sh`, what `find` puts for `{}`, the words that `xargs` adds, the program that a name stands for after a change of `PATH`.
+- **It does not follow the value of a variable**, not even one that the line sets. In `x=rm; $x y` it finds `x=rm` and a command without a name. Where the shell itself reads the value as code, only the setting shows: `x='a[$(rm y)]'; ((x))` runs `rm`, and so can `${x@P}` and `PS4`.
+- **All else in the line is found**, also what an `if` may never reach.
 
 ## 6. Good to know
 
