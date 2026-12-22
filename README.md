@@ -32,6 +32,7 @@ verify run pre-merge --all
 | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | how to have each step of an agent judged, before and after it happens |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | the design |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | the work ahead |
+| [`docs/COST.md`](docs/COST.md) | what the answers cost an agent, and how that stays low |
 
 For a short way in, start with the wiki: [`openwiki/quickstart.md`](openwiki/quickstart.md).
 

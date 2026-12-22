@@ -7,7 +7,7 @@ import tomllib
 
 import pytest
 
-from agent_verifier import ENFORCE, WARN, Input, Part, all_, cli, compile_plan, config, ext, fixtures
+from agent_verifier import ENFORCE, WARN, Input, Part, all_, cli, compile_plan, config, ext, fixtures, output
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -28,7 +28,11 @@ def no_terms(monkeypatch):
 
 @pytest.mark.parametrize('name', PACKS)
 def test_fixtures(name):
-    assert fixtures.problems(ext.find(name, folder(name))) == []
+    pack = ext.find(name, folder(name))
+    assert fixtures.problems(pack) == []
+    for f in pack.fixtures:                             # an agent pays for each word, and the text cuts what is longer
+        check = next(c for c in ext.checks_of(pack, f.settings) if c.name == f.check)
+        assert [x for x in compile_plan(check)(f.input).findings if max(len(x.why), len(x.fix)) > output.LONGEST] == []
 
 
 @pytest.mark.parametrize('name', PACKS)

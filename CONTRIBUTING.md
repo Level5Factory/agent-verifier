@@ -12,6 +12,6 @@ verify run pre-merge --all                # this repository, by its own packs
 python3 bench/bench.py                    # the bounds on speed; no workflow runs it, so say in the pull request that it passed
 ```
 
-A change comes with a test that fails without it. A new check comes with a fixture that it must find something in, and one that it must not.
+A change comes with a test that fails without it. A new check comes with a fixture that it must find something in, and one that it must not. An answer that grows needs a reason, as [`docs/COST.md`](docs/COST.md) says.
 
 Unless you say otherwise, what you contribute is licensed as the [README](README.md) says: `MIT OR Apache-2.0`.
