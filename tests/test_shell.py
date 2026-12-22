@@ -74,6 +74,7 @@ def show(line, plain=False):
     ('[[ a =~ a=(#) ]]; b\n[[ a =~ x|#y|(c d;)"(" ]] && [[ a == @(#|b (c) d;)* ]]; c # ]]', ['b', 'c']),
     ("[[ a =~ ($(b)')')|`c`x && ( a < b # ) ]]; d\n || ! -e <(e) ) ]]; f", ['b', 'c', 'e', 'f']),
     ('[[ !(a == b) || $x != ?(\\)|"$(c)" ")")+(y) ]]; d', ['c', 'd']),
+    ("[[ ( a # ) ]]; b\n ) || a =~ ($'\\'') ]]; c", ['c']),
     ('f() { a; }; function g { b; }; function h() (c); f', ['a', 'b', 'c', 'f']),
     ('coproc a b; coproc X { c; }; time -p d', ['a b', 'c', 'd']),
     # commands in words
@@ -193,7 +194,8 @@ def test_what_a_command_starts(line, found):
     ('a | ' * 500 + 'b', 'too many commands that hand something on'), ('{ ' + 'bash; ' * 300 + '}' + ' <<< a' * 100, 'too much to read'),
     ('[[ a', 'the end is not expected'), ('[[ a =~ (b ]]', 'a bracket or a quote has no end'), ('[[ a =~ \t#b ]]\n x ]]', 'a # that not every shell reads'),
     ('[[ a =~ (<(b)) ]]', 'brackets in a pattern that not every shell reads'), ('[[ !(a # b) ]]', 'brackets in a pattern that not every shell reads'),
-    ("[[ 1 -eq 2*('a[$(b)]') ]]", '[[ may run'), ("a=(['$(b)']=1)", 'a list may run'), ("a['$(b)']=1", 'may run a command that stands in a text'),
+    ("[[ 1 -eq 2*('a[$(b)]') ]]", '[[ may run'), ('[[ 1 -eq 2*(a\\\n[\\$(b)]) ]]', '[[ may run'),
+    ("a=(['$(b)']=1)", 'a list may run'), ("a['$(b)']=1", 'may run a command that stands in a text'),
     ("printf '-va[$(b)]' 1", 'printf may run'), ("printf -v 'a[$(b)]' 1", 'printf may run'), ('alias a=b', 'alias: which command a name stands for'),
     ('mksh -T x -c a', 'mksh: the option -T is not known here'), ('zsh -O x a', 'zsh: the option -O is not known here'),
 ])
