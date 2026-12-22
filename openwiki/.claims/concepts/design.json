@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:3338682491612af71fd9efe69c14ef2f7bd0a714fb67b20dc4d253221ba18db2",
+  "pageVersion": "sha256:781792e8acc89392614f779139cac664999c715229692afbda855c5a01b700d7",
   "claims": [
     {
       "id": "claim_eed2cc15915f43b4909a3261b5b0ee15",
@@ -17,8 +17,12 @@
       "statement": "A suite is a check made from checks, so suites nest, and a repository declares its suites in verifier.toml, one per event.",
       "evidence": [
         {
-          "resource": "repo://docs/ARCHITECTURE.md#L198-L209",
-          "version": "repo-lines-v1:sha256:e587afb77b55ef8b218e4b80e5c3770c05f25143fb6858866d1526c9ec32cf54:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRlMmQ3NmYzZTIzM2RjZWJiMjlhMTdjMGM3MTE3MGE2NDM4OWE3ZjBmZTM1ZGMxZmQ1NTYyNGM3YWFjOGYyYTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY4ZjFhMTYyZGRlOTliOTM3Nzk5ZWFkYTM4YWI2MDQyMjIxMjkwN2UyOTc1MGQ3NGYxNmE0YmYzZGMyYmI0NzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI2NmY1MWVmYjYxMjAyYThmN2EwYWM5ZjU3YjA5OGQ2NjYwNjhkMGY0ODRjMjkyMTY1YjQ1MWU1NzIzZTk0YmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVmMDU3MTAxZWY2ZGU0MDZmZjNiMDkwMGI5N2VhYzJmZTc0MzJlNjFmY2NjYmVlMjI2MzQ2MDBmZjlmNDNhNWIifQ"
+          "resource": "repo://docs/ARCHITECTURE.md#L198-L198",
+          "version": "repo-lines-v1:sha256:de2d76f3e233dcebb29a17c0c71170a64389a7f0fe35dc1fd55624c7aac8f2a1:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGUyZDc2ZjNlMjMzZGNlYmIyOWExN2MwYzcxMTcwYTY0Mzg5YTdmMGZlMzVkYzFmZDU1NjI0YzdhYWM4ZjJhMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGUyZDc2ZjNlMjMzZGNlYmIyOWExN2MwYzcxMTcwYTY0Mzg5YTdmMGZlMzVkYzFmZDU1NjI0YzdhYWM4ZjJhMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjY2ZjUxZWZiNjEyMDJhOGY3YTBhYzlmNTdiMDk4ZDY2NjA2OGQwZjQ4NGMyOTIxNjViNDUxZTU3MjNlOTRiYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjY1N2M0MzNhYTQ1MTk4MGFjNDhmNmI4MGY1NjM2Y2QyMzUwMGU2NmIzYmI4OTVmYmNlODQ3ZmMzNDUxY2FlYSJ9"
+        },
+        {
+          "resource": "repo://docs/ARCHITECTURE.md#L209-L209",
+          "version": "repo-lines-v1:sha256:ceb8c797bc41115cbfbbf82289600e29dd12cf9e26577918419df7f57bfa1dfb:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2ViOGM3OTdiYzQxMTE1Y2JmYmJmODIyODk2MDBlMjlkZDEyY2Y5ZTI2NTc3OTE4NDE5ZGY3ZjU3YmZhMWRmYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiY2ViOGM3OTdiYzQxMTE1Y2JmYmJmODIyODk2MDBlMjlkZDEyY2Y5ZTI2NTc3OTE4NDE5ZGY3ZjU3YmZhMWRmYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTI2YTJhMTU1ZWNhZmM3M2NkOGY4OGI0OGJhYzU2MzY3MmYzZWQ2ZWE4ZTczNTBiMGZjZjY3NDFjYTM4NzAyNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGU5MGQ5Nzc0Y2QwZDBkZDQ2YzUxODI2OWU4MGYzZmVmMzBiZDM3MzNmNDI2ZDM0YTA0NDg1MWMwNmI0ZWI4NiJ9"
         }
       ]
     },
@@ -88,11 +92,11 @@
     },
     {
       "id": "claim_9c81f1ad40ff4495867e33c089c672ad",
-      "statement": "The surfaces are the command line, agent hooks, git hooks and CI, a library and a harness protocol that takes an event and gives a decision as JSON.",
+      "statement": "The surfaces are the command line, agent hooks, git hooks and CI, a library and a harness protocol that takes an event and gives a decision as JSON. Of these the command line works today, and git hooks and CI can call it.",
       "evidence": [
         {
           "resource": "repo://docs/ARCHITECTURE.md#L219-L228",
-          "version": "repo-lines-v1:sha256:a55906834c4ebe3b8ca04ec52fbef88641c6a47e075feabbfccd9f66d7e498e4:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5ZmI3YjY2ZmRhY2IzMTZiMDNmMzQ3NThkYmZjNGU4MTkzYjUzMTk1MTU0NWJiMjlhYzhjZjM4MzhlMWYyY2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI0MWQyZWVlNWYyYTBlMTViYTUxODY2NjdmMTExN2UzMWJmMmZjZmJkZjJkN2IxMzM4MTdlZmQwYmE1NWQ1MTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY0ZTYxOGQwZGVkZjY0OTE3MzYxNWJjODdjZTRhOGIzYmMwNDI4MmRjZmY4ZTIxYWNmM2UwZDM4NTI2ODFmYTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZiNzg3NzllMzYyMmQyNjI1YjUyNTAzMWU4NDNkODNhNzYxZThlMzU3ZmI5MTQzNDc0MTIwYmYzODI4MTQ1NTkifQ"
+          "version": "repo-lines-v1:sha256:c88ace9bd7ff1b39f12e87333a5a41004f8e3dce941a7de2560670683a743e01:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5ZmI3YjY2ZmRhY2IzMTZiMDNmMzQ3NThkYmZjNGU4MTkzYjUzMTk1MTU0NWJiMjlhYzhjZjM4MzhlMWYyY2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgzZDYxZWVkOGRhY2E3ZDc2YTZmY2VmZDc1YzUyNDE2OTg4YjAzNzlmNjQyYTQ0YjE3YzRmNzU1N2RlZjRjYjgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY0ZTYxOGQwZGVkZjY0OTE3MzYxNWJjODdjZTRhOGIzYmMwNDI4MmRjZmY4ZTIxYWNmM2UwZDM4NTI2ODFmYTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZiNzg3NzllMzYyMmQyNjI1YjUyNTAzMWU4NDNkODNhNzYxZThlMzU3ZmI5MTQzNDc0MTIwYmYzODI4MTQ1NTkifQ"
         }
       ]
     },
@@ -112,17 +116,107 @@
     },
     {
       "id": "claim_d0e0def13c1944f5bad95e4d35be8403",
-      "statement": "An internal error never blocks the agent's work.",
+      "statement": "An internal error never blocks the agent's work, and what waits for a pass, such as a merge or a push, gets \"could not check\", which is never a pass.",
       "evidence": [
         {
           "resource": "repo://docs/ARCHITECTURE.md#L78-L78",
-          "version": "repo-lines-v1:sha256:d80db1ec16660c162c7aa29d64f2bfa03dbf6ef7c6883111fffff40e9593596d:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDgwZGIxZWMxNjY2MGMxNjJjN2FhMjlkNjRmMmJmYTAzZGJmNmVmN2M2ODgzMTExZmZmZmY0MGU5NTkzNTk2ZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDgwZGIxZWMxNjY2MGMxNjJjN2FhMjlkNjRmMmJmYTAzZGJmNmVmN2M2ODgzMTExZmZmZmY0MGU5NTkzNTk2ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2NlZjc4MjYyMDVkYzI5MzgwYzgxMWQ5NTA3YTc3MWM5N2RmNDAyZmNiYmIxMjE2YWZiZWExZTJhMmI3MTJhZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWYwOTY3MzQyMDQ2YWQ0NzYzYzYwOGM5ZjVjMmU2MDcyMjlkMTI2MDUxZThjOGNlMzJkM2E0ZDJhN2IyNTJkMCJ9"
+          "version": "repo-lines-v1:sha256:cec56bcda70c6eaaa1043af5311dd5765e12e16a0a210ee720ef690043b33361:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2VjNTZiY2RhNzBjNmVhYWExMDQzYWY1MzExZGQ1NzY1ZTEyZTE2YTBhMjEwZWU3MjBlZjY5MDA0M2IzMzM2MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiY2VjNTZiY2RhNzBjNmVhYWExMDQzYWY1MzExZGQ1NzY1ZTEyZTE2YTBhMjEwZWU3MjBlZjY5MDA0M2IzMzM2MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2NlZjc4MjYyMDVkYzI5MzgwYzgxMWQ5NTA3YTc3MWM5N2RmNDAyZmNiYmIxMjE2YWZiZWExZTJhMmI3MTJhZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWYwOTY3MzQyMDQ2YWQ0NzYzYzYwOGM5ZjVjMmU2MDcyMjlkMTI2MDUxZThjOGNlMzJkM2E0ZDJhN2IyNTJkMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_d5a584eec2ae4254b7ce784bc60673d4",
+      "statement": "Of the design only a first core exists: the check interface, the combinators, suites from verifier.toml, packs, and part of the command line.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ARCHITECTURE.md#L8-L8",
+          "version": "repo-lines-v1:sha256:b57eb8b4e7886dee32e4a290a41d5f2665ddb0feb0af0689e14613c5f44f6af8:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjU3ZWI4YjRlNzg4NmRlZTMyZTRhMjkwYTQxZDVmMjY2NWRkYjBmZWIwYWYwNjg5ZTE0NjEzYzVmNDRmNmFmOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjU3ZWI4YjRlNzg4NmRlZTMyZTRhMjkwYTQxZDVmMjY2NWRkYjBmZWIwYWYwNjg5ZTE0NjEzYzVmNDRmNmFmOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDdhN2Q2ZTQzZTdmNTBlZDI1ODU4MDY5MDNhZTUwOTkyMDNmYWViNjM3Nzc4NjY5OTljMzcyODE1MGFiMzhiYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGJlZjg0YTJhMTAzMzM4OGYzMDVhOWNiMWQ0NzYyZThhOGJlMTBkNWMwMTYxMjU4Y2RhM2IwODA3ZDcyZDc3MyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_f3e08977bbc34efb83fe872f0fb80b2a",
+      "statement": "In the code, a surface is a change, a push or a message, and the kind of a part is file, commit, branch, message, ref or root.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/model.py#L9-L10",
+          "version": "repo-lines-v1:sha256:13ce5a4bd45d9923954c70a67b21d65c6d029978db3986c691ec5ff0e19343d2:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2I3YjM1OTc1NzU5Nzc4M2Q5YzMwZmQzMTc2M2FmOWRjOTQwNmE5NmUzNWQ5NTQ4MzYyYzRmMWVlYmNjZWU1NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWZkZjFmYzI0MjhjMGNkYjYwZDllZmQwNGE5ZjNiZGZiZDczMzI3YWFkZGY3MDA2MjQ5ODQxZGU0YWNlNGQ1OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDA0MDJiYThjZjI0ZGJkYmNhMjQ3NzkyNzM0ZWRmZThmNDUwNGE2MDZlODBkNzMzN2NiOGQ1MWVhNWEyYTJmZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjlkMjAxYWJmMGU5NzhiOGNjN2Y0YzZjNzBhOTgxMzhkMzE3NDc4ODJhMzFlNjk3NWM2ZWUxZWMxMGNhNTY4NCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_a39df904c1cb4b6897395f32aee72473",
+      "statement": "In the code, a finding holds the rule, where, why, the fix, the line and the level.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/model.py#L48-L56",
+          "version": "repo-lines-v1:sha256:af2ca9e86704d021ac59152adedb77286aec51b83aaa032897f123a1339994c1:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGUzZmIxZTU4ZmJjOTA0Nzk0ZDUwNzMxNGZhOTFjOWYyZjE5OGM4OGQzZmYzOTVlMDA4Mjg5MDFjMzdkYzkxYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDZiMTg3NjI0MTc0MTQ1ODAyN2UzYTE1ZmNlMDNlYjljZjE2YjJmMTViOTc5ODhiMjg3NDYxMGNiMzg4ZWQ5NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2NlN2RmYzdkYTM1NzdiMmZkMzJjODBlMzQyMjM2NjU1ZmEyMWY5ODVmNmU2YjJlNmQ2YzJlYTIzMTE2Yjk0YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2RiOWJiYzQ0NzMzNWQxOWY2YTg5OWQ1NTQxMzk1N2Q1MTNjZjhmODVlZDFkOGZmZjg4ZDk4ODFmOWIxYmI2NiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_eed1e3b9266e44ca8b4e26140f387198",
+      "statement": "A run fails when a finding is at the level that --fail-on names, or above it. The default is enforce.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/cli.py#L43-L43",
+          "version": "repo-lines-v1:sha256:028c9aa8d1518608e1c15fdb2544dd41a1dd5d12975d7d95152848beb4d15361:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDI4YzlhYThkMTUxODYwOGUxYzE1ZmRiMjU0NGRkNDFhMWRkNWQxMjk3NWQ3ZDk1MTUyODQ4YmViNGQxNTM2MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDI4YzlhYThkMTUxODYwOGUxYzE1ZmRiMjU0NGRkNDFhMWRkNWQxMjk3NWQ3ZDk1MTUyODQ4YmViNGQxNTM2MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGI2N2VjYTlhODM4Mjk5YjExNzI2YzhmYmRlMjhmMzc2YjI2OWFmMTNhNDU5N2IwMTQ0MDM3Y2Q1ZDZkNDg2MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjU3M2NmMzc1YzNhMDIwYTBmYTk1MmVkZGVkZjU3Y2ZmOTkwMTAxNmFjN2FmZGQ0MTRlMmU5OGUzNDM3OTY0OCJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/cli.py#L74-L77",
+          "version": "repo-lines-v1:sha256:6a7a20a6b666fb2a8ad57e52a692b85261324dffdc6b3b0bc42dd19dfdc91b3a:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzY4MjQ5OGExNmNkYjUyYTUzMGY3ZjZlMDc1NmEzM2FmYjFmYWU4ODgyZDA0NzdhMTI4ZWE0M2JlMmE5NGViNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWU1NTEyZmFmMWQ3YzNhNWJmN2YzYmZiNDAzMjU4NDhjM2E5MGRlOGNjZWY4YWJhNjE3ZGJjNzNiYmE2MWNkZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGI1MzY1MTQ2MTc1ZWU4YWEzOGQwZDU1MzE4OTAyOWQ3NjFlMjIyYmRkMDhlZjI2ZGQzMjk4MzdiOTIxZTI3NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTQ3N2YyZTRiNWE1ZDU4ODdhNTEyZmQ4OGU4NTQ3NWJjOTU3Y2FiN2RjYzJmY2M1OWQ1OTk0ZTQ2MDkyYWVkMyJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/model.py#L73-L81",
+          "version": "repo-lines-v1:sha256:05a3c3b1745fd1f40bfa38b1a52337115102804b3b144e9bb31747578acbc656:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2Y0OGRkZTY1Zjc0ZTY1NGM5NjY5NDVjNWQxMGE3Mjk1Yzg2MWRhYzBlODFhZGE0YzIwZjNiNGY4NGEzZDVjZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDJkNWVmMjk0ZTFhYmU3MmFiMTRmYjgyOWY5NGZlMzdiOWM5N2E2NWM4ZjliMzYzZTIxOWVlMTdiOWIxMjc2OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDM3NDYwNmNkMGJkOTY5YjZlMDBjYTZiMjIzMzkyYWIwYjMxODFiNGRiMjc4ZDZiOTVlZWRiZjdiMDExYmQxYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_0e644f0015894770ac7ac564e1019c31",
+      "statement": "A gate holds back the checks after it when a finding is at enforce or a check broke, a finding at shadow is only counted in the text, and a check that names no level is at warn.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/check.py#L19-L19",
+          "version": "repo-lines-v1:sha256:66d66e10fea3dfa3ee088a3d298ff1fd2bf1eda053830973cdea51277d312429:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjZkNjZlMTBmZWEzZGZhM2VlMDg4YTNkMjk4ZmYxZmQyYmYxZWRhMDUzODMwOTczY2RlYTUxMjc3ZDMxMjQyOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjZkNjZlMTBmZWEzZGZhM2VlMDg4YTNkMjk4ZmYxZmQyYmYxZWRhMDUzODMwOTczY2RlYTUxMjc3ZDMxMjQyOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzQwNTBkMjNlODI5OWU4ZTE5ZmRjNWNkY2RmNjAzN2U5ZDRjMWFmZWZhNzRhYmZiZDI0NjllZWVlYzA0ZmYzOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGVkOWY3NTVjZTRjMDIwYjI2NTQ5ZDYxMmM4ZTM1NjVhOTlhMjQ3Y2Y2OTg4OWE5MjQ1NjRiN2JjYTM4YjJmOSJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/compose.py#L198-L209",
+          "version": "repo-lines-v1:sha256:1a5e502d305deca3245edf66675f378a12a7720a70eab9eb02a955ead04108f8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIxYWYzYzIwMWUzZTk3NTlkYjBkNGFmYzJkYTI3ZWE0MjZkYTg0NjJiMzE0NmI2NmY1YWI4NTFlM2VjMjBjMjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY5NmM0ZWIyODNlZWE0M2I4NmVkMDY3ZjdkYTVhOGY2NjE1YTIyNDkyMzA3ZGY0MzM4YTBlY2IyZTQ0ZTQ4ODciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgyZDFiYTI5N2U3ZThjMjAwYzhmM2Y0YmVmNGUzOTA1NTRhNjMzNTQ3MDg0OWIwMmE0NjhmZWRkM2I1NmU1OGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYzM2IyYWVmYWE3YmQ0MTBjNGMxYzllNzk4YjJkZmQ0N2NjNDJhN2RjZTZmMDliOGZjYzQwNTFkNWQxNTZjNDMifQ"
+        },
+        {
+          "resource": "repo://src/agent_verifier/output.py#L27-L31",
+          "version": "repo-lines-v1:sha256:1410fd4c7468645e90db03e98b3552b6ee6d9b022dddb7f4362a8df85ce2b2ae:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTJjZTI1Y2E5ZDQ0ODJlY2ZmYjE0OTNkZGNhNGJkOGI4ZmMxMjg2NGFmZjQwNDBhYTEyN2I0OGIyMjQ2MzJkOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZhZDA1MmM0NGI5NTNmMGQ4MzI4NmEyZGRkZWMyMTg1ZTdmMTg5ZGIwZTRmNTAyYzZmMDZmMzQ3NTg0NTRhNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjljOWQ4ZGE2YTM2N2IyMDg0N2M1YzM0YmRlNGZiZjdlNDlkNjBmN2NkZDQ3YTBjOGUwODdjZjI1ZjIwNzgzNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2JjNjIwNTdiZmI1ODRmNzIzNzIyMTBjZWJlYzBmYjQ5NTQ1MTIzM2EzYmEwZDJiNzMwOThhYTU3MmZiYmZkNCJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/output.py#L39-L43",
+          "version": "repo-lines-v1:sha256:12d5183b02dcb038a53f6d23a1627e4b6e7e245cacd31af675350c99bf8754ce:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMmUzMDVkYzVjOWE5MTAxMDNiMTk4YWJiZGQzM2FmZGY3ZWNmM2Q1N2MwNTU2ODkzOWZiZDBjZmRkYmM3MDYxZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWFkYTU0NzY2ZDAzMzBmZGI0N2Q5OTlkODk5NDliODE4ZTIxMTViMzNiYzlkYTFlNmQ2OGViZmI4YzdjZTg2MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmE5NDlhZTIyYTk3NDJjNDZkNTUyZmMzZWU3NmU4MzJiN2IzNDQ4YzMzYjNmMzdiNDU1OTMwYTY3OWYzYTllMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmE1YzhhNTkyOWEzM2U3MjZkNjlkMTk1OTM5YWUxNDg4MGFlZWI5ZDVmMTY0MTAwMThjZTc4ODJjMWM1MGQxNyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_971cc54931484c96b0286e90d27c7d6b",
+      "statement": "A pack can be kept in a team's own repository, or installed.",
+      "evidence": [
+        {
+          "resource": "repo://docs/PACKS.md#L61-L77",
+          "version": "repo-lines-v1:sha256:673d3cf5e0f0279eaf59a44100248f731d0429f18b72269421fe28a8b28e0286:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiYzE0OWQwNTkwMTQ3YTZlZTYxZGY5YmMwODNlM2YyNWRjYTYzMGZiYTM4MmNhZDJmZjk0MTM3MDk5ZmFlNDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmNGFmNGM0YjFhZmM2NzkzY2E4NGNlZWZmNzZlYWU2NDUzNGJhZWVjYzNiNjFlZDA5NzFmMzEzYjcwY2I1Y2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM1ZDg0MWU5ODJiYzZiN2UxNmRhMjRkYTY2MTVlNDBmNzk4MzlkZmNmZDY2YTNjZmU0ODc0MDU2MjBkYTgxZmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_270469d3784642008b2e967d9508baca",
+      "statement": "The core's modules have layers of their own, in an order that a test lists.",
+      "evidence": [
+        {
+          "resource": "repo://tests/test_layers.py#L10-L13",
+          "version": "repo-lines-v1:sha256:e6128c31dfb37d2c25cdfff6f4ccb2091d68d0865e3f53f65d4825d898379063:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzdiNzFjNjExNWQzY2Y0ZWNlMTJjOWZlZjM0ZWIwOWQ0OGI0MjMwOWJlODhiYWE2NGQ3ODUzNmJkZWU4ZjczNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWRmOTIyODlkODQ0NzllNGEyYzNiNTlhOGI1ZGUxZjIxZjNlYWM4MTBkZjQwZGNhNzRlMDQzOTQ3MTcxNmRkMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGJiNGY1OWM1YTk3ZjNiYzE0ZTgzZWZmNzI1NDJjNWZjOTAzYjFmZGFjZjU1NTU0OWVmMjEyNDU0NmQ1OWQwZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGNlN2I3ODc2NjU5ZTk0MTFiMGQwOGQ3MWQxNzU2MjM5ODJhZjhlMDRiMmEzNTQzMGU2YTZhYzcxZWM3ZjI2ZiJ9"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T13:35:07.668Z"
+    "at": "2026-12-22T14:36:41.751Z"
   }
 }

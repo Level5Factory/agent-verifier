@@ -9,7 +9,7 @@ links:
     to: processes-roadmap-and-probe
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T13:35:07.668Z
+    at: 2026-12-22T14:36:41.751Z
 sources:
   - id: openwiki-source-cd9ba4e69e55e460553a85cc
     resource: repo://.github/workflows/checks.yml
@@ -19,7 +19,7 @@ sources:
     resource: repo://AGENTS.md
   - id: openwiki-source-8963e00a520ba6fd54c2ab71
     resource: repo://REVIEW.md
-generated: { by: "coding-agent", at: "2026-12-22T13:35:07.668Z" }
+generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T14:36:41.751Z" }
 ---
 
 # Checks and merging
@@ -28,17 +28,11 @@ This page describes what is in use today.
 
 ## The rules
 
-[`AGENTS.md`](https://github.com/Level5Factory/agent-verifier/blob/main/AGENTS.md) has the rules that a pull request keeps, and says which ones a person merges. [`REVIEW.md`](https://github.com/Level5Factory/agent-verifier/blob/main/REVIEW.md) adds what the review blocks here, besides those rules and what every review looks for. In short, a pull request closes an issue, brings in only permissive licences, and names nothing from a private project or a client's.
+[`AGENTS.md`](https://github.com/Level5Factory/agent-verifier/blob/main/AGENTS.md) has the rules that a pull request keeps, and says which ones a person merges. [`REVIEW.md`](https://github.com/Level5Factory/agent-verifier/blob/main/REVIEW.md) adds what the review blocks here, besides those rules and what every review looks for.
 
 ## Run the checks first
 
-```sh
-pip install pytest
-python3 docs/roadmap/check_roadmap.py
-python3 -m pytest -q
-```
-
-[The roadmap and its probe](roadmap-and-probe.md) explains what the first one finds.
+[`CONTRIBUTING.md`](https://github.com/Level5Factory/agent-verifier/blob/main/CONTRIBUTING.md) has the commands. [The core and its command](../components/core.md) says what the tests want a change to the core to keep, and [the roadmap and its probe](roadmap-and-probe.md) what the probe finds.
 
 ## What runs on GitHub
 

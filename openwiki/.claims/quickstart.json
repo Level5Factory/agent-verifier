@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:ccbd17e0917cf367f57312cd5d5280f81e674a2de7fc5f6375bc89b91b838a25",
+  "pageVersion": "sha256:49da0dffa29bafe488c4e49234fc9b5dc56fcb2cc78f6a003d9faf5c40f4ea5f",
   "claims": [
     {
       "id": "claim_2a60207d2ab8429f98486a7719ac4032",
@@ -14,15 +14,19 @@
     },
     {
       "id": "claim_f12953dd39a9427a8fd2cca936255bb5",
-      "statement": "The design comes before any code: the architecture is written for review before any code, and states that there is no code yet.",
+      "statement": "A first core exists, with the command verify; no pack exists yet, and the core does not judge an agent's tool calls yet.",
       "evidence": [
         {
-          "resource": "repo://README.md#L10-L10",
-          "version": "repo-lines-v1:sha256:9b8f39e737c9a41650c0a893653c1e65f97fd662e8de7dd1f0338ad4aed56b47:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWI4ZjM5ZTczN2M5YTQxNjUwYzBhODkzNjUzYzFlNjVmOTdmZDY2MmU4ZGU3ZGQxZjAzMzhhZDRhZWQ1NmI0NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWI4ZjM5ZTczN2M5YTQxNjUwYzBhODkzNjUzYzFlNjVmOTdmZDY2MmU4ZGU3ZGQxZjAzMzhhZDRhZWQ1NmI0NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTI3MjhmOGM2ZGIxNTYzM2ZhYmVkYzQ5ZTdjZjE2ZWI4ZjY4ZTUwOWU5YmFjYmYyNDkxY2E3YmU2YmM2Y2NiZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmFhOWVkOWQwODU5OWQ0MzI2MWFjYzc1ZWI5MGRkYmY4ZWNmYWI2ODAxMGY2OTQ4YmIyY2ZkYTYxYTM0MTBjMCJ9"
+          "resource": "repo://README.md#L12-L12",
+          "version": "repo-lines-v1:sha256:6e1054bbe51acf86e1e8272f6267afe6bc893e1446fb186ef45c076cabe43084:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNmUxMDU0YmJlNTFhY2Y4NmUxZTgyNzJmNjI2N2FmZTZiYzg5M2UxNDQ2ZmIxODZlZjQ1YzA3NmNhYmU0MzA4NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNmUxMDU0YmJlNTFhY2Y4NmUxZTgyNzJmNjI2N2FmZTZiYzg5M2UxNDQ2ZmIxODZlZjQ1YzA3NmNhYmU0MzA4NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWJiNjQ4MTg4MGJkNDc1ZmJlMDRiYTI5YzBhYTliZjkyMDQzZGU2NDcyM2JlNTY5MWZlMjQyMzJmNzI1ODdlZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWEyNDk4MWZmNjcyZjEyZWI1NzRlOTg4NmY1NTNmMTJlODA4NzUxZDJkOGE4MzNkNWUwODhkOTBlMzljODY5ZiJ9"
         },
         {
-          "resource": "repo://docs/ARCHITECTURE.md#L1-L8",
-          "version": "repo-lines-v1:sha256:93cde80eaf6943d2814e2812d577872a08dadc82fd37d71528d7c2562bf75142:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWIxMTRlNTc2NDU1MzkyYWMwYjgyYmNlYzJhMGZjZGNmNThhMmU5MmI5ZDE1ZGVjZmQ1MGY0NDk5YWEyZDY1ZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNWQ1ZDYyNzA4ZTNmZjQ2OWFjOTFhYjhhOThjY2EyMjQzODA4MTg4ZWY2OTQxNTg4OGIzMjFlMjdiOGM1MjBjOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGJlZjg0YTJhMTAzMzM4OGYzMDVhOWNiMWQ0NzYyZThhOGJlMTBkNWMwMTYxMjU4Y2RhM2IwODA3ZDcyZDc3MyJ9"
+          "resource": "repo://docs/ARCHITECTURE.md#L223-L223",
+          "version": "repo-lines-v1:sha256:844cd4935e40926c6f31b4706d8385b2cd5904ea09b4848b83461b47d3e26c63:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODQ0Y2Q0OTM1ZTQwOTI2YzZmMzFiNDcwNmQ4Mzg1YjJjZDU5MDRlYTA5YjQ4NDhiODM0NjFiNDdkM2UyNmM2MyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODQ0Y2Q0OTM1ZTQwOTI2YzZmMzFiNDcwNmQ4Mzg1YjJjZDU5MDRlYTA5YjQ4NDhiODM0NjFiNDdkM2UyNmM2MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTI0ZDZlNDkxOTFjNjcyNjI0MGRmNDVjNTk4NWVmYTk1ODRiYmI5ZjY1MTdlZmY1Yzk2ODJjYWFmNWQxZDA5MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTRmMzM3ZjNjNDQyOGM1ZWY0ZTQzYmU0NmZkMzJiZDJjODQyZjZkNjEyM2Y5ZDdhZmQxZTMxZTkzYTVhMmJlYiJ9"
+        },
+        {
+          "resource": "repo://docs/ARCHITECTURE.md#L8-L8",
+          "version": "repo-lines-v1:sha256:b57eb8b4e7886dee32e4a290a41d5f2665ddb0feb0af0689e14613c5f44f6af8:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjU3ZWI4YjRlNzg4NmRlZTMyZTRhMjkwYTQxZDVmMjY2NWRkYjBmZWIwYWYwNjg5ZTE0NjEzYzVmNDRmNmFmOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjU3ZWI4YjRlNzg4NmRlZTMyZTRhMjkwYTQxZDVmMjY2NWRkYjBmZWIwYWYwNjg5ZTE0NjEzYzVmNDRmNmFmOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDdhN2Q2ZTQzZTdmNTBlZDI1ODU4MDY5MDNhZTUwOTkyMDNmYWViNjM3Nzc4NjY5OTljMzcyODE1MGFiMzhiYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGJlZjg0YTJhMTAzMzM4OGYzMDVhOWNiMWQ0NzYyZThhOGJlMTBkNWMwMTYxMjU4Y2RhM2IwODA3ZDcyZDc3MyJ9"
         }
       ]
     },
@@ -52,7 +56,7 @@
     },
     {
       "id": "claim_014d2c48c1d244289b8aec0fba2e3a4a",
-      "statement": "Nothing from any other project that is private or a client's may appear in the repository's files, commit messages, branch names, issues, pull requests or comments.",
+      "statement": "Nothing from any other project, private or a client's, may appear in the repository's files, commit messages, branch names, issues, pull requests or comments.",
       "evidence": [
         {
           "resource": "repo://AGENTS.md#L9-L9",
@@ -63,6 +67,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T13:35:07.668Z"
+    "at": "2026-12-22T14:36:41.751Z"
   }
 }

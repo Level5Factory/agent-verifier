@@ -7,9 +7,11 @@ tags: [quickstart, overview]
 links:
   - rel: references
     to: concepts-design
+  - rel: references
+    to: components-core
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T13:35:07.668Z
+    at: 2026-12-22T14:36:41.751Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
@@ -21,7 +23,7 @@ sources:
     resource: repo://docs/roadmap/test_check_roadmap.py
   - id: openwiki-source-23775c3de52f3ab95a13cb8b
     resource: repo://README.md
-generated: { by: "coding-agent", at: "2026-12-22T13:35:07.668Z" }
+generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T14:36:41.751Z" }
 ---
 
 # Quickstart
@@ -30,18 +32,21 @@ agent-verifier checks what an AI agent says and does against rules that a projec
 
 ## What exists today
 
-The design comes before the code. The main branch holds:
+It is an early version. The main branch holds:
 
-- the architecture and the roadmap, in `docs/`;
-- a probe that checks the roadmap, with its tests;
+- the core, and the command `verify` that runs it. It checks files, changes, pushes and messages, but not an agent's tool calls yet;
+- a guide and a template for writing a pack. There is no pack yet, so the core finds nothing until you write one;
+- the architecture and the roadmap, in `docs/`. Most of what they describe is still planned;
+- a probe that checks the roadmap;
 - the workflows that check, review and merge pull requests.
-
-There is no verifier to install or run yet.
 
 ## Where to go for a task
 
 | Task | Start here |
 | --- | --- |
+| Try the command | [The README](https://github.com/Level5Factory/agent-verifier/blob/main/README.md#try-it) |
+| Use a pack, or write one | [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md) |
+| Change the core | [The core and its command](components/core.md) |
 | Learn the ideas and the words of the design | [The design in short](concepts/design.md) |
 | Question or change the design | [The architecture](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md) |
 | Pick up a work package, or change the roadmap | [The roadmap and its probe](processes/roadmap-and-probe.md) |
@@ -51,4 +56,4 @@ There is no verifier to install or run yet.
 
 ## Before a change
 
-Read [`AGENTS.md`](https://github.com/Level5Factory/agent-verifier/blob/main/AGENTS.md). Two of its rules are easy to miss: a check never goes into the core, and nothing from another project that is private or a client's appears in this repository, not even in a commit message.
+Read [`AGENTS.md`](https://github.com/Level5Factory/agent-verifier/blob/main/AGENTS.md). Two of its rules are easy to miss: a check never goes into the core, and nothing from any other project, private or a client's, appears in this repository, not even in a commit message.

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:9de5f751d1d1d1e1ed8b1920c4796d85384f2e6a76ae6c5f143e841537a6eb5a",
+  "pageVersion": "sha256:4589c57bb031aaa08bc4924aba17bf5247ede3161574c5dfc332f6296528ec91",
   "claims": [
     {
       "id": "claim_e8f9ae8fd3154b87ab5514e25699b7e3",
@@ -145,10 +145,24 @@
           "version": "repo-lines-v1:sha256:cce5442cffa98ee7307cf5fac980f7cb259ad9aefdf940dd528d65eb90a17626:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNjODA5ZjEzZDg2NTA4MTc1YTNkMWUxMGNmYmFjNjQ5OTgyOTBlMmY5NTdjYjdjNzY4ODc4YTJjMzg1ZTZmYzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE4MjRjMjkwNTRlOTliY2MxMDEzOWE4NDA2MzQ2Y2NiNmRjNGQ1MTRmOWYyMzQ3NWM5NzcwOTY0N2FkNjZlYmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFkYjY2NDkwZjBiZGQxNzhmNzNiNTYyM2I1YjQ3YTQ3NmMyMDhmZmJiNTY5NGUxYjYzZGE4NzgzYzQyMWUxMjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU1NDVjZmZjODdiM2Q2MzA3Y2Q4MDM5NTBhZDhiMGFkZjI1NTQxNjU4NzRmNzkyZWUwZmUwODBkYzYxMDlhYjgifQ"
         }
       ]
+    },
+    {
+      "id": "claim_18da10c6b2f44563aa0bed862ddbaf35",
+      "statement": "The tests need Python 3.11 or later, and pytest runs those of the core and those of the probe together.",
+      "evidence": [
+        {
+          "resource": "repo://pyproject.toml#L10-L10",
+          "version": "repo-lines-v1:sha256:baae3b1ff1baf861ce10a5212ecf3c6a1eaf5c45d84edb4ff32070e5cae394cc:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYmFhZTNiMWZmMWJhZjg2MWNlMTBhNTIxMmVjZjNjNmExZWFmNWM0NWQ4NGVkYjRmZjMyMDcwZTVjYWUzOTRjYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYmFhZTNiMWZmMWJhZjg2MWNlMTBhNTIxMmVjZjNjNmExZWFmNWM0NWQ4NGVkYjRmZjMyMDcwZTVjYWUzOTRjYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODYyZGNhOTUzMjdlNDkyZDZjZmFmMDdhZjI1YTkzMTZiMTAzNTQxMmY1MTdiM2Y3MzJhMTFhNmE1ZDBlYmI5NyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjI2MGFmMTU3YjExM2M5ZWY0ZjljYWNjNTQ4MDI5NGY4YjAxMWNlNTZlOWU3YjU1ZDk5NzA4YmRjYjc5Mjg3NyJ9"
+        },
+        {
+          "resource": "repo://pyproject.toml#L24-L26",
+          "version": "repo-lines-v1:sha256:cd6eff86f161538c4d92174377011e68408311357ccaa0c3c63ed7db30b6b581:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODY3NmU2NDE0NjVhNjU1MWU5ZTljZmZkN2ZhYTFlNmE0MmY5YjcyNDgwOTgxM2M5MDNkN2VkY2I1MmYzMDA2ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODZlOTU0MDYyNTE4NzMwY2NlYjM5M2ViNzIxODU1YjZmMjZhNjFlZmVjNzE3YTQ0ZmEyMGE5YTBjZDhhM2QxNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzVmZDdjNTJhMTI2NDI1NTE4YzExY2VmNWQzNTI4ZjM1NmQ5NTIzN2RhNjBhNTJlZDAyNzViZTVmYmU2MDQ0ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTRjZDU3Y2RiZDk1N2ZhNGUzMGE1ODVlZTI1ZmUzNGQzMjFhZTY1MjRhYjY3NDIxNjgxMDg3MjdmZmEwYzUzMCJ9"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T13:35:07.668Z"
+    "at": "2026-12-22T14:29:11.757Z"
   }
 }
