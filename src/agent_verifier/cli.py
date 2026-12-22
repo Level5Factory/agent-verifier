@@ -12,12 +12,12 @@
 Exit codes: 0 pass; 1 a finding at the level enforce (or at --fail-on); 2 wrong use, or a configuration that cannot be
 used; 3 a check or the verifier itself could not finish, or no check looked at the input; 4 nothing was checked,
 because nothing is configured or the input is empty. A pre-push hook in which git names nothing to push ends with 0 if the
-destination has all of the current branch, as git takes any other code for a failure. Whoever holds something back until a pass must accept 0 alone.
+command of the push shows that all is there already, as git takes any other code for a failure. Whoever holds something back
+until a pass must accept 0 alone.
 For `decide`, 0 means that there is a decision, which may be deny, and with 2, 3 and 4 there is none."""
 import argparse
 import contextlib
 import os
-import stat
 import sys
 import traceback
 
@@ -80,20 +80,12 @@ def _nothing(why, form='text'):
     return output.NOTHING
 
 
-def _handed_over(stream):
-    """Whether somebody else wrote the input. From a terminal or /dev/null, no lines are no word from git."""
-    try:
-        return not stat.S_ISCHR(os.fstat(stream.fileno()).st_mode)
-    except (AttributeError, OSError, ValueError):
-        return True
-
-
 def _pushed(args, suite, theirs):
     """The inputs of a push. What it sends is read only where a check asks for it."""
     lines, reads = repository.given(sys.stdin), {surface for c in compose.checks_in(suite) for surface in c.reads}
     to = args.push[1] if len(args.push) == 2 else ''
-    if not ''.join(lines).strip() and _handed_over(sys.stdin) and to.strip() and repository.nothing_new(args.root, to, args.push[0]):
-        raise repository.NoPush('git named no ref to push, and the destination has all of the current branch')
+    if not ''.join(lines).strip() and to.strip() and repository.up_to_date(args.root, to, args.push[0]):
+        raise repository.NoPush('git named no ref to push, and the destination has all that the command of the push names')
     if 'commits' not in reads or 'push' in reads:
         yield repository.push(args.root, lines, args.event)
     if 'commits' in reads:

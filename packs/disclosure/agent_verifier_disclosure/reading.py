@@ -150,7 +150,7 @@ SEALED = re.compile(rb'''\x89PNG|\xff\xd8\xff|GIF8|RIFF....(?:WEBP|WAVE|AVI\x20)
     PK[\x03\x05]|7z\xbc\xaf|Rar!|BZh\d1AY|\xfd7zXZ|\x28\xb5\x2f\xfd|\x04\x22\x4d\x18|!<arch>|MSCF\0{4}|LZIP|\x5d\0\0[\x01-\x80]\0|\x1f\x9d\x90|xar!|\xed\xab\xee\xdb |
     %PDF|\xd0\xcf\x11\xe0|SQLite\x20format|OggS|ID3[\x02-\x04]|fLaC|\x1a\x45\xdf\xa3|wOF[F2]|OTTO|\0\x01\0\0\0[\x01-\x80]|\x7fELF|\0asm|\xca\xfe\xba\xbe|PAR1''', re.S | re.X)
 ADDRESS = 'base64,'                     # what stands before the data in an address that holds a whole file
-SMALL, LARGE = 100, 4 << 20             # bytes of a picture that is only a dot, and how much may always come out of what is packed in a text
+SMALL, LARGE = 100, 1 << 20             # bytes of a picture that is only a dot, and how much may always come out of what is packed in a text
 ALPHABET = str.maketrans('-_', '+/', '=')
 # how packed data starts in base64, right after the name of a folder or the like
 START = re.compile('(?<=[/+_-])(?:H4sI|eJ[w-z]|eN[o-r]|eAE|eF[4-7]|iVBOR|JVBER|UEs|R0lGOD)')
@@ -310,10 +310,13 @@ def _packed(text, room):
     return [(re.sub(r'\r?\n|\r', '\v', said), kind, bisect_left(ends, start), bisect_left(ends, end)) for said, kind, start, end in found]
 
 
-def strings(text):
+PRINTED = re.compile('[\t -~]{8,}')
+
+
+def strings(text, pattern=PRINTED):
     """(what can be read in the text that other data gives, one piece on each line, and the lines of these)."""
     found, at, line, last = [], [], 1, 0
-    for m in re.finditer('[\t -~]{8,}', text):
+    for m in pattern.finditer(text):
         line, last = line + text.count('\n', last, m.start()), m.start()
         found.append(m.group())
         at.append((line, line))
@@ -325,7 +328,7 @@ def readings(text):
     `lines` gives the first and the last line of the text for each line of a reading, or is None where they are the same. The kind
     is `text`, `data` for what stands among other bytes, or without a text `sealed`, where nobody can look, or `cut`, where it is too much."""
     lines, more, most = None, [], max(LARGE, 10 * len(text))
-    room = [most, 20 * most]
+    room = [most, LARGE + 20 * len(text)]
     if '\x1b$' in text and text.isascii():              # as mails in Japanese write it
         more = ['\n'.join(re.sub('[\r\n]', ' ', x.encode().decode('iso2022_jp_2', 'replace')) for x in text.split('\n'))]
     for _ in range(DEPTH + 1):

@@ -453,11 +453,13 @@ def test_each_kind_of_key_is_found():
 @pytest.mark.parametrize(('password', 'found'), [
     ('Soup-secret-49!', True), ('s0upbre4d', True), ('s0up%40bre4dxyz9', True), ('s0up$bre4dxyz9', True), ('heronheron12', True), ('Passw0rd2024!xK', True),
     ('password', False), ('password123', False), ('my-secret-pw', False), ('YOUR_PASSWORD', False), ('$PASSWORD', False), ('${PASSWORD}', False), ('soupandbread', False), ('postgres', False), ('%(password)s', False),
-    ('aaaaaaaa1', False), ('********', False)])
+    ('aaaaaaaa1', False), ('********', False), ('xxxx-xxxx-1', False), ('changemechange', False), ('mypassphrase1', True),
+    ('x' * 26 + 'Ab1#cd', True), ('change-me-' * 6 + 'Ab1#cd', True), ('passwordpasswd' * 3 + 'Ab1#cd', True)])
 def test_what_is_a_password_in_an_address(password, found):
-    pack = ext.find('disclosure', folder('disclosure')).checks.__globals__
-    for start in ('postgres://cook', 'https://', 'redis://' + 'c' * 90):
-        assert bool(list(pack['keys'](pack['read_as']('%s:%s@db.git.example/menu' % (start, password))))) == found
+    pack, start = ext.find('disclosure', folder('disclosure')).checks.__globals__, time.perf_counter()
+    for before in ('postgres://cook', 'https://', 'redis://' + 'c' * 90):
+        assert bool(list(pack['keys'](pack['read_as']('%s:%s@db.git.example/menu' % (before, password))))) == found
+    assert time.perf_counter() - start < 1              # a long row of such words can be divided in very many ways
 
 
 @pytest.mark.parametrize('text', [
@@ -467,6 +469,16 @@ def test_what_is_a_password_in_an_address(password, found):
 def test_what_only_shows_how_a_key_looks_is_none(text):
     pack = ext.find('disclosure', folder('disclosure')).checks.__globals__
     assert not list(pack['keys'](pack['read_as'](text)))
+
+
+@pytest.mark.parametrize(('parts', 'names'), [
+    ((Part('a.zip', 'Menus', commit='a' * 40), Part('a.zip/blue heron.md', 'Leek', commit='a' * 40)), 1),
+    ((Part('a.zip', 'Menus', before='', commit='a' * 40), Part('a.zip/blue heron.md', 'Leek', before='Leek', commit='a' * 40), Part('a.zip/blue heron.md', '', commit='a' * 40)), 1),
+    ((Part('a.zip', 'Menus', before='', commit='a' * 40), Part('a.zip/blue heron.md', '', before='Leek', commit='a' * 40)), 0)])
+def test_the_name_of_a_file_in_an_archive_is_a_name(parts, names):
+    """Where the archive had it before, or has it no more, it is nothing new."""
+    report = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['Blue Heron'], 'required': False})))(Input('commits', parts))
+    assert [(f.rule, f.hides) for f in report.findings] == [('disclosure.terms', 'a.zip/blue heron.md')] * names
 
 
 def test_what_is_packed_in_a_text_stays_small():
@@ -525,6 +537,38 @@ def test_a_picture_or_a_broken_file_after_the_name_of_a_folder_is_named():
     pack, junk = ext.find('disclosure', folder('disclosure')).checks.__globals__, bytes(range(128, 256))
     for data, sealed in ((b'\x89PNG' + junk, True), (b'\x1f\x8b\x08' + junk, True), (b'x\x9c' + junk, False), (b'\x89PNG' + junk[:90], False)):
         assert any(t.sealed for t in pack['read_as']('files/' + _held(data))) == sealed
+
+
+def test_what_was_there_before_costs_little():
+    """An archive of many pages, a picture in many lines, and very many keys: none of it is prepared again for each of them."""
+    start, checks = time.perf_counter(), ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['Blue Heron'], 'required': False})
+    page, old = '<p>Soup %d</p>\n<footer>Blue Heron</footer>\n' + '<p>salt</p>\n' * 20, base64.encodebytes(b'\x89PNG' + random.Random(1).randbytes(1_500_000)).decode()
+    before = ''.join(page % n for n in range(2_000))
+    pages = Input('commits', tuple(Part('site.zip/%d.html' % n, page % n, before=before) for n in range(2_000)), to='x')
+    icon = Input('commits', (Part('a.svg', '<image href="data:image/png;base64,%s"/>' % old[:700_000], before='<image href="data:image/png;base64,%s"/>' % old),), to='x')
+    for i, rules in ((pages, []), (icon, ['disclosure.unread'])):
+        report = compile_plan(all_(*checks))(i)
+        assert [f.rule for f in report.findings] == rules and not report.errors
+    some = 'a1B2c3D4e5F6g7H8i9J0 '
+    for text in (('Private-Lines: 8 ' + some) * 9_000, '----BEGIN PRIVATE' + (' KEY----' + some) * 9_000):
+        assert compile_plan(all_(*checks))(Input('message', (Part('reply', text, 'message'),))).findings
+        assert compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {'required': False, 'samples': ['made up']})))(Input('message', (Part('reply', text, 'message'),))).findings
+    assert time.perf_counter() - start < 20
+
+
+@pytest.mark.parametrize('term', ['Blue Heron', 'Osprey', 'Wren', '\u0447\u0430\u0439\u043a\u0430', 'Gr\xfcne \xc4pfel', '\u9752\u9dfa', 're:osp[a-r]ey', 're:\u9752[\u9d00-\u9dff]'])
+def test_a_term_among_other_data_is_found_in_utf_16(term):
+    """Most of what other data gives in that code is no word, so only a term in a script without capitals is looked for in all of it."""
+    pack, rng = ext.find('disclosure', folder('disclosure')).checks.__globals__, random.Random(6)
+    word = {'re:osp[a-r]ey': 'Osprey', 're:\u9752[\u9d00-\u9dff]': '\u9752\u9dfa'}.get(term, term)
+    for n in range(24):
+        junk = [rng.randbytes(rng.choice((40, 3001))) for _ in range(2)]
+        for some in (word.encode(('utf-16-le', 'utf-16-be')[n % 2]), b''):
+            found = []
+            for kind, text in repository._readings(b'\xff\0\xfe' + junk[0] + b'\0\0' + some + b'\0\0' + junk[1]):
+                text = pack['even'](text)
+                found += [text.split('\n')[first - 1] for first, *_ in pack['hits'](pack['read_as'](text, kind == 'data'), [pack['read']('a list', [term])])]
+            assert not some and not found or any(word in line for line in found), n
 
 
 def test_what_was_found_holds_though_the_rest_breaks(monkeypatch):

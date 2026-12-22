@@ -46,20 +46,22 @@ ROWS = [(what, signs.split(), re.compile(pattern)) for what, signs, pattern in (
     ('a signed token', 'eyJ', r'eyJ(?<![\w-]eyJ)[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{20,}'),
     (PASSWORD, '://', r'://[^\s/:@"\'<>]{0,200}:((?!\$)[^\s/:@"\'<>{}()\\]{8,128})@[\w\[]'),
 )]
-END = re.compile('-----|Private-[MH]')     # of a private key
+END = re.compile('-{4,5}|Private-')      # of a private key, or the start of the next one
 SAMPLE = re.compile('|'.join([*(form(x) for x in ('example', 'sample', 'dummy', 'your', 'changeme', 'passw', 'secret', 'token', 'xxxx') for form in (str, str.upper, str.title)),
                                '0{6}', '1234567', r'\.\.\.',
                                'Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1', 'eyJzdWIiOiIxMjM0NTY3ODkwI']))      # as an emulator and a well-known guide have it
-# a password that says it is one, or what it is for. A real one has more than small letters
-WORDS = re.compile(r'(?i:(?:(?:my|your|the|some|new|db|user|admin|root|test|super|secret|strong|pass(?:word|wd)?|pw|token|key|example|sample|dummy|changeme|change|me|here|'
-                   r'postgres|postgresql|mysql|mongo|redis|rabbitmq|guest|foo|bar|baz|x+)[_-]?)+[\d!.*]{0,6})')
+# a password that says it is one, or what it is for. A real one has more than small letters. The longest word comes first, and each is
+# taken for good: a long row of them could be divided in very many ways
+WORDS = re.compile(r'(?i:(?:(?:%s)[_-]?)++[\d!.*]{0,6})' % '|'.join(sorted(
+    'my your the some new db user admin root test super secret strong pass password passwd pw token key example sample dummy changeme change me here '
+    'postgres postgresql mysql mongo redis rabbitmq guest foo bar baz x'.split(), key=len, reverse=True)))
 
 
 def keys(read, samples=()):
     """(first line, last line, what it is) for each key in the readings of a text, but not for one that only shows what it looks like,
     or whose secret part is in one of the texts `samples`."""
     seen = set()
-    for t in read:
+    for t in (t for t in read if not t.wide):
         text = t.text if t.data else t.one
         for what, signs, pattern in ROWS:
             if any(sign in text for sign in signs):
@@ -75,7 +77,10 @@ def _bare(text):
 
 def _real(what, m, samples):
     said, before = m.group(m.lastindex or 0), m.string[m.start() - 1:m.start()]
-    if what == 'a private key':                         # those of one kind can begin with the same line, so all of it counts
+    if what == 'a private key':
+        if not samples:
+            return True
+        # those of one kind can begin with the same line, so all of it counts
         end = END.search(m.string, m.start(1), m.start(1) + 20_000)
         said = _bare(m.string[m.start(1):end.start() if end else m.start(1) + 20_000])
         return not any(said in _bare(x) for x in samples)

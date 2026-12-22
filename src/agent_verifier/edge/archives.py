@@ -11,7 +11,9 @@ import zlib
 
 MANY = 10_000                           # files in one archive
 STEP = 65536
-LOOSE = 64                              # bytes between two files of an archive that need no word: a checksum, or signs that fill up
+LOOSE = 64                              # bytes in which an archive may keep more of a file than its name, such as its time and owner
+ODD = 24                                # bytes there that are no text, such as those of a time
+LONG = 4096                             # signs in a name
 FILL = re.compile(rb'\0*')
 PIECE = re.compile(rb'x[\x01\x5e\x9c\xda]')     # how a compressed piece starts, such as a note in a picture or a page in a PDF
 
@@ -33,8 +35,25 @@ class Room:
             raise ValueError('it holds too much')
 
 
+def _told(data):
+    """What an archive says beside its files. ValueError where that is no text, as nobody would see what else is kept there."""
+    if len(data) - len(data.decode('utf-8', 'ignore').encode()) > ODD:
+        raise ValueError('it holds more than it says')
+    return data
+
+
+def _lines(data):
+    return b'\n'.join(filter(None, _told(data).split(b'\0')))
+
+
 # how a zip packs a file: not at all, with deflate or with bzip2
 WAYS = {zipfile.ZIP_STORED: lambda: None, zipfile.ZIP_DEFLATED: lambda: zlib.decompressobj(-15), zipfile.ZIP_BZIP2: bz2.BZ2Decompressor}
+
+
+def _name(name):
+    """The name of a file in a zip as bytes. Python takes one for cp437 that does not say that it is UTF-8. ValueError where it is
+    neither, as no word in it would be found."""
+    return name.encode() if name.isascii() else name.encode('cp437').decode().encode()
 
 
 def _entry(data, i, room):
@@ -57,37 +76,63 @@ def _zip(data, room):
         items = sorted(z.infolist(), key=lambda i: i.header_offset)
         if len(items) > MANY:
             raise ValueError('it holds too many files')
-        starts, last = [i.header_offset for i in items], data.rindex(b'PK\5\6')
-        ends = [i.header_offset + 30 + sum(struct.unpack_from('<HH', data, i.header_offset + 26)) + i.compress_size for i in items]
-        # a file that was taken out can still be there, and one archive before another
-        if any(start - end > LOOSE for start, end in zip([*starts, z.start_dir, len(data)], [0, *ends, last + 22 + len(z.comment)], strict=True)):
+        about, end, names = [_told(z.comment)], 0, [i.filename.encode() if i.flag_bits & 0x800 else _name(i.filename) for i in items]
+        for i, after in zip(items, [*(i.header_offset for i in items[1:]), z.start_dir], strict=False):
+            last, start, (name, more) = end, i.header_offset + 30, struct.unpack_from('<HH', data, i.header_offset + 26)
+            extra = [x.strip(b'\0') for x in (data[start + name:start + name + more], i.extra)]
+            end = start + name + more + i.compress_size
+            sums = [sign + struct.pack(form, i.CRC, i.compress_size, i.file_size) for sign in (b'PK\7\x08', b'') for form in ('<3L', '<L2Q')]
+            # a file that was taken out can still be there: only the sums of this one, and zeros, may follow it. And where two files
+            # share their bytes, a small archive could hold very many large ones
+            between = next((data[end + len(x):after] for x in sums if i.flag_bits & 8 and data.startswith(x, end)), data[end:after])
+            if between.strip(b'\0') or i.header_offset < last or max(map(len, extra)) > LOOSE:
+                raise ValueError('it holds more than it says')
+            about += [_told(i.comment), *map(_told, extra)]
+        # nor may another archive stand before or after it
+        if (items[0].header_offset if items else z.start_dir) or data[data.rindex(b'PK\5\6') + 22 + len(z.comment):].strip(b'\0\n'):
             raise ValueError('it holds more than it says')
-        about = [z.comment, *(x for i in items for x in (i.filename.encode('utf-8', 'surrogateescape'), i.comment))]
-        files = [(i.filename, _entry(data, i, room), i.is_dir()) for i in items]
-        return about, [(name, inner) for name, inner, folder in files if inner or not folder]
+        files = [(name.decode(), _entry(data, i, room), i.is_dir()) for i, name in zip(items, names, strict=True)]
+        return about + names, [(name, inner) for name, inner, folder in files if inner or not folder]
 
 
 def _tar(data, room):
-    about, files = [], []
+    about, files, end = [], [], 0
     with tarfile.open(fileobj=io.BytesIO(data), mode='r:') as t:
         for i in t:
             if len(about) > 9 * MANY:
                 raise ValueError('it holds too many files')
-            about += [str(x).encode('utf-8', 'surrogateescape') for x in (i.name, i.linkname, i.uname, i.gname, *i.pax_headers.values())]
-            files += [(i.name, room.read(t.extractfile(i)))] if i.isreg() else []
-            if i.type not in tarfile.SUPPORTED_TYPES:
+            if i.type not in tarfile.SUPPORTED_TYPES or i.issparse():
                 raise ValueError('it holds a file of an unknown kind')
+            # all that comes before it, and each word there by itself
+            words = [x.encode() for x in (i.name, i.linkname, i.uname, i.gname)]        # an error where one is no UTF-8
+            if max(map(len, words)) > LONG:             # one header can give them to all files that follow
+                raise ValueError('it holds a name that is too long')
+            about += [_lines(data[end:i.offset_data]), *words]
+            files += [(i.name, room.read(t.extractfile(i)))] if i.isreg() else []
+            end = i.offset_data + (i.size if i.isreg() else 0)
+            if data[end:t.offset].strip(b'\0'):         # what fills up the last block
+                raise ValueError('it holds more than it says')
         if data[t.offset:].strip(b'\0'):                # it ends early, or another one follows
             raise ValueError('it holds more than it says')
     return about, files
 
 
+def _head(data, at):
+    """What gzip keeps before a file: its name, a comment, and what a program put there."""
+    flags, end = data[at + 3], at + 10
+    if flags & 4:
+        end += 2 + struct.unpack_from('<H', data, end)[0]
+    for flag in (8, 16):
+        end = data.index(b'\0', end) + 1 if flags & flag else end
+    return _lines(data[at + 10:end])
+
+
 def _alone(start):
     """A reader for a format that holds one file, in one piece or in several."""
     def read(data, room):
-        name = data[10:].split(b'\0', 1)[0] if data[:2] == b'\x1f\x8b' and data[3:4] == b'\x08' else b''        # gzip can keep it
-        out, at, many = [], 0, 0
+        about, out, at, many = [], [], 0, 0
         while at < len(data):
+            about += [_head(data, at)] if data.startswith(b'\x1f\x8b\x08', at) else []
             packed, step, many = start(), 1024, many + 1
             while at < len(data) and not packed.eof:    # a step at a time, or each of many small parts would cost all that follows it
                 out.append(packed.decompress(data[at:at + step], room.left + 1))
@@ -96,7 +141,7 @@ def _alone(start):
             if not packed.eof or many > MANY:
                 raise ValueError('it is cut off, or holds too many parts')
             at = FILL.match(data, at - len(packed.unused_data)).end()
-        return [name], [('content', b''.join(out))]
+        return about, [('content', b''.join(out))]
     return read
 
 
@@ -110,24 +155,28 @@ def inside(data, room):
     for at, sign, read in KINDS:
         if room.left >= 0 and data.startswith(sign, at):
             try:
-                return read(data, room)
-            except (ValueError, OSError, EOFError, RuntimeError, struct.error, zipfile.BadZipFile, tarfile.TarError, zlib.error, lzma.LZMAError):
+                about, files = read(data, room)
+                return [x for x in about if x], files
+            except (ValueError, OSError, EOFError, LookupError, OverflowError, RuntimeError, struct.error, zipfile.BadZipFile, tarfile.TarError, zlib.error, lzma.LZMAError):
                 return None
     return None
 
 
 def pieces(data, room):
     """The compressed pieces in other data, one after the other."""
-    end, found = 0, []
+    end, found, work = 0, [], 4 * len(data) + STEP
     for m in PIECE.finditer(data):
-        if m.start() < end or room.left <= 0:
+        if m.start() < end:
             continue
-        out, packed, at = [], zlib.decompressobj(), m.start()
+        if room.left <= 0 or work <= 0:
+            break
+        out, packed, at, step = [], zlib.decompressobj(), m.start(), 64
         try:
-            while at < len(data) and not packed.eof and room.left > 0:
-                out.append(packed.decompress(packed.unconsumed_tail or data[at:at + STEP], room.left))
+            while at < len(data) and not packed.eof and room.left > 0 and work > 0:
+                work -= step                            # most of these are no piece, and there can be very many
+                out.append(packed.decompress(data[at:at + step], room.left))
                 room.left -= len(out[-1])
-                at += 0 if packed.unconsumed_tail else STEP
+                at, step = at + step, min(2 * step, STEP)
         except zlib.error:
             continue
         end = min(at, len(data)) - len(packed.unused_data)

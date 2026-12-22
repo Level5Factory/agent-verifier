@@ -15,6 +15,8 @@ WORD = r'(?-i:[^\W_\u0590-\u109f\u1100-\u139f\u1400-\u1bff\u2e80-\ua63f\ua800-\u
 # what can stand between two words of a term, but not the end of a sentence
 GAP = r'(?:[^\w.!?;]|_|[.!?](?!["\')\]]{0,3}\s)){0,60}?'
 ANY = r'[\W_]{0,60}?'
+WIDE = re.compile('[^\0-\u2dff\ufb00-\uffef]')            # what no alphabet with capitals has, and no digit: most of what other data gives in UTF-16
+NEAR = re.compile('[\0-\t\x0b-\u2dff\ufb00-\uffef]{2,}')
 PAIRS = re.compile('(?:[^\0]\0){3,}|(?:\0[^\0]){3,}')      # text in UTF-16, read as something else
 # what can divide a short word: a sign that joins two lines, or the end of one quoted part and the start of the next
 BREAK = r'''(?:[-\\=][ \t]*[\n\v][ \t#*/>|]*|["'`][\s+.,&\\]*["'`])?'''
@@ -39,7 +41,7 @@ class Pattern:
         self.needs = pattern.lower() if pattern.isascii() and PLAIN.fullmatch(pattern) else ''
 
     def find(self, t):
-        for text in dict.fromkeys((t.text, t.one)):
+        for text in () if t.wide and self.needs else (t.text,) if t.wide else dict.fromkeys((t.text, t.one)):
             # a pattern takes these for an i and an s, and `lower` does not
             if self.needs in text.replace('\u0130', 'i').replace('\u0131', 'i').replace('\u017f', 's').lower():
                 yield text, self.made, text.replace('\v', '\n')      # there a line ended in what was packed
@@ -65,6 +67,9 @@ class Term:
         self.gap = ANY if re.search(r'[.!?;]\s', shown) or any(len(x) < 4 for x in self.words[:-1]) else GAP
 
     def find(self, t):
+        if t.wide:
+            yield from [(t.text, self.plain)] if WIDE.search(self.term) else []
+            return
         if t.data and self.size < SURE:                 # among other bytes, a few letters come together by accident
             if letters(self.term) in t.raw:
                 yield t.text, self.plain
@@ -191,16 +196,21 @@ def even(text):
     each letter as one sign."""
     if '\0' in text:
         text = PAIRS.sub(lambda m: '\0%s\0' % m.group().replace('\0', ''), text)
-    return unicodedata.normalize('NFC', re.sub('\r\n?', '\n', text.removeprefix('\ufeff')))
+    return unicodedata.normalize('NFC', text.removeprefix('\ufeff').replace('\r\n', '\n').replace('\r', '\n'))
 
 
 class Reading:
-    """One reading of a text, with what the search needs of it. `one` is the text in one spelling."""
+    """One reading of a text, with what the search needs of it. `one` is the text in one spelling. A `wide` one is only for terms in
+    a script that other data gives by accident, and another one of the same text has the rest."""
 
     def __init__(self, text, kind='text', lines=None):
         self.text, self.lines, self.data, self.sealed = text, lines, kind == 'data', lines if kind in ('sealed', 'cut') else ()
         self.cut = kind == 'cut'                        # there is more in it than was read
-        self.low = folded_letters(text)
+        self.wide = kind == 'wide'
+
+    @cached_property
+    def low(self):
+        return folded_letters(self.text)
 
     @cached_property
     def one(self):
@@ -223,6 +233,7 @@ class Reading:
             line, at, more = line + text.count('\n', at, m.start()), m.start(), text.count('\n', *m.span())
             end = text.find('\n', m.end())
             done = -1 if more else end if end >= 0 else len(text)
+            self.lines = self.lines() if callable(self.lines) else self.lines           # few of those that cost much are asked for
             first, last = (line, line + more) if self.lines is None else (self.lines[line - 1][0], self.lines[line + more - 1][1])
             yield first, last, m.group()
 
@@ -236,9 +247,10 @@ def read_as(text, data=False):
 def _read_as(text, data):
     if not data:
         return [Reading(*x) for x in readings(text)]
-    plain, at = strings(text)
-    return [Reading(text, 'data'), *(Reading(some, 'data', at if lines is None else [(at[a - 1][0], at[b - 1][1]) for a, b in lines])
-                                     for some, _, lines in readings(plain) if some)]
+    out, (plain, at) = [Reading(text, 'data')], strings(text)
+    if WIDE.search(text):
+        out = [Reading('\n'.join(NEAR.findall(text)), 'data', lambda: strings(text, NEAR)[1]), Reading(text, 'wide')]
+    return out + [Reading(some, 'data', at if lines is None else [(at[a - 1][0], at[b - 1][1]) for a, b in lines]) for some, _, lines in readings(plain) if some]
 
 
 def hits(read, lists):

@@ -9,13 +9,14 @@ import time
 from collections import Counter
 from dataclasses import replace
 
-from agent_verifier.edge import archives
+from agent_verifier.edge import archives, command
 from agent_verifier.match import matches
 from agent_verifier.model import Input, Part
 
 GIT = ('git', '--no-replace-objects')     # what git was told to show in the place of an object is not what it sends
 LARGEST = 4 * 1024 * 1024               # a larger file is named as unread, not read
 SENT = 64 * 1024 * 1024                 # the same for a file that a push sends
+OUT = 4 * 1024 * 1024                   # how much may always come out of an archive, and at most 50 times its size
 HELD = 16 * 1024 * 1024                 # of such files, how much one input holds, unless one file alone is larger
 OPENED = 4 * HELD                       # signs in its texts, after which the next file goes into another input, as archives hold more than their size
 COMMITS = 5000                          # that one input holds
@@ -50,7 +51,7 @@ class Empty(ValueError):
 
 
 class NoPush(Empty):
-    """Git named nothing that it would push, and the destination has all that is here."""
+    """Git named nothing that it would push, and the destination has all that the command of the push names."""
 
 
 def _run(root, *args, stdin=None, env=()):
@@ -62,7 +63,7 @@ def _run(root, *args, stdin=None, env=()):
 
 def _git(root, *args, text=True, stdin=None, env=(), strict=False):
     """What git answers. `strict` refuses an answer to which it adds a warning, such as one that it left something out."""
-    r = _run(root, *args, stdin=stdin, env=env)
+    r = _run(root, *args, stdin=stdin, env={**dict(env), **{x: '0' for x in os.environ if strict and x.startswith('GIT_TRACE')}})
     if r.returncode or strict and r.stderr:
         raise RepositoryError('git %s: %s' % (args[0], r.stderr.decode('utf-8', 'replace').strip() or 'exit status %d' % r.returncode))
     return r.stdout.decode('utf-8', 'replace') if text else r.stdout
@@ -319,8 +320,8 @@ def _rows(lines):
             raise RepositoryError('line %d of standard input is not one of a pre-push hook' % n)       # it can name a branch that is private
         rows.append(tuple(fields[1:]))
     if not rows:
-        raise Empty('git named no ref to push: another command of the hook may have read the lines of git before (docs/PACKS.md says how to '
-                    'give them to both), or git itself refuses each ref, as when a branch is behind')
+        raise Empty('git named no ref to push, and nothing shows that all is up to date: another command of the hook may have read the lines of git before '
+                    '(docs/PACKS.md says how to give them to both), or git itself refuses each ref, as when a branch is behind')
     return rows
 
 
@@ -423,7 +424,7 @@ def _all_readings(path, data, room=None, deep=DEEP, used=None):
     """(path, kind, text) for each way to read a file, and each file in it where it is an archive. Of an archive that was read to
     its end, what it says of its files comes as a plain text, as nothing in it was left out. No two files have one path: `used`
     holds those that are taken."""
-    room, read, used = room or archives.Room(SENT), _readings(data), used if used is not None else {path}
+    room, read, used = room or archives.Room(min(SENT, max(OUT, 50 * len(data)))), _readings(data), used if used is not None else {path}
     yield from ((path, kind, text) for kind, text in read)
     if read[0][0] == 'file' and len(read) == 1:
         return
@@ -503,9 +504,12 @@ def _sent(root, refs, there, to, event):
                 if new and (new not in data or POINTER.fullmatch(data[new])):
                     unread.append(path)
                     continue
-                before = None if old is None else '\n'.join(text for x in old if x in data for _, _, text in _all_readings(path, data[x]))
-                more = [Part(name, text, kind, before if name == path else before or '', commit)
-                        for name, kind, text in (_all_readings(path, data[new]) if new else [(path, 'file', '')])]
+                was = [x for at in old or () if at in data for x in _all_readings(path, data[at])]
+                before, names = None if old is None else '\n'.join(text for _, _, text in was), {path, *(name for name, _, _ in was)}
+                more = [Part(name, text, kind, before, commit) for name, kind, text in (_all_readings(path, data[new]) if new else [(path, 'file', '')])]
+                # a file that is new in an archive has a new name, though its text can have been there under another one
+                kinds = {p.name: p.kind for p in sorted(more, key=lambda p: p.kind == 'file')}
+                more += [Part(name, '', kind, None, commit) for name, kind in kinds.items() if old is not None and name not in names]
                 parts, held = parts + more, held + len(before or '') + sum(len(p.text) for p in more)
             yield made(tree, cut or len(batches) > 1 or len(groups) > 1)
             parts, unread = [], []
@@ -529,14 +533,71 @@ def commits(root, lines, to, event='', remote='', theirs=None):
         yield from _sent(root, refs, (), shown, event)
 
 
-def nothing_new(root, to, remote=''):
-    """Whether the address `to` has every commit that HEAD leads to, and the branch by its name. A hook that git names nothing to
-    asks this, because it cannot tell a push of nothing from lines that another command has read."""
-    branch, rows = _run(root, 'symbolic-ref', '-q', 'HEAD').stdout.decode('utf-8', LOOSE).strip(), _destination(root, to, remote)
-    if branch and branch not in {name for _, name in rows} or _run(root, 'rev-parse', '-q', '--verify', 'HEAD^{commit}').returncode:
+def _set(root, key):
+    """The values of a setting of git, the last of which counts where there can be only one."""
+    with contextlib.suppress(RepositoryError):          # git ends with 1 where nothing is set
+        return _git(root, 'config', '--get-all', key).splitlines()
+    return []
+
+
+def _refs(root):
+    """[(name, id)] for each branch, tag, note and the like of this clone."""
+    rows = _git(root, 'for-each-ref', '--format=%(refname) %(objectname)', text=False, strict=True).decode('utf-8', LOOSE).split('\n')
+    return [(name, at) for name, _, at in (row.partition(' ') for row in rows if row)]
+
+
+def up_to_date(root, to, remote):
+    """Whether the address `to` has all that goes out with the `git push` under which this program runs, so that git had nothing to tell
+    its hook. False also where the command shows something else, or where nobody knows what it means."""
+    asked = command.push()
+    if asked is None:
         return False
-    here = _about(root, [at for at, _ in rows], {'GIT_NO_LAZY_FETCH': '1'})
-    return not _git(root, 'rev-list', '-n', '1', '--stdin', stdin=_lines(['HEAD', *('^' + at for at in sorted(here))])).strip()
+    here, there, wide = _refs(root), {name: at for at, name in _destination(root, to, remote) if name != 'HEAD'}, set(asked.modes)
+    if (_set(root, 'remote.%s.mirror' % remote) or ['false'])[-1] != 'false':
+        wide.add('--mirror')
+    if (_set(root, 'push.followTags') or ['false'])[-1] != 'false':
+        wide.add('--follow-tags')
+    if '--mirror' in wide:                              # it takes away what this clone lacks
+        return dict(here) == {name: at for name, at in there.items() if not name.endswith('^{}')}
+    if wide & {'--prune', '--delete'}:
+        return False
+    all_of = {'--all': 'refs/heads/', '--branches': 'refs/heads/', '--tags': 'refs/tags/', '--follow-tags': 'refs/tags/'}
+    if any(there.get(name) != at for mode in wide for name, at in here if name.startswith(all_of[mode])):
+        return False
+    if asked.refs or not wide - {'--follow-tags'}:
+        refs = asked.refs or _set(root, 'remote.%s.push' % remote) or _usual(root)
+        return bool(refs) and all(_is_there(root, ref.removeprefix('+'), here, there) for ref in refs)
+    return True
+
+
+def _usual(root):
+    """The refs that `git push` sends where the command and the settings of the remote name none."""
+    how = (_set(root, 'push.default') or ['simple'])[-1]
+    branch = _run(root, 'symbolic-ref', '-q', 'HEAD').stdout.decode('utf-8', LOOSE).rstrip('\n')
+    if how == 'matching':
+        return [':']
+    if how in ('upstream', 'tracking') and branch:
+        return ['%s:%s' % (branch, x) for x in _set(root, 'branch.%s.merge' % branch.removeprefix('refs/heads/'))[-1:]]
+    return [branch] * (how in ('simple', 'current') and bool(branch))
+
+
+def _is_there(root, ref, here, there):
+    """Whether the destination has just what one ref of a push sends, as it was typed: ours, ours:theirs, or a pattern for many."""
+    ours, colon, name = ref.partition(':')
+    if ref == ':':                                      # each branch that is at both ends
+        return all(there.get(x, at) == at for x, at in here if x.startswith('refs/heads/'))
+    if not ours or colon and not name or ref.startswith('^'):
+        return False
+    if '*' in ref:
+        start, _, end = ours.partition('*')
+        some = [(x[len(start):len(x) - len(end)], at) for x, at in here if len(x) >= len(start + end) and x.startswith(start) and x.endswith(end)]
+        return (name or ours).count('*') == 1 and all(there.get((name or ours).replace('*', x)) == at for x, at in some)
+    at = _run(root, 'rev-parse', '-q', '--verify', '--end-of-options', ours).stdout.decode().strip()
+    if not name:                                        # its full name here, or none for a commit
+        name = _run(root, 'rev-parse', '--symbolic-full-name', ours).stdout.decode('utf-8', LOOSE).strip()
+        return name.startswith('refs/') and bool(at) and there.get(name) == at
+    some = [name] if name.startswith('refs/') else [x for x in (name, 'refs/' + name, 'refs/tags/' + name, 'refs/heads/' + name) if x in there]
+    return bool(at and some) and all(there.get(x) == at for x in some)
 
 
 def _destination(root, to, remote):

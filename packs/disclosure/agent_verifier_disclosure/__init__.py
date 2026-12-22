@@ -27,6 +27,7 @@ import os
 import re
 from binascii import b2a_base64
 from dataclasses import replace
+from functools import cached_property
 
 from agent_verifier import ENFORCE, WARN, Check, Finding, Fixture, Input, Pack, Part, ToolCall
 from agent_verifier.match import idle, matches
@@ -67,19 +68,25 @@ class Before:
     """The text that a part had before, and whether it held some whole lines already, next to each other."""
 
     def __init__(self, text):
-        self.text, self.lines, self.sets = text, [], {}
+        self.text = text
+
+    @cached_property
+    def whole(self):
+        return '\n%s\n' % even(self.text)
+
+    @cached_property
+    def lines(self):
+        return frozenset(self.whole.split('\n'))
 
     def has(self, lines):
-        size, self.lines = len(lines), self.lines or even(self.text).split('\n')
-        if size not in self.sets:
-            self.sets[size] = {'\n'.join(self.lines[n:n + size]) for n in range(len(self.lines) - size + 1)}
-        return '\n'.join(lines) in self.sets[size]
+        return lines[0] in self.lines if len(lines) == 1 else '\n%s\n' % '\n'.join(lines) in self.whole
 
 
 def names(i):
     """(name, commit, what to do) for each name in an input that goes out with it, and is no text of its own."""
-    # a deleted file has no text and is not in the tree: its name is on the way out
-    files = [(p.name, p.commit) for p in i.parts if p.kind in ('file', 'data') and p.before is None and (p.text or p.name in i.tree)]
+    # a deleted file has no text and is not in the tree: its name is on the way out. In a commit it also has a text from before, and
+    # what comes there without a text can be a file in an archive, which no tree names
+    files = [(p.name, p.commit) for p in i.parts if p.kind in ('file', 'data') and p.before is None and (p.text or p.commit or p.name in i.tree)]
     yield from ((name, commit, 'rename the file') for name, commit in dict.fromkeys([*files, *((name, '') for name in i.unread)]))
     yield from ((p.name, '', SAY) for p in i.parts if p.kind == 'input')        # it holds the keys that lead to the text
 
@@ -123,9 +130,10 @@ def checks(s):
         for name, commit, rename in names(i):
             for rule, _, _, why in places(read_as(even(name))):
                 yield found(rule, name, why % 'in the name', REVOKE if rule == KEYS else rename, 0, within(commit))
-        cut = False
+        cut, before = False, Before('')
         for p in (p for p in i.parts if p.kind != 'output'):            # what a tool gives comes in, and does not go out
-            text, before = even(p.text), Before(p.before or '')
+            # all files in an archive have the same text from before
+            text, before = even(p.text), before if (p.before or '') == before.text else Before(p.before or '')
             read, lines, after = read_as(text, p.kind == 'data'), text.split('\n'), within(p.commit) if p.kind in ('file', 'data') else ''
             for rule, first, stop, why in places(read):
                 if not before.has(lines[first - 1:stop]):
