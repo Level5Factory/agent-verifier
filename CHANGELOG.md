@@ -11,4 +11,5 @@ Versions follow [Semantic Versioning](https://semver.org). While the version is 
 - The level `ask` means that a person must agree. The design said before that the agent must confirm.
 - A third outcome beside pass and fail: "could not check". It is never a pass.
 - Six packs: `licences`, `disclosure`, `git-safety`, `plans`, `guidance` and `records`. Each is off until a suite names it.
+- The benchmarks, with the architecture's bounds as gates.
 - The pack author's guide and a template.

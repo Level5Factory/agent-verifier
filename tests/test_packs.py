@@ -37,6 +37,8 @@ def test_metadata(name):
         project = tomllib.load(f)['project']
     assert project['entry-points'][ext.GROUP] == {name: os.path.basename(folder(name)) + ':pack'}
     assert project['name'] == 'agent-verifier-' + name and project['license'] == 'MIT OR Apache-2.0'
+    for x in ('LICENSE-MIT', 'LICENSE-APACHE'):         # links, which end up in the wheel as files
+        assert os.path.samefile(os.path.join(ROOT, x), os.path.join(ROOT, 'packs', name, x))
     with open(os.path.join(ROOT, 'docs', 'PACKS.md'), encoding='utf-8') as f:
         text = f.read()
     pack = ext.find(name, folder(name))
@@ -71,6 +73,7 @@ def test_a_fault_of_a_plan_is_reported_on_its_own_line():
 
 @pytest.mark.parametrize(('name', 'settings'), [
     ('guidance', {'documents': []}), ('guidance', {'documents': ['./AGENTS.md']}), ('guidance', {'passage': 0}),
+    ('guidance', {'past': ['removed', '']}), ('guidance', {'intended': [' ']}),
     ('records', {'documents': []}), ('records', {'documents': ['/docs/*.md']}), ('licences', {'sources': ['./*.py']}),
     ('records', {'totals': ['(\\d+) tests, (\\d+) failed']}), ('records', {'totals': ['(?P<total>\\d+) tests']}),
     ('records', {'series': ['Loaf \\d+']}), *[('records', {'copies': [x]}) for x in ('ab', ['a'], ['a', 1])],

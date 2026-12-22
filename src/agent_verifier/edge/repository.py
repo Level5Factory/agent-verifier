@@ -214,7 +214,7 @@ def change(root='.', base='main', event='', needs=(), branch=None):
     changed |= {name for more in ((), ('--cached',)) for name in _names(root, 'diff', *DIFF, *more, start)}
     old = {name: entry for name, entry in _entries(root, 'ls-tree', '-r', '-z', start).items() if name in changed}
     stored = _stored(root, [entry[1] for entry in old.values() if _file(entry)])
-    wanted = sorted(name for name in files if name not in changed and matches(_shown(name), needs))
+    wanted = {name for name in files if name not in changed and matches(_shown(name), needs)}
     texts = _texts(root, {name: entry for name, entry in files.items() if name in changed or name in wanted})
     parts, unread = [], []
     for name in sorted(changed):
@@ -232,8 +232,8 @@ def change(root='.', base='main', event='', needs=(), branch=None):
     parts += commits
     parts.append(Part('branch', branch, kind='branch'))
     return Input('change', tuple(parts), event=event, source=root, time_ns=time.time_ns(), tree=tree, unread=tuple(unread),
-                 still=tuple(Part(_shown(name), text, before=text) for name in wanted if (text := texts[name]) is not None),
-                 still_unread=tuple(_shown(name) for name in wanted if texts[name] is None))
+                 still=tuple(Part(_shown(name), text, before=text) for name in sorted(wanted) if (text := texts[name]) is not None),
+                 still_unread=tuple(_shown(name) for name in sorted(wanted) if texts[name] is None))
 
 
 def message(files, event='', stdin=None):
