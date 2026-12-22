@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:5a30b37e54c9fc16a0570e8dec5545315ef5b86d4505516535433ee7b675aa9c",
+  "pageVersion": "sha256:3338682491612af71fd9efe69c14ef2f7bd0a714fb67b20dc4d253221ba18db2",
   "claims": [
     {
-      "id": "claim_947d7d2d510d43bc994c02b3806c9169",
+      "id": "claim_eed2cc15915f43b4909a3261b5b0ee15",
       "statement": "Every check, the licence check included, is a pack that is on only when a suite in configuration names it; with no configuration the verifier checks nothing and says so.",
       "evidence": [
         {
@@ -13,7 +13,7 @@
       ]
     },
     {
-      "id": "claim_f737537eb8a9462d879d81fa9fe76ea4",
+      "id": "claim_0905811b73dc41f4b20ad20540a8ed85",
       "statement": "A suite is a check made from checks, so suites nest, and a repository declares its suites in verifier.toml, one per event.",
       "evidence": [
         {
@@ -23,7 +23,7 @@
       ]
     },
     {
-      "id": "claim_f66aca9205cf45fca5b105672d9c79f9",
+      "id": "claim_1aaed39c5d844c6ba59549e032da271f",
       "statement": "A team's rules are a profile kept outside this repository.",
       "evidence": [
         {
@@ -33,7 +33,7 @@
       ]
     },
     {
-      "id": "claim_481dbad7d8ff4ac487901db8ec283c9c",
+      "id": "claim_b0ffbd6c7ffd46ab95ba25fb101ebeb8",
       "statement": "Each rule names its provenance and carries fixtures that are its tests.",
       "evidence": [
         {
@@ -43,7 +43,7 @@
       ]
     },
     {
-      "id": "claim_552d15851f2c4867a14aa9153dd4f139",
+      "id": "claim_dc9492dfe294493ea84b3d257fd656f9",
       "statement": "The levels are shadow (logged only), warn, ask (the agent must confirm) and enforce (denied), and a new rule starts in shadow.",
       "evidence": [
         {
@@ -53,7 +53,7 @@
       ]
     },
     {
-      "id": "claim_4daa2af892f14864a6083574412bde09",
+      "id": "claim_c4ab387840ba4c6aaf930a80aa458fbc",
       "statement": "A finding holds the rule, the level, the part read, the derivation, the likeliest cause, the fix and the confidence; a decision is allow, warn, ask or deny.",
       "evidence": [
         {
@@ -63,7 +63,7 @@
       ]
     },
     {
-      "id": "claim_79324f151ce841428ee64399e51a0723",
+      "id": "claim_e24804d717ea4a5a92bf047c25c7c34f",
       "statement": "A witness is a link to the file, log, query result or page that holds a reported figure.",
       "evidence": [
         {
@@ -73,7 +73,7 @@
       ]
     },
     {
-      "id": "claim_26e6150d5b324239b42a7001fcb1f0b1",
+      "id": "claim_0c1c36da08e34ef2b3c9e409684f5c7f",
       "statement": "The design has nine layers, and a layer uses only the layers below it.",
       "evidence": [
         {
@@ -87,7 +87,7 @@
       ]
     },
     {
-      "id": "claim_2c1c2185527f48c29643ac2e5f18ede2",
+      "id": "claim_9c81f1ad40ff4495867e33c089c672ad",
       "statement": "The surfaces are the command line, agent hooks, git hooks and CI, a library and a harness protocol that takes an event and gives a decision as JSON.",
       "evidence": [
         {
@@ -97,7 +97,7 @@
       ]
     },
     {
-      "id": "claim_bcec4f29c37a45b29276a38d852c5a1b",
+      "id": "claim_5c2e033b79af4547bb783cef503ce054",
       "statement": "The core does no input or output, so it is tested and ported alone; the common path uses no language model and no network.",
       "evidence": [
         {
@@ -111,7 +111,7 @@
       ]
     },
     {
-      "id": "claim_6ee170ada51f4ebcae09f05d41c157de",
+      "id": "claim_d0e0def13c1944f5bad95e4d35be8403",
       "statement": "An internal error never blocks the agent's work.",
       "evidence": [
         {
@@ -123,6 +123,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T13:27:02.266Z"
+    "at": "2026-12-22T13:35:07.668Z"
   }
 }

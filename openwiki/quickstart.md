@@ -9,7 +9,7 @@ links:
     to: concepts-design
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T13:27:02.266Z
+    at: 2026-12-22T13:35:07.668Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
@@ -21,7 +21,7 @@ sources:
     resource: repo://docs/roadmap/test_check_roadmap.py
   - id: openwiki-source-23775c3de52f3ab95a13cb8b
     resource: repo://README.md
-generated: { by: "coding-agent", at: "2026-12-22T13:27:02.266Z" }
+generated: { by: "coding-agent", at: "2026-12-22T13:35:07.668Z" }
 ---
 
 # Quickstart

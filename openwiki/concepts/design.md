@@ -10,13 +10,13 @@ links:
     note: The roadmap is the plan for building the design.
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T13:27:02.266Z
+    at: 2026-12-22T13:35:07.668Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
   - id: openwiki-source-e8e61d605125cac4d909755e
     resource: repo://docs/ARCHITECTURE.md
-generated: { by: "coding-agent", at: "2026-12-22T13:27:02.266Z" }
+generated: { by: "coding-agent", at: "2026-12-22T13:35:07.668Z" }
 ---
 
 # The design in short
@@ -27,7 +27,7 @@ The main branch has no code for any of this yet. [The architecture](https://gith
 
 | Word | What it means | Section |
 | --- | --- | --- |
-| Pack | A check that is packaged to run only when a suite names it. No check is built in, not even the one for licences | [2](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#2-principles) |
+| Pack | One check or several, packaged to run only when a suite names them. No check is built in, not even the one for licences | [2](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#2-principles) |
 | Suite | Several checks combined. It is a check too, so suites nest. A project lists its suites in `verifier.toml`, one for each event, such as a tool call or a merge. To switch a pack on, name it there: `[suite.pre-merge]` with `all = ["licences", "secrets"]` | [5.8](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#58-composition) |
 | Profile | A team's own rules, kept outside this repository | [1](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#1-what-it-is-for) |
 | Kind | What sort of thing a message, or a part of one, is | [3](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#3-the-layers) |

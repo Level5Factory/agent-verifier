@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:302663ced33603d618a07f2409eab8be0bc7e86f0bb16131878ea4186b516923",
+  "pageVersion": "sha256:ccbd17e0917cf367f57312cd5d5280f81e674a2de7fc5f6375bc89b91b838a25",
   "claims": [
     {
-      "id": "claim_2f6306669be842c5b98ee9733a5b6ac7",
+      "id": "claim_2a60207d2ab8429f98486a7719ac4032",
       "statement": "agent-verifier checks what an agent says and does against rules chosen in configuration, and whether the agent's work meets its purpose, for any agent in any project.",
       "evidence": [
         {
@@ -13,7 +13,7 @@
       ]
     },
     {
-      "id": "claim_c0a0d1b57c58423292813361e13e94a5",
+      "id": "claim_f12953dd39a9427a8fd2cca936255bb5",
       "statement": "The design comes before any code: the architecture is written for review before any code, and states that there is no code yet.",
       "evidence": [
         {
@@ -27,7 +27,7 @@
       ]
     },
     {
-      "id": "claim_9f15229d7c564cb2a04f39d463194097",
+      "id": "claim_7b559665f8b243bc8c89e0819f1a309a",
       "statement": "The roadmap's probe checks docs/ROADMAP.md against docs/roadmap/packages.json, and has its own tests with planted faults.",
       "evidence": [
         {
@@ -41,7 +41,7 @@
       ]
     },
     {
-      "id": "claim_e721204975f742e682fe980e8435ee1d",
+      "id": "claim_4b70702232bd424aab9e7d9511263194",
       "statement": "A change that puts a check into the core is refused, because every check is a pack that runs only when configuration names it.",
       "evidence": [
         {
@@ -51,7 +51,7 @@
       ]
     },
     {
-      "id": "claim_9b3ad0a787c14979832008121b9b85ee",
+      "id": "claim_014d2c48c1d244289b8aec0fba2e3a4a",
       "statement": "Nothing from any other project that is private or a client's may appear in the repository's files, commit messages, branch names, issues, pull requests or comments.",
       "evidence": [
         {
@@ -63,6 +63,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T13:27:02.266Z"
+    "at": "2026-12-22T13:35:07.668Z"
   }
 }

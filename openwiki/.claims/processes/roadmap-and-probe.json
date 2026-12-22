@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:4e977fdac87598345fa5d8f5dedaea8e46f8718f61dbfb6a0179cb68424f8909",
+  "pageVersion": "sha256:9de5f751d1d1d1e1ed8b1920c4796d85384f2e6a76ae6c5f143e841537a6eb5a",
   "claims": [
     {
-      "id": "claim_7a7c138b747b4e5aaba83edd30dcefdc",
+      "id": "claim_e8f9ae8fd3154b87ab5514e25699b7e3",
       "statement": "The goals and packages are kept in docs/roadmap/packages.json, and the roadmap's two tables are written from it; package Vn is issue #n and the epic is issue #32.",
       "evidence": [
         {
@@ -13,7 +13,7 @@
       ]
     },
     {
-      "id": "claim_84f0ff472819414bbfa37d8b46c1ccb9",
+      "id": "claim_435645d68d05473ca454ed4b91769263",
       "statement": "`check_roadmap.py --write` rewrites the two generated tables from the packages, between their marks.",
       "evidence": [
         {
@@ -27,7 +27,7 @@
       ]
     },
     {
-      "id": "claim_da59f5d7e176446189397743acbc89b0",
+      "id": "claim_dbcbda4fcfd54dcda240acc32f9b8137",
       "statement": "The probe reports packages that are not V1 to Vn in order, a package without what, done, touches or tests, a size other than S, M or L, a need that names no package, a cycle of needs, and a goal that no package covers.",
       "evidence": [
         {
@@ -45,7 +45,7 @@
       ]
     },
     {
-      "id": "claim_9f523e6980af419b9217020cb58d2458",
+      "id": "claim_258d709f929e49049e412eda549ac109",
       "statement": "The probe fails when a table of docs/ROADMAP.md differs from what the packages give.",
       "evidence": [
         {
@@ -55,7 +55,7 @@
       ]
     },
     {
-      "id": "claim_b44d6a8d2f024e74990afa29b82b40fa",
+      "id": "claim_de2772af5ab94bec8cc905ab3da5c448",
       "statement": "With --github OWNER/REPO the probe also checks that each package's issue exists under its title and that the epic is in place.",
       "evidence": [
         {
@@ -65,7 +65,7 @@
       ]
     },
     {
-      "id": "claim_cbd778a6e428428db0186e72d011a278",
+      "id": "claim_a1d8d30ceff2477a97bfe81be92b2c79",
       "statement": "The probe exits with status 1 on any failure.",
       "evidence": [
         {
@@ -75,7 +75,7 @@
       ]
     },
     {
-      "id": "claim_354b5296085749049bf48dc60b5faefc",
+      "id": "claim_98e1c60d26a64e8a80ff61324876af16",
       "statement": "V1, a review of the design, and V19, a survey of comparable tools, need no other package.",
       "evidence": [
         {
@@ -89,7 +89,7 @@
       ]
     },
     {
-      "id": "claim_72a8a97983db45778ab49bd676f79d97",
+      "id": "claim_c024614ac5c741a09cb13af23521843a",
       "statement": "Without --github the probe uses the standard library only; with it, it calls the gh command line tool, and an issue that gh cannot read counts as missing.",
       "evidence": [
         {
@@ -103,7 +103,7 @@
       ]
     },
     {
-      "id": "claim_8c07680b4f004d8a9832584a12e0b796",
+      "id": "claim_8817710b21c9417995d7394ab82e0b28",
       "statement": "Pull requests run the probe without --github.",
       "evidence": [
         {
@@ -113,7 +113,7 @@
       ]
     },
     {
-      "id": "claim_7b6b91c87f444a05a83d69145cc4182c",
+      "id": "claim_2a36bd81c9834eb0b0b410b841c827a8",
       "statement": "The first general packs, V13, need V4, V6, V12 and V14, and guidance lint, V7, needs only V4.",
       "evidence": [
         {
@@ -127,7 +127,7 @@
       ]
     },
     {
-      "id": "claim_b92d92f74b344622992ae36b714b4cfc",
+      "id": "claim_73a178b908cf4f89b1bde2286a602a9b",
       "statement": "Section 5 of the roadmap has a table of the kinds of test, with what each one measures and a planted fault that it must catch.",
       "evidence": [
         {
@@ -137,7 +137,7 @@
       ]
     },
     {
-      "id": "claim_8404838934694a1982ba229fd1a8b553",
+      "id": "claim_4278a55059b44d39ba538b48b6ce2909",
       "statement": "The probe's tests plant a need that names no package, a cycle, an uncovered goal, a missing field, a wrong size, a table that is out of date, a wrong issue title and a missing epic.",
       "evidence": [
         {
@@ -149,6 +149,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T13:27:02.266Z"
+    "at": "2026-12-22T13:35:07.668Z"
   }
 }

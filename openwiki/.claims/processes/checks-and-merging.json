@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:ac6f2185dc5abacc2374b1d926ad2cc9b05cdbd75d628b62be7a54792c36c363",
+  "pageVersion": "sha256:36b3ee33609f678e5d3f5146496fa32a33b8187de2308d5135f5be5e11ed4bcb",
   "claims": [
     {
-      "id": "claim_7d78f93daa9f4cb490ef3b3615e5ea1b",
+      "id": "claim_82b04b978106493586e5ce6c5e7dfa19",
       "statement": "AGENTS.md holds the rules for a pull request: it closes its issue, uses only permissive licences, and names nothing from a private project or a client's; it also says which changes a person merges.",
       "evidence": [
         {
           "resource": "repo://AGENTS.md#L9-L17",
-          "version": "repo-lines-v1:sha256:b3b65ee697dcbf993c8b70aaa3f020a7cf8e63a581e6151a549eb7529bb22c01:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDRlM2JiNjIzNjA3NTFiNWZkYWZkZGQ0Y2QxNDJlOWVmNmMwMzhjOWUyYzkzNGMyYTk2Y2IxNjcxMDYzMzM4YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2QyZjExZDU2ZGUyNTIyY2I3ZTljY2Y1OTQ1ZTFjOGI2MGJiOTQxZWU4M2M5N2ZmYjhlMjYxZjY5ZjYwYjE2NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWQ2ZjQzMDQ5Y2RlZmFlMTI5MGQ4ZjkwYmNjMGE5YjM1NWVhZDA4NDczZTk1OTk4Njg4NjllY2FjNzhlNTBiNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZWIxYmM1YmM0YTIzN2Y1NzhlNmFmNGE0MTVkMDY0N2Y5OTEwYjAzYjM2NGUxZTI3YzFmMWRiYWE3NDNkMDNiYSJ9"
+          "version": "repo-lines-v1:sha256:b3b65ee697dcbf993c8b70aaa3f020a7cf8e63a581e6151a549eb7529bb22c01:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDRlM2JiNjIzNjA3NTFiNWZkYWZkZGQ0Y2QxNDJlOWVmNmMwMzhjOWUyYzkzNGMyYTk2Y2IxNjcxMDYzMzM4YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2QyZjExZDU2ZGUyNTIyY2I3ZTljY2Y1OTQ1ZTFjOGI2MGJiOTQxZWU4M2M5N2ZmYjhlMjYxZjY5ZjYwYjE2NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWQ2ZjQzMDQ5Y2RlZmFlMTI5MGQ4ZjkwYmNjMGE5YjM1NWVhZDA4NDczZTk1OTk4Njg4NjllY2FjNzhlNTBiNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmFhMjE3MzBkYWJmZDQxOTYzMDgyYzkwM2U2NDE5NTEyNGMzMWVkMzIxNmUwZTg5ZmNjNzRkMDEyNjhmODIwYyJ9"
         }
       ]
     },
     {
-      "id": "claim_4ea094476c154c2eb465ddf707262821",
+      "id": "claim_02b990d23d9744339ee7515224d8b1c2",
       "statement": "REVIEW.md lists what the reviewer blocks here, beside the rules in AGENTS.md.",
       "evidence": [
         {
@@ -23,7 +23,7 @@
       ]
     },
     {
-      "id": "claim_6fb7a9fb68c74dfaa3ebbc09e00d0af2",
+      "id": "claim_a65baa0aa7784ceab5e752e116181bb8",
       "statement": "The Checks workflow runs on pull requests and on pushes to main. Its job roadmap runs the probe, and its job checks calls the organization's shared checks.",
       "evidence": [
         {
@@ -33,8 +33,8 @@
       ]
     },
     {
-      "id": "claim_4be3b6768a91498a86319033c6ee36ea",
-      "statement": "The merge names the job roadmap and the shared jobs build, types, tests, lint, secrets and security as the ones that must have passed.",
+      "id": "claim_20c259b3183f4cdea475679cc724c88f",
+      "statement": "Under `checks`, the workflow tells the shared one which jobs cover the six kinds build, types, tests, lint, secrets and security, and names the job roadmap too. It does not name docs there.",
       "evidence": [
         {
           "resource": "repo://.github/workflows/review-and-merge.yml#L20-L30",
@@ -43,7 +43,7 @@
       ]
     },
     {
-      "id": "claim_281c5c22b5544277908c0cedbe5f2323",
+      "id": "claim_e39db5380d1a48b8bec9f877591eb1a7",
       "statement": "The review and merge workflow calls the organization's shared one, and passes it the secrets CLAUDE_CODE_OAUTH_TOKEN and ANTHROPIC_API_KEY.",
       "evidence": [
         {
@@ -55,6 +55,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T13:27:02.266Z"
+    "at": "2026-12-22T13:35:07.668Z"
   }
 }
