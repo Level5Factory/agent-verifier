@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:1b8dc1e8f62223612389456df189f6f390ac36f851ba526ce969310aece1e5a5",
+  "claims": [
+    {
+      "id": "claim_676d052fa7da4541b14074b2f31c5d13",
+      "statement": "The planned surfaces are a command line, agent hooks (Claude Code first), git hooks and CI, a library and a harness protocol, with findings as JSON and SARIF and documented exit codes.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ARCHITECTURE.md#L221-L228",
+          "version": "repo-lines-v1:sha256:dde4fc891e5860c86891c72ce725afc0f35d872e55f74ce185b0070a2bdc4663:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjk5MDBkOWIzM2QzYzBiMTM1YWZhOTc2MmY1MWUyNDI5OTVlNTQ5OGE2OWIxMTJhZGNiM2MwOGUzNzFmMDlkZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjQxZDJlZWU1ZjJhMGUxNWJhNTE4NjY2N2YxMTE3ZTMxYmYyZmNmYmRmMmQ3YjEzMzgxN2VmZDBiYTU1ZDUxMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDUzY2ExZDQ0NmIzOTk5OTBkMjQxYjc3NzUwYjFlZGZiOWRkODhlYjJlMjk1NGNlNzZlN2ZmZGQxNGM5NjgzMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmI3ODc3OWUzNjIyZDI2MjViNTI1MDMxZTg0M2Q4M2E3NjFlOGUzNTdmYjkxNDM0NzQxMjBiZjM4MjgxNDU1OSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_e8fde27526fe4c92b243b8b57c6e4819",
+      "statement": "The harness protocol takes an event (before a tool, after it, a message, a turn's end) and gives a decision (allow, warn, ask, deny, with findings), as JSON over standard input and output.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ARCHITECTURE.md#L227-L227",
+          "version": "repo-lines-v1:sha256:aaf4eaebd3844166398d4dfef104692c6543696a8b32bf3116bee638c4d2c60a:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWFmNGVhZWJkMzg0NDE2NjM5OGQ0ZGZlZjEwNDY5MmM2NTQzNjk2YThiMzJiZjMxMTZiZWU2MzhjNGQyYzYwYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWFmNGVhZWJkMzg0NDE2NjM5OGQ0ZGZlZjEwNDY5MmM2NTQzNjk2YThiMzJiZjMxMTZiZWU2MzhjNGQyYzYwYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWU5OTg2YjZkNjdlN2MxMzEwZTk0M2RiZWU0NTk0NWE3MzYzNTJlOGM3N2Q1YmE2ZDhhMGYxNTY3MDc2YmUzYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTZmZGI0NzQ4NTU0ZTA1MGMxOWQ1YTQwNDZhNGI4NzVmZjA5ZGU3NzBjYWNlOTczNzQ3ZTk2MTkyYjg1MDFjYiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_18c1fcde8d9642d8bc0906c1399639c8",
+      "statement": "A resident process answers hooks so that no start-up cost falls on each call, and a one-shot process does the same work more slowly when it is not running.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ARCHITECTURE.md#L224-L224",
+          "version": "repo-lines-v1:sha256:e8f51d9ee658e2ced3a098ffaa0b197eae650ef7be20fb53e8681951b5bccfa0:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZThmNTFkOWVlNjU4ZTJjZWQzYTA5OGZmYWEwYjE5N2VhZTY1MGVmN2JlMjBmYjUzZTg2ODE5NTFiNWJjY2ZhMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZThmNTFkOWVlNjU4ZTJjZWQzYTA5OGZmYWEwYjE5N2VhZTY1MGVmN2JlMjBmYjUzZTg2ODE5NTFiNWJjY2ZhMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTZlODE1YTI0NmM3YWRmZmQyZWU4ZDJlNTFiYzM4Y2Y2YzM4MTg4ZGRhNDM3YzczYjI3ODRhZTY0YmJkZjMzYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWNiNzU0ZDZhNjQxMWFiY2U2NDA1MDVjNzUzNzBlMGJhNmY4MzFmYzc0YjBhZDIxZDIwOGE5YjcyMjkyMDM3OSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_3640095d9357498bba049bc5567b1756",
+      "statement": "The harness protocol and the first adapter are package V6, which needs V4.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L109-L109",
+          "version": "repo-lines-v1:sha256:709b1e2502f9c582150ca9e11878cbe9d561a5aa40ea28ff6c929a7a6796712d:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzA5YjFlMjUwMmY5YzU4MjE1MGNhOWUxMTg3OGNiZTlkNTYxYTVhYTQwZWEyOGZmNmM5MjlhN2E2Nzk2NzEyZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzA5YjFlMjUwMmY5YzU4MjE1MGNhOWUxMTg3OGNiZTlkNTYxYTVhYTQwZWEyOGZmNmM5MjlhN2E2Nzk2NzEyZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTBlNjg3MzZiYWI0YWNkYTcwMzM4YzdiYjVkYTZkNzM4OGU0ODQ2ZTFiMDE0MWVjMjJlODdjOWIzYmI1YTBiZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzUxZjdkZGE2ODg2MTViNTA2YjI0MWY4YmY1Y2NiZTM1NDQ1NDI5OGRhZTc0OTczNDU2NDdhZGVlOTE2YWFiMiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_01c333d4706c462895f5f6b6a921754a",
+      "statement": "A message of up to 20 KB is checked within 50 ms and a tool call judged within 10 ms, at the 99th percentile on one core in Python; the Mojo port takes a tenth of each, 5 ms and 1 ms.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ARCHITECTURE.md#L73-L73",
+          "version": "repo-lines-v1:sha256:502200607cd44f4da32319074927e7bda5d5fcef23b54175506980d3153091ed:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTAyMjAwNjA3Y2Q0NGY0ZGEzMjMxOTA3NDkyN2U3YmRhNWQ1ZmNlZjIzYjU0MTc1NTA2OTgwZDMxNTMwOTFlZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTAyMjAwNjA3Y2Q0NGY0ZGEzMjMxOTA3NDkyN2U3YmRhNWQ1ZmNlZjIzYjU0MTc1NTA2OTgwZDMxNTMwOTFlZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWNjNjZjYzZkMTlmOWQ0MmJmNTI3YTdkMWY5NzI1MTU2MTRkZjExMTI3ODVmOGNlMWI1ZmIxNzA1Yzc4MDBmNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDA4Mzc2OWU5ZThkNjMwNzg4NGQ5YWFmYzhjZjI1ZjJiZGVjZWZmNWQ2ZTk4NmQ3MWExMDNkY2JhNWYwZTY1MyJ9"
+        },
+        {
+          "resource": "repo://docs/ROADMAP.md#L32-L32",
+          "version": "repo-lines-v1:sha256:41366f7784da3de864acf4d6731d90d65e16388b0428c391fa768a163d546d49:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEzNjZmNzc4NGRhM2RlODY0YWNmNGQ2NzMxZDkwZDY1ZTE2Mzg4YjA0MjhjMzkxZmE3NjhhMTYzZDU0NmQ0OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEzNjZmNzc4NGRhM2RlODY0YWNmNGQ2NzMxZDkwZDY1ZTE2Mzg4YjA0MjhjMzkxZmE3NjhhMTYzZDU0NmQ0OSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjJiYzdiMWRjNzMxMTM2NDdiMzdjMDI0OWE5YTI4MjlkNTE5OWMyNzg0Yzc1MmQwYjQ1ZjRmYjBhMTUxM2E1MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGY3ZGE3YWE0Y2I4NzY5YjMyOTU3YTM5ZmM1ODhhZDg4ODllNTJmYzBkMzAyZDI2ZThlM2E5MTQ0OGJmYzljZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_799b37bcd3494f1ba614af94269a33a9",
+      "statement": "Benchmarks run in every build, with a gate that fails on a slowdown beyond its measuring error.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ARCHITECTURE.md#L232-L232",
+          "version": "repo-lines-v1:sha256:0630e37fda1ef28a16466d975d863f3d4457773f8b6a0d34d0e40383cf61c73b:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDYzMGUzN2ZkYTFlZjI4YTE2NDY2ZDk3NWQ4NjNmM2Q0NDU3NzczZjhiNmEwZDM0ZDBlNDAzODNjZjYxYzczYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDYzMGUzN2ZkYTFlZjI4YTE2NDY2ZDk3NWQ4NjNmM2Q0NDU3NzczZjhiNmEwZDM0ZDBlNDAzODNjZjYxYzczYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmI3ODc3OWUzNjIyZDI2MjViNTI1MDMxZTg0M2Q4M2E3NjFlOGUzNTdmYjkxNDM0NzQxMjBiZjM4MjgxNDU1OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTM0YzMzNTg2YWZjMmMwZWVmNTFhMmQ4OTU3MzNkOTJmZjM0MjJjNDI1ZWYwZjRiYjQ0ZmI5ZWI5NTgwM2IzNyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_12d91761bd5a496499842f1b8bda51c3",
+      "statement": "Validators that ask a language model are allowed, but off by default, never on a hook's path and never enforcing.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L145-L145",
+          "version": "repo-lines-v1:sha256:96599abdd26289c7e66b979ab59a1e3c6d104fd498fca0e08a565d8e33c5b6dd:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTY1OTlhYmRkMjYyODljN2U2NmI5NzlhYjU5YTFlM2M2ZDEwNGZkNDk4ZmNhMGUwOGE1NjVkOGUzM2M1YjZkZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTY1OTlhYmRkMjYyODljN2U2NmI5NzlhYjU5YTFlM2M2ZDEwNGZkNDk4ZmNhMGUwOGE1NjVkOGUzM2M1YjZkZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGEzYjRjMDQxNjBkZTAxMmY4OTEwOWViZTUzNDVkMmU5ZTE0NThhYjFjM2I2Mjk3ZWJiMDEzY2U4MmI2ZmEyZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGVmY2Y3NGJiOWYyN2RjY2I0MTEwZTZiNDdlMmQ3NDJjZDc2MDA0NzVjMTg2NDhmNzM5YTQwZDQzNjY4OTJjNSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_ab8616080fe6485193fe891593e60e80",
+      "statement": "Reading and lexing, kinds, types, rules, state with its monitors, and choosing are ported to Mojo; the surfaces, the edge and learning stay in Python.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ARCHITECTURE.md#L233-L233",
+          "version": "repo-lines-v1:sha256:1d1b4021decdd107ea51d70e50021a21c047cd41b2ddadb03fad1e5a203f7792:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWQxYjQwMjFkZWNkZDEwN2VhNTFkNzBlNTAwMjFhMjFjMDQ3Y2Q0MWIyZGRhZGIwM2ZhZDFlNWEyMDNmNzc5MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWQxYjQwMjFkZWNkZDEwN2VhNTFkNzBlNTAwMjFhMjFjMDQ3Y2Q0MWIyZGRhZGIwM2ZhZDFlNWEyMDNmNzc5MiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2FjMTE3NmQ1YzA3N2MxZjZmMzUzZWJlMTQ2NTkzNzljODY1ODczN2QxNjllZmEzNmViOTAxMDY5OTUwMTVkYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzYyYTI0Y2RiYjg2ZDA4YzY2MjAzMmFjYzczZWNmNjI0YzQ1YzZhNGQxOWQ4Mzg2NzgwNDY2NmYwM2QwZWJlMSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_a7fab1bbdcfb467bb676e59dd841d1d0",
+      "statement": "The Python version is the reference, and the Mojo port passes the same conformance cases.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ARCHITECTURE.md#L80-L80",
+          "version": "repo-lines-v1:sha256:95e59272d17aa4a71c8defa75f708d5e73163c0ac3f13b9fb86dc31c24223f1c:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTVlNTkyNzJkMTdhYTRhNzFjOGRlZmE3NWY3MDhkNWU3MzE2M2MwYWMzZjEzYjlmYjg2ZGMzMWMyNDIyM2YxYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTVlNTkyNzJkMTdhYTRhNzFjOGRlZmE3NWY3MDhkNWU3MzE2M2MwYWMzZjEzYjlmYjg2ZGMzMWMyNDIyM2YxYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzdlNDg1MGJmMWVlZGQ5N2U0MTEzNDVhMWU5Y2Y2ZDJmMGVjNjlhNDU5MWJkYTUxM2Y2NTQxMjFlYTIzMTU5OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTUwYzU2Yzk0MGM0ZDcwMjBlNTIwODI2OTQ0MTZjMzRhYzQ0OGE4YTFmOWE0YzM5NDRiOGU1MGYwYTBmZjc0YSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-22T12:14:55.548Z"
+  }
+}

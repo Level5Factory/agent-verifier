@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:e28e62a5979f541641088949e931949d73729136bf58093157eb266b06780607",
+  "claims": [
+    {
+      "id": "claim_8a029e51f2094424b1f4dd0f60dbc0ab",
+      "statement": "Each change comes as a pull request that closes its issue, and the default branch is never rewritten: no force-push, no deleted branch, no pushed tag.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L11-L11",
+          "version": "repo-lines-v1:sha256:fff665ab8e1b1183c072235d8251cea69f47b2c9cdae97a767c121a933fdab16:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmZmNjY1YWI4ZTFiMTE4M2MwNzIyMzVkODI1MWNlYTY5ZjQ3YjJjOWNkYWU5N2E3NjdjMTIxYTkzM2ZkYWIxNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmZmNjY1YWI4ZTFiMTE4M2MwNzIyMzVkODI1MWNlYTY5ZjQ3YjJjOWNkYWU5N2E3NjdjMTIxYTkzM2ZkYWIxNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGVlMDU4YjE0MjVlNzkxM2NiMjQyMDRlYWI3YzgyMjVjOTFhYjg3NmQ1MzQzZWEyMGMyMWUzZDQ0N2NjZGY2ZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmM4MDQ2YjhlNDNkNmQzNTYxNzUyOGM3YzhkYjE0MzJiZTI0Njc3MzJmZjM2NDczODdmYzgwZjYzZTA0ZjVjNCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_373ee5d5048145199839340c3e7fe057",
+      "statement": "Dependencies and code taken from elsewhere must be under a permissive licence with the notice kept; copyleft code, code under licences that limit its use, and code with no licence are not used.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L10-L10",
+          "version": "repo-lines-v1:sha256:deeb1694ffe40e9e425c54232454646579379f19347c19e6b2bcbcca0f14baba:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGVlYjE2OTRmZmU0MGU5ZTQyNWM1NDIzMjQ1NDY0NjU3OTM3OWYxOTM0N2MxOWU2YjJiY2JjY2EwZjE0YmFiYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGVlYjE2OTRmZmU0MGU5ZTQyNWM1NDIzMjQ1NDY0NjU3OTM3OWYxOTM0N2MxOWU2YjJiY2JjY2EwZjE0YmFiYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzE1ZjFhOTYxMTlmNGZhZmU5YmMwNzdlNDE0YWNkYmY1NmE4MzRiZjA4YzA1YTQ1MDRjNDExZWM5OTkyNzk5MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTc5YWJlMjVkNGZhYjZiMGMxZDFkYjQ3NjAxMTZkOTlhYzIyYzI5MGQ3OGI1Y2YzODYwNGJiZTY4MjI3OWRlYiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_42d7c8ff7636442bb54c826137b42b55",
+      "statement": "The Checks workflow runs the roadmap's probe and the tests on pull requests and on pushes to main.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/checks.yml#L3-L23",
+          "version": "repo-lines-v1:sha256:0432fe26264ed1f53c4b7568dc54724f79358bebc607c924cfecca9a44c95a2a:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU5NmRjNDgxNDlmNWE4M2QxZWQ2ZGJiMzliYmM3ZTJiOTAyYWEzZDM0ZDZiZDVhZTRiMjkxYjY4ZGYwY2E3OWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFhNTc0NDkzYWVkYWQ4YjhmZWRkYjRjMTY1Mzc3YzVmYmUwMjkyY2QzMTZhZmQyMTViOTEyODNiN2JkOGIwYjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEwMjgwNDZhYjMyMGM3ZGExMTBiYjIzNDhiNTRiZGM5YTg4MWQzZDA3M2ZmMGFiODFkNzFiZGE3MGQ1YWQ2YWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI3MWRmMmNkYTIwMzM3OTY2ZDIwNjY5ZWYzMjdjZTNkM2E5NTVkYzViOGMyZGQyMzc5M2E0YTE5YzY0MjllMzgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f79bf366ebf34e5abd6e36c1f23813ed",
+      "statement": "The build, the types, the style of the code, secrets and security holes are each checked in a job of their own, through a shared action.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/checks.yml#L25-L43",
+          "version": "repo-lines-v1:sha256:259c5305cd920de2c642597a14ea0cff6c3930c4c03c82384760af405782be0c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ1YzQ4OGIyMTFlNDZhZWE4YjMyNDU1OGYwZTRiMjViMWNkZTk1MjMyMDg4NDI1MTg0NTI2OWZmYjFkNzAwOTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNhYTUzYmZhM2EyODUwMjFhZTQzNzEyNDBlYjk0YTIzYTEwYzBjZWY0ZmJiODNlZTBkYzgwZGM0ZGQ0NWQyNmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQzNjQ2YWEwZDVkM2ZmNDZjOWZhZjdkMTlmMTQyNGQyNjEyNzI2NjUzYzJmNTBkMjkyYzQ5N2RiZjAxNjk2NWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e5d766a5510f42018bcd24e724c0ee77",
+      "statement": "The review skips drafts and pull requests from forks.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/review-and-merge.yml#L16-L18",
+          "version": "repo-lines-v1:sha256:a305cd63b24b774009b4354f9de2cead96a23bbed0891aa2eacf191270ac40a2:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2YzZjFkYzQ2NDM0ZGE4ZGY5NTNkYTRlMmEyOTI3MjlmMjEzY2YwNjI5ZjhjNTJmZjMzM2JjODY3ZjVkOWMzYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzEwMjgwMmU4ODRmMjhhOWQ0ZmI3MGZjY2VjOTQyYzY2ZjMzY2E3NGE0OTE4NzIwNDY4N2MzMmExNjQ0YWJmOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDljMWI0N2U1NzQyYThjYzA2MTBmZWVjYmVmOTBjMWY2MGI3ZjNiYzg3NDhhZmIzM2Q2MjQ4OWQ0MTNjMjhlYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTI1NDZmYjVjNzAyMTIxYWMzOWUyYjRmNGQ3N2I1M2YyODFjNjNjOTRiYTA0NDg2MTlmMTQxNTY2ZTdkN2E4YSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_fb339b38264c4c19a9fc33e693754fb4",
+      "statement": "The merge runs only when the review approves, waits for six kinds of check, the tests among them, and leaves a change to pyproject.toml for a person.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/review-and-merge.yml#L38-L60",
+          "version": "repo-lines-v1:sha256:55fc3aa49dbfe0b612810b67422eb8a4512900f8405fb0fb946cbaacc6398c8d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVmMDA1OWZkNzdiYjU2NmIxYWM0OGE3NmUzYWY0MjA2NTZmODk0NTEwMGRjNDI0ZGNjMjEyZGUwM2MwNjA0YjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc0MGQwNWIzZTAzOGQ3NDQxYmFkMWExZjgwNWM5Yzk0MTBjNjNjYTUzYmY4YTg5MjRjMGQ2MjBkNzdhYmQyMjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNiYTBmZjlkMDkwMjFkOWY0ZTg3Mzg0MmUwZjNjMDNkMWJiZjQyZGIxNDUyMzBlYmU4MWUyMDRhOTEzYTE1NjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-22T12:14:55.548Z"
+  }
+}

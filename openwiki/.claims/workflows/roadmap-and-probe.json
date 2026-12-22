@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:cf87369649aa9b91500618183905c506395e53e3a3e678171bc871b81089a384",
+  "claims": [
+    {
+      "id": "claim_477232c8202e4a179d4a4c90dd51eaad",
+      "statement": "The goals and packages are kept in docs/roadmap/packages.json, and the roadmap's two tables are written from it; package Vn is issue #n and the epic is issue #32.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L1-L3",
+          "version": "repo-lines-v1:sha256:bcce1b147e83a913212aa38588e5a57329dcf239b6ca233ba4d0408209432829:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjBjY2UyNGJmZWQ5OWIzYTY0ZDhjN2NiYzZjNzkwM2RkZDA1MmE0OTFjY2M5ZWQ1YTZhZGVlYjVhOTU5ZmZlZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTFiYzgxMjQxNWI2NGU2MjYzZDBmMjAwNzIwY2Y3NjRiMDZiNzBhODJlMjExMmJkNjNlNzEzZDUwOGFlYThkNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzljZTg5ZWU2ZWE1OGE5YjhhYjQ2ZWIzM2NhMjRjODczM2UwYzFhYWEyN2NiZDBhYTViMjI3MmYxZDRlODRmMyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_d89184f27710436fb8b2c1cf329e782a",
+      "statement": "`check_roadmap.py --write` rewrites the two generated tables from the packages, between their marks.",
+      "evidence": [
+        {
+          "resource": "repo://docs/roadmap/check_roadmap.py#L127-L136",
+          "version": "repo-lines-v1:sha256:38c7f6d34d87eb926407c9cc9b961ac67a784bd05866a2fb5423cad2badfc989:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhYzBlM2JjN2Y0ZDM1MTI0YTRlNWNhYTcwZjZmN2EyNTM1ZjA1OTliM2RkMjJhNmRlZDVhY2M4YmNkYzg5ZGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3NDJjMGVkMTAzY2U5YmMyNDhiOGI2Mjg2OTVmNDI4OTc1MDYwZTk5ZjgyMWI5NmFkZjk2ZTg2NzFhNDUzYzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBiNDY4YWQwYWJkNWRmODYyMGJiOTRiZGZmZTg1ZjQyMTEwZWNkYThhZjc2NGE0ZDVjM2JhMDZiYWE1Zjc3M2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE2MzU2ODU3Y2ZiM2FkZTM2NTYzZjk3M2UzNWE0ZTBlYjU3ODk1ZmNiODcwMjkzNDIzZjU5N2RlZGMxZGRlZTUifQ"
+        },
+        {
+          "resource": "repo://docs/roadmap/check_roadmap.py#L88-L102",
+          "version": "repo-lines-v1:sha256:a5a05b57fc391ce93996926c0db5770e04ae78a4e726c16a8695a000755af4af:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA1NDAxODM2NzdmYTQ5NjIxNDY4OTBmZGY2ODcyMmMwODMxMjhkMjlhMzZkOWNjYWIxNTI0Zjg3N2Q1ZmFkYjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ2ZjM1ZjNkMDg2ZTI0NzMwOGEyMjIxNWRlMDAxNmQwZTg5ZGE4ZDU3MGI4NTI5ODZjMjAyZjYzY2JlYzM3YWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBiNDY4YWQwYWJkNWRmODYyMGJiOTRiZGZmZTg1ZjQyMTEwZWNkYThhZjc2NGE0ZDVjM2JhMDZiYWE1Zjc3M2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY2Y2ZmODM4ZDAwMDNiZTE1ZmRhOWE0NmZjNDA3NzRiOTQ5MzgxYmE2MDY4ZWYxNDZkMzVlZDZmZmY5ZjZiZWMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b0c734e91b9449449ae22d2315a972ad",
+      "statement": "The probe reports a package without what, done, touches or tests, a size other than S, M or L, a need that names no package, a cycle of needs, and a goal that no package covers.",
+      "evidence": [
+        {
+          "resource": "repo://docs/roadmap/check_roadmap.py#L33-L65",
+          "version": "repo-lines-v1:sha256:571b49ac23a43a298cef7a0b5f7881b156b6999b9cfd92922f057eafc6ae36eb:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI2ZGQ4OTQ4ZDM0MjJiOWQ0MmQ5MTdiMTQ2MDY2MDQzYmE1MTYxZDk2Y2FkZTllMTQ3NTMzYWMzZGM0OGRlMzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU0NTI2YWZkNzhlMmJiZGM0N2QwODZmNjliOTdhZjYwZTQ5MjAzZDNjNDlhMTAwMDNmNTQxNzEyODlmOTYxZTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNmOGQwMTM1NDFjYzgxMWU1Mzc0Mjk1ZTU4Y2I0OTFmMDgzZDYxZjdjM2FkOGI3YzU4YmY2MTJhZjU1MmU2MzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ1OGYyOTJlMGM2ZDVjYjQyZDIzOGIwMWRkMzM1ZTE2MGE2NzgyZGM0NjJlM2RjZDljNGMzNDk2ZThkOWUyNGQifQ"
+        },
+        {
+          "resource": "repo://docs/roadmap/check_roadmap.py#L68-L85",
+          "version": "repo-lines-v1:sha256:97d0b5f2a3fb8cdbd84a5c661fc1c071c986207896900646078d8e4a308904b1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5M2UzN2IyYzM3OWM2NTAyMmU2ZTlkODdhYTI2NjE4NTZlOTIyYTEwZWMwZGUyNTUxODU1ZTEyMTVkMjRlODEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU0NTI2YWZkNzhlMmJiZGM0N2QwODZmNjliOTdhZjYwZTQ5MjAzZDNjNDlhMTAwMDNmNTQxNzEyODlmOTYxZTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBiNDY4YWQwYWJkNWRmODYyMGJiOTRiZGZmZTg1ZjQyMTEwZWNkYThhZjc2NGE0ZDVjM2JhMDZiYWE1Zjc3M2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUyNDlhYmI2OGMwYjVhMmQ3ZDE4NGQxNzQ2YjdmYzA2NjY2NDRiMmY1MzcxMzQ4MmNiNGRlMmQ5NzE1NTNhZTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_71312b0aabf04bdd848ce90721a42f9b",
+      "statement": "The probe fails when a table of docs/ROADMAP.md differs from what the packages give.",
+      "evidence": [
+        {
+          "resource": "repo://docs/roadmap/check_roadmap.py#L112-L124",
+          "version": "repo-lines-v1:sha256:1d8f187bec8321e484dcb34c9bab1baa6584ee2f33f6669f96d36f6ecf3d2da3:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJjZjZhYmYwMTUyOGQ2NDA0NzFhYjgyZjEwODU1N2FiYzhhMDMwOWFmOTAwOGMxZmJjYjY5YzhhNWQxYThmZDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU0NTI2YWZkNzhlMmJiZGM0N2QwODZmNjliOTdhZjYwZTQ5MjAzZDNjNDlhMTAwMDNmNTQxNzEyODlmOTYxZTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdkYWI1NGM3YmI0NDg4Zjk1MzNhZDJmZjZiMjY2YzNjODQ0YTEyY2NiMzY5OWNiNDg3ZTQyZDFkMjY3NGZkN2QiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVkZTNhMGU5OTY2YzQyODQ3ZmU5NzcwOGIyN2Q1ZjFjYTlkY2E3NDI2MThhMTk4MjhiNzA0OWFhMWRhNDBiZjgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_21b796ced79a4185bf47599c228e05ab",
+      "statement": "With --github OWNER/REPO the probe also checks that each package's issue exists under its title and that the epic is in place.",
+      "evidence": [
+        {
+          "resource": "repo://docs/roadmap/check_roadmap.py#L148-L162",
+          "version": "repo-lines-v1:sha256:53b3e44d1b79d7b39b222529e5c3312576e4a097fc9c72f56d7b60a2812b170f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzZWQyNmQ3Zjk5MTM1NWM2NGUwNDhhODA0N2JjZjA3ZGRiYWE0OGQ5NzA2NjI4YjFjYTRjMTM4MDkxYWNhMzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU0NTI2YWZkNzhlMmJiZGM0N2QwODZmNjliOTdhZjYwZTQ5MjAzZDNjNDlhMTAwMDNmNTQxNzEyODlmOTYxZTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZmNDcwM2MyMTRkMzEwOTRiYmFmZjIzMjMyMjhhMmE1ODdiOTA0ODEzMGFlMTFjODNhN2UwM2Y1MjVkMWE2ODMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYyYzk4YTJiMjVmMDRiNDMxMWU1YjQyNjAxYmI0ZDAyNjJlZGYwYWZkNWM3OGYyZDZlMTcwZjVjNGE0MTcyYjYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_cddbf72739764db5af9c82e14398b99d",
+      "statement": "The probe exits with status 1 on any failure.",
+      "evidence": [
+        {
+          "resource": "repo://docs/roadmap/check_roadmap.py#L165-L176",
+          "version": "repo-lines-v1:sha256:9007705bfbb3adbc908f6204113e550023eeff99ac9465cdbedfb9794ece2e11:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIyNmM0YzY5MzkzZmJjZDFjZTk2YTk2NzRjODBmYzdiYTNjZGQ1MTcwMmU4MjM1Mjc5ZGQ3OWNhOTY5NTAzNDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNlYTY5ZDY1OTU1NmQzMjQ0MDY1ODA5MTg3OTcwOGY1ZGViOThjZjBlMjMyY2JjMzg3ZmZhMWQzYTNlNjIxYWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBiNDY4YWQwYWJkNWRmODYyMGJiOTRiZGZmZTg1ZjQyMTEwZWNkYThhZjc2NGE0ZDVjM2JhMDZiYWE1Zjc3M2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIwMjY5NzZiOTI4ZmJjYjU3NjJhZDBiZWYyYzM4MTViNDMyNDRiZDlkMDYwZGRkMjhiM2U5NWNjZmIyNTQxYzEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_23fb4153c8154160a5c4445c0fd9c04e",
+      "statement": "V1, a review of the design, and V19, a survey of comparable tools, need no other package.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L104-L104",
+          "version": "repo-lines-v1:sha256:e33e980a8bb3fdd78d5567681a42bba3f656392370925497d0860c55f1206b0a:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTMzZTk4MGE4YmIzZmRkNzhkNTU2NzY4MWE0MmJiYTNmNjU2MzkyMzcwOTI1NDk3ZDA4NjBjNTVmMTIwNmIwYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTMzZTk4MGE4YmIzZmRkNzhkNTU2NzY4MWE0MmJiYTNmNjU2MzkyMzcwOTI1NDk3ZDA4NjBjNTVmMTIwNmIwYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWYzMmZmYjBiMjczZGEzMTUxOTg2N2E1MzU5NDM5NGNkZDNjMzczZTk5MmJhNmI1MDI0YzE2Y2YyOTQ5ZmZkMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWZjODI1ZDM0ZDQyNDI3M2E2NDY1NGVjZWQ0YjI1ZjY5ZWYxODYzZWRjNmU3MjIzYTlkOWEyMmRhNDM1MjQxYSJ9"
+        },
+        {
+          "resource": "repo://docs/ROADMAP.md#L122-L122",
+          "version": "repo-lines-v1:sha256:33e37abb13d8f2cf2d4b150ba102d8e1dd94f2c036cee5f6f73083ae6a607e44:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzNlMzdhYmIxM2Q4ZjJjZjJkNGIxNTBiYTEwMmQ4ZTFkZDk0ZjJjMDM2Y2VlNWY2ZjczMDgzYWU2YTYwN2U0NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzNlMzdhYmIxM2Q4ZjJjZjJkNGIxNTBiYTEwMmQ4ZTFkZDk0ZjJjMDM2Y2VlNWY2ZjczMDgzYWU2YTYwN2U0NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTc0MWE2MzZhMDI3YzQwYzM1ZTAxYjM0MWU3YjA0MmYyZmM1YzVkNzQzM2FkZmQwMjg4OWE5ZGY2OGUxNGUxOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjZkMWE0NjY3NGVkNmFhMDRmMDhjMGNlYzQ2YWJkNTE1ZmQ1NzBjMTk1YTY5M2E3NWY0N2EyYzc5YjYxNjNjNSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_34dad5186bb2490ea3f081cf5f58dbe0",
+      "statement": "Without --github the probe uses the standard library only; with it, it calls the gh command line tool, and an issue that gh cannot read counts as missing.",
+      "evidence": [
+        {
+          "resource": "repo://docs/roadmap/check_roadmap.py#L142-L162",
+          "version": "repo-lines-v1:sha256:525f1132db96f5d619ec103c548cc78dfb240a9d196fdcab16b1c76f65273b7f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU0NTI2YWZkNzhlMmJiZGM0N2QwODZmNjliOTdhZjYwZTQ5MjAzZDNjNDlhMTAwMDNmNTQxNzEyODlmOTYxZTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcwYWZiNDgyMjY0NTM2MDI1NmUzYWI5OGY2N2M1MGJiNDI0MmQ2MWViZDVlMzE4MjlmYTBmZGI0NzMzMWNiZGYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYyYzk4YTJiMjVmMDRiNDMxMWU1YjQyNjAxYmI0ZDAyNjJlZGYwYWZkNWM3OGYyZDZlMTcwZjVjNGE0MTcyYjYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_82b52b94fb4a4ae29600858d3c3fc588",
+      "statement": "Pull requests run the probe without --github.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/checks.yml#L22-L22",
+          "version": "repo-lines-v1:sha256:37ac58f751b5d92e02c64a245babd3d1248c29dd618658490890d44371486c4c:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzdhYzU4Zjc1MWI1ZDkyZTAyYzY0YTI0NWJhYmQzZDEyNDhjMjlkZDYxODY1ODQ5MDg5MGQ0NDM3MTQ4NmM0YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzdhYzU4Zjc1MWI1ZDkyZTAyYzY0YTI0NWJhYmQzZDEyNDhjMjlkZDYxODY1ODQ5MDg5MGQ0NDM3MTQ4NmM0YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzFhYzMyY2NkNjAyZWY3MjQwZDc0MmVhMzViMWY1MTZhZGY4YmNlNzViMTEyOGIwOTU0NmQ2ODQwNzUwMDM0YyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzIxOWE2Y2RmNmUyODNhZjczMWE1NWU0OWQ4ZDdiODY4ZTRjMzNhZmNmZWM2Mzk2ODFkZDM5YmUxMzk5ZGEyNSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_3fd4ab76519740a189d82fbc7f2cad7b",
+      "statement": "The first packs, V13, need V4, V6, V12 and V14.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L116-L116",
+          "version": "repo-lines-v1:sha256:e71578b27467a053f52845f9360ee309b6a899af233341a92cc016192f927557:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTcxNTc4YjI3NDY3YTA1M2Y1Mjg0NWY5MzYwZWUzMDliNmE4OTlhZjIzMzM0MWE5MmNjMDE2MTkyZjkyNzU1NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTcxNTc4YjI3NDY3YTA1M2Y1Mjg0NWY5MzYwZWUzMDliNmE4OTlhZjIzMzM0MWE5MmNjMDE2MTkyZjkyNzU1NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTk1ZDIwMTQwNjEyYjQyMjdkNDM1MWI1YTRjZmY4MWQ4NDE3YWVjYTZjYzk1MDk2NjJiY2RkNDdjNGU3MDY4NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzU3Mzg3NGU2OTU0YTY1N2MxMmY3ZWFmM2QxNGZmM2UzNTcyODg1YTBlNzdjY2ZkZTM1YjYzZWE5ZmY4YmVjZCJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-22T12:14:55.548Z"
+  }
+}

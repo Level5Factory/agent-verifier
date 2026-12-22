@@ -1,0 +1,8 @@
+# AI-XF: what this wiki is, for tools that read several wikis together.
+# Specification: https://github.com/DavidROliverBA/ai-xf-format
+ai-xf: "0.6"
+name: agent-verifier
+# Other wikis link here by this name, so it never changes.
+namespace: agent-verifier
+description: What agent-verifier is, how it is designed, and how to change it. Use it before you read or change the design, the roadmap or the workflows.
+conformance: 2

@@ -9,6 +9,8 @@ agent-verifier adds verification and validation to the workflow of any AI agent,
 
 The design comes before any code: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), and the work ahead in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
+For a short way in, start with the wiki: [`openwiki/quickstart.md`](openwiki/quickstart.md).
+
 ## Licence
 
 Licensed under either of
