@@ -21,14 +21,20 @@ PLAIN = re.compile(r'[\w \-/@#%&=~:;,<>!"\']+', re.A)     # a term that means ju
 
 
 def listed(variable=VARIABLE):
-    """The terms of every file that the variable names. An OSError or a ValueError when a file cannot be used."""
+    """The terms of every file that the variable names. ValueError when a file cannot be used. It gives neither the file's
+    name nor its text, as both can hold what is private."""
     out = []
-    for path in filter(None, os.environ.get(variable, '').split(os.pathsep)):
-        with open(path, 'rb') as f:
-            data = tomllib.load(f)
+    for n, path in enumerate(filter(None, os.environ.get(variable, '').split(os.pathsep)), 1):
+        try:
+            with open(path, 'rb') as f:
+                data = tomllib.load(f)
+        except OSError as e:
+            raise ValueError('file %d that %s names cannot be read: %s' % (n, variable, e.strerror)) from None
+        except ValueError:
+            raise ValueError('file %d that %s names is not TOML' % (n, variable)) from None
         terms = data.get('terms')
         if set(data) != {'terms'} or not isinstance(terms, list) or not all(isinstance(t, str) for t in terms):
-            raise ValueError('a file that %s names must hold one list of strings, `terms`' % variable)
+            raise ValueError('file %d that %s names must hold one list of strings, `terms`' % (n, variable))
         out += terms
     return out
 
@@ -39,8 +45,8 @@ def checks(s):
     for n, term in enumerate(terms, 1):
         try:
             patterns.append((n, re.compile(term, re.I), term.lower() if PLAIN.fullmatch(term) else ''))
-        except re.error as e:
-            raise ValueError('term %d is not a regular expression: %s' % (n, e)) from None
+        except re.error as e:           # its message can quote the term
+            raise ValueError('term %d is not a regular expression, from its sign %d on' % (n, (e.pos or 0) + 1)) from None
         if patterns[-1][1].search(''):
             raise ValueError('term %d matches an empty text, so it would match everything' % n)
 

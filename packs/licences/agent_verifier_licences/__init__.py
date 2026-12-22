@@ -98,9 +98,10 @@ def _python(specs):
 
 def _built(d):
     """(what it lists, the files that setuptools takes the list from) for each list that pyproject.toml leaves to the build."""
-    given = d.get('tool', {}).get('setuptools', {}).get('dynamic', {})
+    tool = d.get('tool', {})
+    given = tool.get('setuptools', {}).get('dynamic', {})
     for what in ('dependencies', 'optional-dependencies'):
-        if what in d.get('project', {}).get('dynamic', []):
+        if what in d.get('project', {}).get('dynamic', []) and not tool.get('poetry', {}).get('dependencies'):     # poetry's are read
             tables = [given.get(what, {})] if what == 'dependencies' else list(given.get(what, {}).values())
             files = [t.get('file', []) for t in tables]
             yield what, [x for f in files for x in ([f] if isinstance(f, str) else f)]
@@ -114,6 +115,7 @@ def _pyproject(text):
     poetry = tool.get('poetry', {})
     groups = [*project.get('optional-dependencies', {}).values(), *d.get('dependency-groups', {}).values(),
               *tool.get('pdm', {}).get('dev-dependencies', {}).values(), tool.get('uv', {}).get('dev-dependencies', []),
+              *(e.get(k, []) for e in tool.get('hatch', {}).get('envs', {}).values() for k in ('dependencies', 'extra-dependencies')),
               *(t.get('dependencies', {}) for t in [poetry, *poetry.get('group', {}).values()]), poetry.get('dev-dependencies', {})]
     for group in groups:                                # a list of requirements, or poetry's table from names to versions
         specs += [x for x in group if not isinstance(x, dict) and not (isinstance(group, dict) and x == 'python')]
@@ -316,6 +318,9 @@ FIXTURES = [
     Fixture('licences.dependencies', True, _change('pyproject.toml', '[project]\ndynamic = ["dependencies"]\n[tool.setuptools.dynamic]\n'
                                                    'dependencies = {file = ["needs.txt"]}\n', 'needs.txt'), KNOWN),
     Fixture('licences.dependencies', True, _change('pyproject.toml', '[tool.poetry.group.dev.dependencies]\nunheard-of = "1"\n'), KNOWN),
+    Fixture('licences.dependencies', True, _change('pyproject.toml', '[tool.hatch.envs.dev]\ndependencies = ["unheard-of"]\n'), KNOWN),
+    Fixture('licences.dependencies', False, _change('pyproject.toml', '[project]\ndynamic = ["dependencies"]\n[tool.poetry.dependencies]\n'
+                                                    'left-pad-py = "1"\n'), KNOWN),
     Fixture('licences.dependencies', True, _change('package.json', '{"dependencies": {"tidy": "npm:@big/untidy@1"}}'), KNOWN),
     Fixture('licences.dependencies', True, Input('change', (), unread=('requirements.txt',)), KNOWN),
     Fixture('licences.dependencies', False, _change('requirements.txt', '-r requirements-more.txt\n-e .\n--no-index\n'

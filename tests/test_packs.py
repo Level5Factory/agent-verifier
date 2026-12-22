@@ -73,7 +73,7 @@ def test_a_repository_without_the_named_files_is_not_passed(name):
     assert plan(Input('change', (Part('soup.py', ''),), tree=frozenset(['soup.py', 'AGENTS.md']))).outcome() == 'pass'
 
 
-UNITS = ['1,', '9', '[', '](', '](x', '```a\n', '~~~\n', '\n', ' ', '\t\n', '# ', '"', '| ', '- ', 'a. ', '1 tests ', '1 tests: 1 passed, ', '`a/',
+UNITS = ['1,', '(', '[a', '](<', '](a(', '[a]: ', '9', '[', '](', '](x', '```a\n', '~~~\n', '\n', ' ', '\t\n', '# ', '"', '| ', '- ', 'a. ', '1 tests ', '1 tests: 1 passed, ', '`a/',
          '../', '/* ', 'GNU ', 'SPDX-License-Identifier: ', 'SPDX-License-Identifier: ' + '(', 'import a, ', 'import \\\n', 'from a ', ':', ';import ']
 
 
@@ -85,6 +85,17 @@ def test_no_text_takes_long(name):
         start = time.perf_counter()
         plan(Input('change', (Part(name, unit * (40_000 // len(unit))),), tree=frozenset([name])))
         assert time.perf_counter() - start < 1, unit            # most take a few milliseconds
+
+
+@pytest.mark.parametrize('text', [None, 'blue heron', 'terms = ["(blue heron"]', 'terms = ["(?P=blue_heron)"]', 'blue_heron = []'])
+def test_a_list_of_terms_that_cannot_be_used_is_not_quoted(tmp_path, monkeypatch, text):
+    path = tmp_path / 'blue-heron.toml'
+    if text is not None:
+        path.write_text(text)
+    monkeypatch.setenv('AGENT_VERIFIER_DISCLOSURE', str(path))
+    with pytest.raises(ext.PackError) as e:
+        ext.checks_of(ext.find('disclosure', folder('disclosure')))
+    assert 'blue' not in str(e.value)
 
 
 def test_prose_is_reported_on_its_own_line():

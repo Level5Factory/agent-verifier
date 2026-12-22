@@ -59,7 +59,25 @@ An empty input is never a pass, because whatever was to write it may have failed
 
 A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link and a submodule are not checked. The output names each one, and the run can still pass.
 
-## 2. The packs here
+## 2. Write a pack
+
+1. Copy `templates/pack/`, and put your pack's name in place of `my-pack` and `my_pack`.
+2. Write the checks. A check is a function from an `Input` to its `Finding`s. It reads no file and runs no command: what it needs is in the input. `src/agent_verifier/model.py` describes the records.
+3. Name each check `<pack>.<rule>`, and give it:
+   - the surfaces it reads: `change`, `push` or `message`;
+   - its level: a new rule starts at `SHADOW` or `WARN`, until its false alarms are known;
+   - `needs`, if it must see files that a change leaves alone. The check then gets them as parts whose `before` equals their text, and no other check gets them.
+
+   A file that could not be read is named in the input's `unread`, and not among its parts. A check that is about such a file finds nothing in it, so it should say so, with a finding or an exception.
+4. List every setting with its default. A value must have the type of its default, and an unknown setting is refused.
+5. Give every check a fixture that it must find something in, and one that it must not. `verify test` fails on a check that lacks either one.
+6. Keep the pack in your repository with `path = "..."` under `[pack.<name>]`, or install it: the entry point in `pyproject.toml` makes it known.
+
+A check that cannot do its work raises an exception. The run then ends as "could not check", which is never a pass.
+
+**Versions.** A pack states the version of the interface it was written for, now `(1, 0)`. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
+
+## 3. The packs here
 
 Each is a distribution of its own under `packs/`. The top of its module says what each check does.
 
@@ -77,30 +95,12 @@ The three files that `guidance` and `records` come from left prompt-engineering 
 A check that is told nothing to look for never passes for one that looked:
 - `records.numbering`, `records.copies` and `git-safety.history` exist only where `series`, `copies` and `roots` say what to look at, and `git-safety.branches` only where something is protected.
 - A setting that can match nothing is refused, such as `./docs/*.md` for a file or `refs/heads/main` for a branch.
-- A run ends as "could not check" when `disclosure` has no terms, when `guidance` or `records` finds no file named as `documents` says, and when `plans` has no `files`, a pattern that matches none, or documents in which no row is a goal.
+- A run ends as "could not check" when `disclosure` has no terms, when `guidance` finds no file named as `documents` says and `records` none that it can read, and when `plans` has no `files`, a pattern that matches none, or documents in which no row is a goal.
 
 Known limits:
-- `licences` reads no licence itself. It holds a project to the licences that someone read and wrote down, and it does not notice when a new version changes its licence. It reads the manifests that the top of its module names, and no other kind. It does not read lock files, so it does not see what a dependency itself depends on. A constraint file (`-c`) installs nothing, so it is not looked at.
-- `licences.imports` takes a module for the project's own when Python could find it from a folder above the file that imports it, or from the folders that `roots` names there. It cannot see into a link or a submodule of the module's name, and takes it for the project's own too.
+- `licences` reads no licence itself. It holds a project to the licences that someone read and wrote down, and it does not notice when a new version changes its licence. It reads the manifests that the top of its module names, and no other kind. In `pyproject.toml` it knows the standard tables and those of setuptools, poetry, pdm, uv and hatch. It does not read lock files, so it does not see what a dependency itself depends on. A constraint file (`-c`) installs nothing, so it is not looked at.
+- `licences.imports` reads import statements only. It takes a module for the project's own when Python could find it from a folder above the file that imports it, or from the folders that `roots` names there. It cannot see into a link or a submodule of the module's name, and takes it for the project's own too.
 - `records.totals` knows lines such as "12 tests: 9 passed, 1 failed, 2 skipped". It leaves a line alone that goes on with a part of a kind it does not know. Neither `totals` nor `series` tells you that its pattern fits no line.
-- `licences.notices` reads a licence tag to the end of its line or its comment, as SPDX does, so the tag holds the expression and nothing else.
+- `licences.notices` finds a notice by the full name of its licence, such as "GNU General Public License", and not by "GPL" alone. It reads a licence tag to the end of its line or its comment, as SPDX does, so the tag holds the expression and nothing else. For a source file that cannot be read, `licences.notices` and `licences.imports` leave it to the run to name it.
 - `disclosure` finds the terms it is given, on one line at a time. It cannot see that a text resembles something private. It hides a file's name in its own findings, but the run still names each file that could not be read.
 - `git-safety` runs in the clone that pushes, so whoever skips the hook skips the check. It does not read an agent's shell commands yet (V6).
-
-## 3. Write a pack
-
-1. Copy `templates/pack/`, and put your pack's name in place of `my-pack` and `my_pack`.
-2. Write the checks. A check is a function from an `Input` to its `Finding`s. It reads no file and runs no command: what it needs is in the input. `src/agent_verifier/model.py` describes the records.
-3. Name each check `<pack>.<rule>`, and give it:
-   - the surfaces it reads: `change`, `push` or `message`;
-   - its level: a new rule starts at `SHADOW` or `WARN`, until its false alarms are known;
-   - `needs`, if it must see files that a change leaves alone. The check then gets them as parts whose `before` equals their text, and no other check gets them.
-
-   A file that could not be read is named in the input's `unread`, and not among its parts. A check that is about such a file finds nothing in it, so it should say so, with a finding or an exception.
-4. List every setting with its default. A value must have the type of its default, and an unknown setting is refused.
-5. Give every check a fixture that it must find something in, and one that it must not. `verify test` fails on a check that lacks either one.
-6. Keep the pack in your repository with `path = "..."` under `[pack.<name>]`, or install it: the entry point in `pyproject.toml` makes it known.
-
-A check that cannot do its work raises an exception. The run then ends as "could not check", which is never a pass.
-
-**Versions.** A pack states the version of the interface it was written for, now `(1, 0)`. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.

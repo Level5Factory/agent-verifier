@@ -35,12 +35,19 @@ def checks(s):
         raise ValueError('documents: %s' % (', '.join(idle(s['documents'])) + ' matches no file' if s['documents'] else 'name a file'))
 
     def documents(i):
-        """The messages, and the files named so. LookupError when a repository has none."""
-        if i.surface == 'change' and not any(matches(x, s['documents']) for x in {p.name for p in i.parts if p.kind == 'file'} | i.tree):
-            raise LookupError('no file is named %s (see [pack.records] settings.documents)' % ' or '.join(s['documents']))
+        """The messages, and the files named so. LookupError when a repository has none that can be read."""
+        there = ({p.name for p in i.parts if p.kind == 'file'} | i.tree) - set(i.unread)
+        if i.surface == 'change' and not any(matches(x, s['documents']) for x in there):
+            raise LookupError('no file that can be read is named %s (see [pack.records] settings.documents)' % ' or '.join(s['documents']))
         return [p for p in i.parts if p.kind == 'message' or p.kind == 'file' and matches(p.name, s['documents'])]
 
+    def unread(i, rule):
+        """At `warn`, because the text of a link is often read under its own name."""
+        return [Finding(rule, x, 'this record cannot be read: it is a link, too large or no text', level=WARN)
+                for x in i.unread if matches(x, s['documents'])]
+
     def totals(i):
+        yield from unread(i, 'records.totals')
         for p in documents(i):
             for pattern in totals_:
                 for m in pattern.finditer(p.text):
@@ -52,6 +59,7 @@ def checks(s):
                             p.text.count('\n', 0, m.start()) + 1)
 
     def numbering(i):
+        yield from unread(i, 'records.numbering')
         for p in documents(i):
             for pattern in series:
                 last = 0
@@ -86,7 +94,10 @@ def _doc(text, *more):
 
 LOAVES, PAIR = {'series': [r'^Loaf (\d+):']}, {'copies': [['bread.txt', 'log.md']]}
 BREAD = Part('bread.txt', 'Flour, water, salt.\n')
+LINK = Input('change', (Part('log.md', 'Rye\n'),), unread=('old.md',))
 FIXTURES = [
+    Fixture('records.totals', True, LINK),
+    Fixture('records.numbering', True, LINK, LOAVES),
     Fixture('records.totals', True, _doc('Result: 12 tests: 9 passed, 1 failed')),
     Fixture('records.totals', True, Input('message', (Part('reply', '1,200 checks — 1,199 PASS, 2 WARN, 0 FAIL', 'message'),))),
     Fixture('records.totals', False, _doc('1,200 checks — 1,198 PASS, 2 WARN, 0 FAIL\n12 tests: 9 passed, 1 failed, 2 skipped\n')),

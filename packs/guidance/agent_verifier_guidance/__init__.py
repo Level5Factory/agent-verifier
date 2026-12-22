@@ -11,12 +11,14 @@ for, because a short one is often said again in other words.
 A guidance file that cannot be read is a finding, and where no file is named as `documents` says, the checks could not look."""
 import posixpath
 import re
+from urllib.parse import unquote
 
 from agent_verifier import WARN, Check, Finding, Fixture, Input, Pack, Part
 from agent_verifier.match import idle, matches
 
 FENCE = re.compile(r'[ \t]*(`{3,}|~{3,})(.*)')
-LINK = re.compile(r'\]\(\s*<?([^)\s>]{1,1000})')           # bounded, so that a long line of signs is still read in one go
+# In the text, or as a definition: [words]: path. Bounded, so that a long line of signs is still read in one go.
+LINK = re.compile(r'(?:\]\(|^ {0,3}\[[^\]]{1,200}\]:)\s{0,9}(?:<([^>]{1,1000})>|((?:[^()\s<>]|\([^()\s]{0,200}\)){1,1000}))')
 CODE = re.compile(r'`([^`\s]+)`')
 PATH = re.compile(r'(?:\.{0,2}/)?[\w.@-]+(?:/[\w.@-]+)*/?')
 WORD = re.compile(r'\w')
@@ -106,14 +108,15 @@ def checks(s):
             for n, line in enumerate(without_code(p.text).splitlines(), 1):
                 if past and past.search(line):
                     continue                    # it says itself that the path is gone
-                links = [m.group(1).split('#')[0].split('?')[0] for m in LINK.finditer(line)]
+                links = [unquote((m.group(1) or m.group(2)).split('#')[0].split('?')[0]) for m in LINK.finditer(line)]
                 links = [x for x in links if x and not re.match(r'[a-z][a-z0-9+.-]*:|//', x, re.I)]
                 codes = [m.group(1) for m in CODE.finditer(line)]
                 codes = [x for x in codes if PATH.fullmatch(x) and '/' in x.strip('/')
                          and (x.endswith('/') or re.search(r'\.[a-z]\w{0,4}$', x))]
                 for x in dict.fromkeys(links + codes):
                     from_here, from_top = posixpath.normpath(posixpath.join(folder, x)), posixpath.normpath(x.lstrip('/'))
-                    if not reachable(from_here) and not reachable(from_top):
+                    # seen from the top, a path that climbs would always lead out of the repository, and so be excused
+                    if not reachable(from_here) and (from_top.startswith('..') or not reachable(from_top)):
                         yield Finding('guidance.references', p.name, '%s leads nowhere' % x,
                                       'correct the path, or say in the same line that it is gone', n)
 
@@ -155,8 +158,8 @@ RULE = 'Water the tomatoes in the morning, before the sun reaches the greenhouse
 LONG = ' '.join(['water'] * 41) + '.'
 
 
-def _guide(text, before=None, *more, tree=()):
-    return Input('change', (Part('AGENTS.md', text, before=before), *more), tree=frozenset(('AGENTS.md', *tree)))
+def _guide(text, before=None, *more, tree=(), name='AGENTS.md'):
+    return Input('change', (Part(name, text, before=before), *more), tree=frozenset((name, *tree)))
 
 
 GONE = Input('change', (), tree=frozenset(['AGENTS.md']), unread=('AGENTS.md',))      # say, a link has taken its place
@@ -164,6 +167,13 @@ FIXTURES = [
     *[Fixture('guidance.' + x, True, GONE) for x in ('references', 'losses', 'prose')],
     Fixture('guidance.references', True, _guide('Read [the plan](docs/plan.md).')),
     Fixture('guidance.references', True, _guide('Read `docs/plan.md`.')),
+    Fixture('guidance.references', True, _guide('[x](../missing.md)', name='docs/AGENTS.md')),
+    Fixture('guidance.references', True, _guide('`beds/../../missing.md`', name='docs/AGENTS.md')),
+    Fixture('guidance.references', False, _guide('[x](../plan.md), [y](docs/beds.md), [z](/plan.md), [w](../../other/plan.md)',
+                                                 tree=['plan.md', 'docs/beds.md'], name='docs/AGENTS.md')),
+    Fixture('guidance.references', True, _guide('Read [the plan].\n\n[the plan]: docs/plan.md')),
+    Fixture('guidance.references', False, _guide('[a](<my plan.md>), [b](my%20plan.md "The plan"), [c](plan_(new).md)\n[d]: my%20plan.md',
+                                                 tree=['my plan.md', 'plan_(new).md'])),
     Fixture('guidance.references', True, _guide('![The beds](docs/beds.png)')),
     Fixture('guidance.references', True, _guide('```\n[x](docs/plan.md)\n')),
     Fixture('guidance.references', False, _guide('````\n```\n[x](docs/plan.md)\n```\n[y](docs/plan.md)\n````\n')),
