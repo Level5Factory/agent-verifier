@@ -203,31 +203,31 @@ def repository(root='.', event=''):
 
 def change(root='.', base='main', event='', needs=(), branch=None):
     """What the current branch would add to `base`: each changed file as it stands with the text it replaces, each commit
-    message, and the branch's name. A deleted file has an empty text, and one that was not text leaves nothing to look
-    at. What is not text is named in `unread`. The files that match `needs` and have not changed are in `still` and
-    `still_unread`, and the text that each replaces is its own. `branch` is the branch's name, which must be given where HEAD is detached."""
+    message, and the branch's name. A deleted file has an empty text and is not in the tree. What is not text is named in
+    `unread`. The files that match `needs` and have not changed are in `still` and `still_unread`, and the text that each
+    replaces is its own. `branch` is the branch's name, which must be given where HEAD is detached."""
     start = _git(root, 'merge-base', base, 'HEAD').strip()
     branch = _branch(root, branch)
     files, tree = _standing(root)
     changed = {name for name, entry in files.items() if entry is None}
     # both the working tree and what git keeps, as .gitattributes can make a changed text look unchanged in the first
     changed |= {name for more in ((), ('--cached',)) for name in _names(root, 'diff', *DIFF, *more, start)}
-    old = {name: entry for name, entry in _entries(root, 'ls-tree', '-r', '-z', start).items() if name in changed and _file(entry)}
-    stored = _stored(root, [entry[1] for entry in old.values()])
+    old = {name: entry for name, entry in _entries(root, 'ls-tree', '-r', '-z', start).items() if name in changed}
+    stored = _stored(root, [entry[1] for entry in old.values() if _file(entry)])
     wanted = sorted(name for name in files if name not in changed and matches(_shown(name), needs))
     texts = _texts(root, {name: entry for name, entry in files.items() if name in changed or name in wanted})
     parts, unread = [], []
     for name in sorted(changed):
-        before = stored[old[name][1]] if name in old else None
+        before = stored[old[name][1]] if _file(old.get(name)) else None
         text = texts.get(name)
         if text is not None:
             parts.append(Part(_shown(name), text, before=before))
         elif name in texts:
             unread.append(_shown(name))
-        elif before is not None:                        # deleted, or a folder has taken its place
+        elif name in old:                               # deleted, or a folder has taken its place
             parts.append(Part(_shown(name), '', before=before))
     commits = [Part('commit %s' % sha[:9], text, kind='commit') for sha, text in _said(root, '%s..HEAD' % start)]
-    if not changed and not commits:                     # as when a build server took the wrong commit
+    if not (parts or unread or commits):                # as when a build server took the wrong commit
         raise Empty('the branch %s adds no file and no commit to %s' % (branch, base))
     parts += commits
     parts.append(Part('branch', branch, kind='branch'))

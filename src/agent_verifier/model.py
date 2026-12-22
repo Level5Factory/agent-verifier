@@ -19,7 +19,7 @@ def level_number(name):
 
 @dataclass(frozen=True, slots=True)
 class Part:
-    """A named text. `before` is the text it replaces: None when there is none, or when it is not known."""
+    """A named text. `before` is the text it replaces: None when there is none, or when it was not text."""
     name: str
     text: str
     kind: str = 'file'

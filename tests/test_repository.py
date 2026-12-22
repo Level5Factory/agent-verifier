@@ -129,7 +129,8 @@ def test_a_submodule(repo):
     repo.git('add', 'swapped')
     repo.git('commit', '-q', '-m', 'Take two out')
     i = repository.change(str(repo.path))
-    assert files(i) == {'swapped': ('Salt\n', None)} and i.unread == ('new',)
+    assert files(i) == {'gone': ('', None), 'swapped': ('Salt\n', None)} and i.unread == ('new',)
+    assert 'gone' not in i.tree
     assert repository.repository(str(repo.path)).unread == ('new',)
 
 
@@ -150,6 +151,20 @@ def test_a_file_that_gives_way_to_a_folder(repo):
     for _ in range(2):                                  # before it is committed, and after
         assert files(repository.change(str(repo.path))) == {'old.md': ('', 'Old\n'), 'old.md/new.md': ('New\n', None)}
         repo.commit('Swap')
+
+
+def test_a_deleted_file_that_was_not_text(repo):
+    repo.write('photo.png', b'\0')
+    repo.commit('Add a photo')
+    repo.git('checkout', '-q', '-b', 'lunch')
+    repo.write('passing.md', 'Salt\n')
+    repo.git('add', 'passing.md')
+    (repo.path / 'passing.md').unlink()                 # added and taken away again, which is no change at all
+    with pytest.raises(repository.Empty):
+        repository.change(str(repo.path))
+    (repo.path / 'photo.png').unlink()
+    i = repository.change(str(repo.path))
+    assert files(i) == {'photo.png': ('', None)} and i.unread == () and 'photo.png' not in i.tree
 
 
 def test_a_deleted_file_is_not_in_the_tree(repo):
