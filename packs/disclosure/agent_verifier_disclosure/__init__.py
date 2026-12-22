@@ -70,6 +70,8 @@ def read(name, lines):
         line, which = unicodedata.normalize('NFC', line.strip()), '%s, line %d' % (name, n)
         if not line or line.startswith('#'):
             continue
+        if re.match(r'\w+\s*=\s*\[', line):          # it would be a term that is never found
+            raise ValueError('%s is TOML, and a list is a plain text with one term on each line' % which)
         word, colon, rest = line.partition(':')
         if not colon or word.lower() not in ('re', 'zone', 'author', 'private'):
             word, rest = '', line
@@ -195,13 +197,14 @@ def checks(s):
             for name in dict.fromkeys(p.name for p in i.parts if p.kind == 'data' and (p.name, p.commit) not in clean and not matches(p.name, s['seen'])):
                 yield replace(found(name, 'it is no plain text, so a listed term in it can be missed', LOOK), level=WARN)
         for p in (p for p in i.parts if p.kind != 'output'):            # what a tool gives comes in, and does not go out
-            text, before = even(p.text), None
-            for data in (text, even(p.text.replace('\0', ''))) if '\0' in text else (text,):    # some write a zero beside each letter
-                for line, which, words, whole in hits(data, here):
-                    before = before or Before(p.before or '')
+            for zero in ('', '\0') if '\0' in p.text else ('',):         # some write one beside each letter
+                (text, old), before = (x.replace(zero, '') if zero else x for x in (p.text, p.before or '')), None
+                for line, which, words, whole in hits(even(text), here):
+                    before = before or Before(old)
                     if not before.has(whole):
-                        yield found(p.name, 'a listed term is %s: %s' % (PLACES.get(p.kind, 'here'), told(which, words)),
-                                    SAY, line, within(p.commit) if p.kind in ('file', 'data') else '')
+                        f = found(p.name, 'a listed term is %s: %s' % (PLACES.get(p.kind, 'here'), told(which, words)),
+                                  SAY, line, within(p.commit) if p.kind in ('file', 'data') else '')
+                        yield replace(f, hides=p.text) if p.kind == 'branch' and not s['show'] else f       # another check can name it
 
     def people(i):
         for x in (x for x in lists if x.holds(i.to)):

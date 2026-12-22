@@ -11,7 +11,7 @@ import unicodedata
 
 import pytest
 
-from agent_verifier import ENFORCE, WARN, Input, Part, all_, cli, compile_plan, config, ext, fixtures, output
+from agent_verifier import ENFORCE, WARN, Finding, Input, Part, Report, all_, cli, compile_plan, config, ext, fixtures, output
 from agent_verifier.edge import repository
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -215,7 +215,7 @@ def test_the_terms_come_from_every_file_that_the_variable_names(tmp_path, monkey
 @pytest.mark.parametrize(('text', 'why'), [
     (None, 'cannot be read'), (b'blue heron\xe9', 'not in UTF-8'), ('# blue heron', 'asks for nothing'), ('re:(blue heron', 'line 1 .* sign 1 '),
     ('x\nre:(?P=blue_heron)', 'line 2 .* sign 5 '), ('re:(blue heron)*', 'line 1 matches an empty text'), ('blue heron # x', 'line 1 has a comment'),
-    ('blue:\nauthor:(blue', 'line 2 is not a regular'), ('zone:', 'line 1 is empty after zone:'), ('private:blue', 'line 1 needs an owner')])
+    ('blue:\nauthor:(blue', 'line 2 is not a regular'), ('terms = ["blue heron"]', 'line 1 is TOML'), ('zone:', 'line 1 is empty after zone:'), ('private:blue', 'line 1 needs an owner')])
 def test_a_list_of_terms_that_cannot_be_used_is_not_quoted(tmp_path, monkeypatch, text, why):
     path = tmp_path / 'blue-heron.txt'
     if text is not None:
@@ -352,6 +352,32 @@ def test_nothing_that_the_command_says_names_a_hidden_file(kitchen, capsys, monk
     kitchen('commit', '-qm', 'Add a picture')
     code, said = push(kitchen, capsys, monkeypatch, '--format', form)
     assert code == 1 and 'heron' not in said and '(hidden)' in said and 'nobody looked' in said
+
+
+def test_no_other_check_names_a_branch_with_a_term(kitchen, capsys, monkeypatch):
+    (kitchen.root.parent / 'verifier.toml').write_text('[pack.disclosure]\npath = "disclosure"\n[pack.git-safety]\npath = "git-safety"\n'
+                                                       '[pack.git-safety.settings]\nprotected = ["blue-heron"]\n[suite.pre-push]\nall = ["disclosure", "git-safety"]\n')
+    (kitchen.root.parent / 'git-safety').symlink_to(folder('git-safety'))
+    kitchen('commit', '-q', '--allow-empty', '-m', 'x')
+    monkeypatch.setattr('sys.stdin', io.StringIO('x %s refs/heads/blue-heron %s\n' % (kitchen('rev-parse', 'HEAD'), 'ab' * 20)))
+    code = cli.main(['--root', str(kitchen.root), '--config', str(kitchen.root.parent), 'run', 'pre-push', '--push', 'x', str(kitchen.root.parent / 'there')])
+    said = ''.join(capsys.readouterr())
+    assert code == 1 and 'git-safety' in said and 'refs/heads/(hidden)' in said and 'heron' not in said
+
+
+def test_many_names_are_hidden_fast():
+    findings = [Finding('t.x', 'blue-heron/%d.md' % n, 'x', hides='blue-heron/%d.md' % n) for n in range(4000)]
+    start = time.perf_counter()
+    report, _ = output.without_hidden(Report(findings=findings))
+    assert {f.where for f in report.findings} == {'(hidden)'} and time.perf_counter() - start < 2
+
+
+@pytest.mark.parametrize('zero', ['', '\0'])
+def test_a_term_that_was_there_before_is_not_new_in_a_file_with_zeros(zero):
+    checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['blue heron'], 'required': False, 'seen': ['a']})
+    old, new = (zero.join(x) + zero for x in ('Soup\nBlue Heron\n', 'Bread\nBlue Heron\n'))
+    found = [len(compile_plan(*checks)(Input('commits', (Part('a', new, 'data', before),), to='x')).findings) for before in (None, old)]
+    assert found == [1, 0]
 
 
 def test_what_an_agent_posts_is_held_to_the_list_and_not_quoted(kitchen):

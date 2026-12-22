@@ -39,13 +39,13 @@ def _name(text):
 
 def without_hidden(report, unread=()):
     """The report and the names of what was not read, without the names that a finding hides, whoever wrote them down."""
-    names = sorted({f.hides for f in report.findings if f.hides}, key=len, reverse=True)
+    names = {form for f in report.findings if f.hides for form in (f.hides, plain(f.hides), repr(f.hides)[1:-1])}
+    if not names:
+        return report, tuple(unread)
+    any_name = re.compile('|'.join(map(re.escape, sorted(names, key=len, reverse=True))))
 
     def clean(text):
-        for name in names:
-            for form in (name, plain(name), repr(name)[1:-1]):
-                text = text.replace(form, '(hidden)')
-        return text
+        return any_name.sub('(hidden)', text)
     found = [replace(f, where=clean(f.where), why=clean(f.why), fix=clean(f.fix), hides='') for f in report.findings]
     return replace(report, findings=found, errors=[(check, clean(e)) for check, e in report.errors]), tuple(map(clean, unread))
 
