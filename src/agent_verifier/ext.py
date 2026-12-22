@@ -10,7 +10,7 @@ from typing import Any
 from agent_verifier.check import Check, told
 from agent_verifier.model import Input
 
-INTERFACE = (1, 1)
+INTERFACE = (1, 2)
 GROUP = 'agent_verifier.packs'
 
 

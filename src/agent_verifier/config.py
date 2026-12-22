@@ -18,7 +18,8 @@ An item is a name, or a table with one of: `all`, `gate`, `first` (lists of item
 (an item). `when` takes `event` (the name of a suite), `surface`, `path`, `kind` and `tool` (the name of a tool that an agent calls, as
 its harness spells it, or a pattern such as `mail_*`, where `*` crosses a slash too), and holds when each one given matches. Its item then sees the
 whole input, not only what matched. `each = "part"` runs its item on one part at a time. For both, a file that could not
-be read counts too, and one that only comes because a check `needs` it does not."""
+be read counts too, and one that only comes because a check `needs` it does not. What a push does to its refs and the commits
+that it sends are two inputs. Each goes through `gate` and `first` by itself."""
 import os
 import tomllib
 from dataclasses import dataclass, field, replace
@@ -115,7 +116,7 @@ def _condition(table, where, events):
             return False
         if 'path' in want and i.surface == 'tool':      # to answer no would skip the item, and nobody would notice
             raise ValueError('a guard by path cannot tell yet which files a tool call is about')
-        names = [p.name for p in i.parts if i.surface != 'change' or p.kind == 'file']      # a commit and a branch have no path
+        names = [p.name for p in i.parts if i.surface not in ('change', 'commits') or p.kind in ('file', 'data')]        # a commit and a branch have no path
         return (('path' not in want or any(matches(name, want['path']) for name in (*names, *i.unread)))
                 and ('kind' not in want or any(kind in want['kind'] for kind in (*(p.kind for p in i.parts), *('file' for _ in i.unread)))))
     return holds

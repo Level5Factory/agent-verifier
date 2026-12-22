@@ -1,11 +1,12 @@
 """The laws of the combinators, on suites and inputs made at random from fixed seeds."""
 import random
 import time
+from dataclasses import replace
 
 import pytest
 
-from agent_verifier import ASK, ENFORCE, SHADOW, WARN, Check, Finding, Input, Part, all_, at, compile_plan, each, empty, first, gate, when
-from agent_verifier.compose import All, as_written, normal
+from agent_verifier import ASK, ENFORCE, SHADOW, WARN, Check, Finding, Input, Part, Report, all_, at, compile_plan, each, empty, first, gate, when
+from agent_verifier.compose import All, as_written, normal, over
 
 CHANGE = frozenset({'change'})
 
@@ -13,7 +14,7 @@ CHANGE = frozenset({'change'})
 def word(name, level):
     def run(i):
         return [Finding('t.' + name, p.name, 'has ' + name, level=level) for p in i.parts if name in p.text]
-    return Check('t.' + name, run, CHANGE)
+    return Check('t.' + name, run, CHANGE, alone=True)
 
 
 def broken(i):
@@ -21,7 +22,7 @@ def broken(i):
 
 
 LEAVES = [word('a', SHADOW), word('b', WARN), word('c', ASK), word('d', ENFORCE), word('e', ENFORCE),
-          Check('t.broken', broken, CHANGE), Check('t.other', lambda i: [], frozenset({'message'}))]
+          Check('t.broken', broken, CHANGE, alone=True), Check('t.other', lambda i: [], frozenset({'message'}))]
 
 
 def has(letter):
@@ -197,3 +198,46 @@ def test_what_is_no_check_is_refused():
     for level in ('enforce', -1, 4):
         with pytest.raises(ValueError, match='is not a level'):
             Check('t.x', broken, CHANGE, level=level)
+
+
+def names(*wanted):
+    return lambda i: any(p.name in wanted for p in i.parts)
+
+
+def test_a_whole_in_pieces_gets_the_report_of_the_whole(monkeypatch):
+    monkeypatch.setitem(globals(), 'GUARDS', [names('f0'), names('f1', 'f3'), lambda i: names('f0')(i) and names('f2')(i), broken])
+    r, seen = random.Random(11), set()
+    for _ in range(1500):
+        a, i, cuts = suite(r), change(r), r.sample(range(1, 4), 2)
+        pieces = [replace(i, parts=i.parts[x:y], piece=True) for x, y in zip([0, *sorted(cuts)], [*sorted(cuts), None], strict=True) if i.parts[x:y]]
+        got, want = over(a, pieces or [i]), compile_plan(a)(i)
+        assert got == want, (a, i, pieces)
+        seen.add((len(pieces), want.outcome()))
+    assert len(seen) > 6
+
+
+def test_a_check_that_compares_parts_does_not_pass_a_push_in_pieces():
+    def run(i):
+        return [Finding('t.both', 'here', 'has both')] if {'a', 'b'} <= {p.text for p in i.parts} else []
+    both, whole = Check('t.both', run, CHANGE), Input('change', (Part('f0', 'a'), Part('f1', 'b')))
+    pieces = [replace(whole, parts=(p,), piece=True) for p in whole.parts]
+    for a in (both, gate(both, LEAVES[0]), first(both, LEAVES[0]), at(ASK, both), each(lambda i: [Input(i.surface, i.parts)], both)):
+        assert [f.rule for f in over(a, [whole]).findings if f.rule == 't.both'] and over(a, pieces).outcome() == 'unchecked'
+    assert over(when(names('f7'), both), pieces).outcome() == 'pass'
+
+
+def test_a_check_is_for_another_kind_of_input_only_if_it_reads_none():
+    inputs = [Input('change', (Part('f0', 'x'),)), Input('message', (Part('m', 'x'),))]
+    assert [over(all_(*LEAVES[:2], LEAVES[6], *more), inputs).other for more in ((), (Check('t.push', broken, frozenset({'push'})),))] == [0, 1]
+
+
+def test_inputs_that_are_no_pieces_get_a_report_each():
+    [one, two] = [Input('change', (Part('f0', x),)) for x in 'bd']
+    either = first(when(names('f1'), LEAVES[0]), gate(LEAVES[3], LEAVES[1]))
+    assert [(f.rule, f.where) for f in over(either, [one, two]).findings] == [('t.b', 'f0'), ('t.d', 'f0')]
+    assert over(either, []) == Report()
+
+
+def test_a_guard_that_asks_for_the_text_of_a_piece_is_not_a_pass():
+    pieces = [Input('change', (Part('f0', 'd'),), piece=True)] * 2
+    assert over(when(has('d'), LEAVES[3]), pieces).outcome() == 'unchecked'
