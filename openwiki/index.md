@@ -11,7 +11,6 @@ license: MIT OR Apache-2.0
 
 # Directories
 
-- [architecture](architecture/)
 - [concepts](concepts/)
 - [operations](operations/)
 - [workflows](workflows/)

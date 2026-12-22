@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:dc2821589b3efc45c1e17b1c96d32df90b7da87f8b0450e3abb567986da140d1",
+  "pageVersion": "sha256:14475e3164e1cc0f42b070acdf57d8a84ab35897f8102db0845dba0bf5a48276",
   "claims": [
     {
-      "id": "claim_330977fcb7144e25b6aa4c6ddc67ccb3",
+      "id": "claim_d0b96b0d35e149649dd691b2e36ff7e5",
       "statement": "agent-verifier checks what an agent says and does against rules chosen in configuration, and whether the agent's work meets its purpose, for any agent in any project.",
       "evidence": [
         {
@@ -13,7 +13,7 @@
       ]
     },
     {
-      "id": "claim_b7a0b11568134eec9a076bca84b6ca56",
+      "id": "claim_a54267e721584a688fa5a91cc28895af",
       "statement": "The design comes before any code: the architecture is written for review before any code, and states that there is no code yet.",
       "evidence": [
         {
@@ -27,8 +27,8 @@
       ]
     },
     {
-      "id": "claim_d41847c85134423c8f471a3c0a987dc6",
-      "statement": "The only program in the repository is the roadmap's probe, which checks docs/ROADMAP.md against docs/roadmap/packages.json and has its own tests with planted faults.",
+      "id": "claim_4394a2445e9c49cca3da0b39279bf4dc",
+      "statement": "The roadmap's probe checks docs/ROADMAP.md against docs/roadmap/packages.json, and has its own tests with planted faults.",
       "evidence": [
         {
           "resource": "repo://docs/roadmap/check_roadmap.py#L1-L10",
@@ -41,7 +41,7 @@
       ]
     },
     {
-      "id": "claim_8802b35dac784919b3515afad1495f6d",
+      "id": "claim_f7824a8f9a014eec94cf17a4200685a0",
       "statement": "A change that puts a check into the core is refused, because every check is a pack that runs only when configuration names it.",
       "evidence": [
         {
@@ -51,7 +51,7 @@
       ]
     },
     {
-      "id": "claim_e7ec1cf1f23a41f8a4d91e67786fd729",
+      "id": "claim_53e2c0e7f3e5489f80b9d6e7e2850dda",
       "statement": "Nothing from any other project may appear in the repository's files, commit messages, branch names, issues, pull requests or comments.",
       "evidence": [
         {
@@ -63,6 +63,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T12:14:55.548Z"
+    "at": "2026-12-22T12:38:01.085Z"
   }
 }

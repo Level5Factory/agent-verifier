@@ -1,19 +1,14 @@
 ---
-type: Workflow
-id: roadmap-and-probe
+type: process
+id: workflows-roadmap-and-probe
 title: The roadmap and its probe
 description: How goals, work packages and issues fit together, how to change them, and what the probe catches. In use today.
 tags: [roadmap, planning, contributing]
 provenance:
   source: synthesis
-links:
-  - rel: references
-    to: checks-and-merging
-  - rel: references
-    to: packs-and-suites
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T12:14:55.548Z
+    at: 2026-12-22T12:38:01.085Z
 sources:
   - id: openwiki-source-cd9ba4e69e55e460553a85cc
     resource: repo://.github/workflows/checks.yml
@@ -21,7 +16,7 @@ sources:
     resource: repo://docs/ROADMAP.md
   - id: openwiki-source-8cd5c62d14fd22cf07af9d15
     resource: repo://docs/roadmap/check_roadmap.py
-generated: { by: "claude-code", at: "2026-12-22T12:14:55.548Z" }
+generated: { by: "claude-code", at: "2026-12-22T12:38:01.085Z" }
 ---
 
 # The roadmap and its probe
@@ -32,13 +27,15 @@ This page describes what is in use today.
 
 - `docs/roadmap/packages.json` is the source. It holds the goals and the work packages V1 to V31.
 - [`docs/ROADMAP.md`](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ROADMAP.md) holds two tables that are written from that file, and text that is written by hand.
-- Package V*n* is issue #*n* of the repository. The epic is issue #32.
+- Package V*n* is issue #*n* of the repository. Issue #32 is the epic, which lists all the packages.
 
-Each package names the packages it needs first. V1, a review of the design, and V19, a survey of similar tools, need nothing and can start now. The [first packs](../concepts/packs-and-suites.md) are V13, which needs V4, V6, V12 and V14.
+Each package names the packages it needs first. V1, a review of the design, and V19, a survey of similar tools, need nothing and can start now. The first general [packs](../concepts/design.md) are V13, which needs V4, V6, V12 and V14. One pack can start sooner: V7, which checks guidance files, needs only V4.
 
 ## Pick up a package
 
-Read its entry in `packages.json`, not only its title in the table. `what` says what to build, `done` when it is finished, `touches` which files it changes, and `tests` which kinds of test it needs. Every package under `needs` has to be finished first.
+Read its entry in `packages.json`, not only its title in the table. `what` says what to build, `done` when it is finished, `touches` which files it changes, and `tests` which kinds of test it needs. [Section 5 of the roadmap](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ROADMAP.md#5-tests) says what each kind measures, and which planted fault it must catch.
+
+Every package under `needs` has to be finished first, and so does everything that those packages need. A package is finished when its issue is closed. Look for an open pull request that names the issue too, because somebody may be working on it already.
 
 ## Change the roadmap
 
@@ -56,7 +53,8 @@ Read its entry in `packages.json`, not only its title in the table. `what` says 
    python3 -m pytest -q
    ```
 
-4. If a title or a track changed, change the issue's title too. Its form is `V3 (engine): ` and then the package's title. This compares every package with its issue:
+4. Change the package's issue in the same way. Its title is the number, the track and the package's title, such as `V7 (packs): Guidance lint, as a pack`. The title also stands in the epic, and in each issue that needs this package.
+5. Compare the titles of the issues with the packages. This does not look at their text:
 
    ```sh
    python3 docs/roadmap/check_roadmap.py --github Level5Factory/agent-verifier
@@ -64,11 +62,14 @@ Read its entry in `packages.json`, not only its title in the table. `what` says 
 
    It needs the GitHub command line tool, `gh`, signed in. If `gh` is not signed in, every issue is reported as missing.
 
+**A new package** has no number yet. The probe wants V1 to V*n* without a gap, and issue #32 is the epic. Settle that in an issue first.
+
 Do not edit the two tables in `docs/ROADMAP.md` by hand. The probe fails if they differ from the JSON file.
 
 ## What the probe catches
 
 - a package with a missing field, or a size other than S, M or L (without some fields, such as the title, it stops with a Python error);
+- packages that are not numbered V1 to V*n* in order;
 - a need that names no package, or a circle of needs;
 - a goal that no package covers;
 - a table that is out of date;
@@ -76,4 +77,4 @@ Do not edit the two tables in `docs/ROADMAP.md` by hand. The probe fails if they
 
 It ends with status 1 on any failure. Its tests plant faults of these kinds and expect the probe to find them.
 
-The probe also runs on every pull request, but without `--github`, so step 4 is the only comparison with the issues. See [checks and merging](../operations/checks-and-merging.md).
+The probe also runs on every pull request, but without `--github`, so step 5 is the only comparison with the issues. See [checks and merging](../operations/checks-and-merging.md).

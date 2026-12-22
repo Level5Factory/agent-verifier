@@ -1,17 +1,17 @@
 ---
-type: Runbook
-id: checks-and-merging
+type: process
+id: operations-checks-and-merging
 title: Checks and merging
-description: What a pull request needs, which checks run on it, and when it merges by itself. In use today.
+description: Which checks run on a pull request, what has to pass before it merges by itself, and where its rules are. In use today.
 tags: [ci, pull-requests, contributing]
 provenance:
   source: synthesis
 links:
   - rel: depends-on
-    to: roadmap-and-probe
+    to: workflows-roadmap-and-probe
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T12:14:55.548Z
+    at: 2026-12-22T12:38:01.085Z
 sources:
   - id: openwiki-source-cd9ba4e69e55e460553a85cc
     resource: repo://.github/workflows/checks.yml
@@ -19,19 +19,18 @@ sources:
     resource: repo://.github/workflows/review-and-merge.yml
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
-generated: { by: "claude-code", at: "2026-12-22T12:14:55.548Z" }
+  - id: openwiki-source-8963e00a520ba6fd54c2ab71
+    resource: repo://REVIEW.md
+generated: { by: "claude-code", at: "2026-12-22T12:38:01.085Z" }
 ---
 
 # Checks and merging
 
 This page describes what is in use today.
 
-## What a pull request needs
+## The rules
 
-- It closes an issue, with `Closes #n` in its description.
-- It brings in no code or dependency without a permissive licence, such as MIT, BSD, Apache-2.0 or ISC. The notice is kept.
-- It names nothing from another project.
-- The main branch is never rewritten: no force-push, no deleted branch, no pushed tag.
+[`AGENTS.md`](https://github.com/Level5Factory/agent-verifier/blob/main/AGENTS.md) has the rules that a pull request keeps, and says which ones a person merges. [`REVIEW.md`](https://github.com/Level5Factory/agent-verifier/blob/main/REVIEW.md) adds what the review blocks here, besides those rules and what every review looks for. In short, a pull request closes an issue, brings in only permissive licences, and names nothing from another project.
 
 ## Run the checks first
 
@@ -45,17 +44,21 @@ python3 -m pytest -q
 
 ## What runs on GitHub
 
-The workflow in `.github/workflows/checks.yml` runs on every pull request, and when a person pushes or merges to `main`. A merge that the workflow below makes does not start it again. It runs:
+`.github/workflows/checks.yml` runs on every pull request, and when a person pushes or merges to `main`:
 
-- the roadmap's probe;
-- the tests;
-- a check of the build, the types, the style of the code, secrets and security holes, one job for each. These come from tools that Level5Factory's repositories share.
+| Job | What it checks |
+| --- | --- |
+| `roadmap` | The roadmap, with its probe |
+| `checks / build`, `checks / types`, `checks / tests`, `checks / lint`, `checks / secrets`, `checks / security` | What each name says. They come from a workflow that Level5Factory's repositories share, and [its guide](https://github.com/Level5Factory/common-agent-infrastructure-operations/blob/main/docs/checks.md) says what each one runs |
 
-The workflow in `.github/workflows/review-and-merge.yml` then does two things:
+`.github/workflows/review-and-merge.yml` runs beside it. It does nothing while the pull request is a draft. Once it is marked ready:
 
-1. **Review.** Claude reviews the change. It skips a draft until it is marked ready. It also skips a pull request from a fork, which a person reviews and merges.
-2. **Merge.** If the review approves, the change merges once all of these checks pass.
+1. The job `call / review` waits for the seven jobs above. If one of them fails, Claude does not review the change, and `call / review` fails too.
+2. If all of them pass, Claude reviews the change.
+3. If the review approves, `call / merge` merges the change, unless it is one that a person merges.
 
-Both steps need the secret `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`. Without one, nothing is reviewed, and a person merges.
+**A pull request has not merged?** Open the run of `call / review` first, and then the one of `call / merge`. The summary says why.
 
-A person merges a change to `pyproject.toml`. The shared tools leave more cases to a person, such as large changes, and changes to `AGENTS.md` or to a workflow. Their [guide](https://github.com/Level5Factory/common-agent-infrastructure-operations/blob/main/docs/review-and-merge.md) lists them all. It describes the newest version, which can be ahead of the one in use here.
+Both jobs come from a shared workflow too. The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`. Without one, nothing is reviewed and nothing merges by itself. [The guide to review and merge](https://github.com/Level5Factory/common-agent-infrastructure-operations/blob/main/docs/review-and-merge.md) says what happens in every other case, such as a conflict or a pull request from a fork.
+
+A merge that the workflow makes does not start the checks on `main` again.
