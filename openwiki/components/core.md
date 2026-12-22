@@ -10,7 +10,7 @@ links:
     note: The core is the first part of the design that is built.
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T14:16:10.560Z
+    at: 2026-12-22T14:22:33.180Z
 sources:
   - id: openwiki-source-166c0c6fda4d3d72d7054613
     resource: repo://src/agent_verifier/cli.py
@@ -30,7 +30,7 @@ sources:
     resource: repo://tests/test_config.py
   - id: openwiki-source-a691d7f599a83ed4d6313a85
     resource: repo://tests/test_layers.py
-generated: { by: "coding-agent", at: "2026-12-22T14:16:10.560Z" }
+generated: { by: "coding-agent", at: "2026-12-22T14:22:33.180Z" }
 ---
 
 # The core and its command

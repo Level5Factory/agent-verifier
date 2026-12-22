@@ -6,7 +6,7 @@ description: How goals, work packages and issues fit together, how to change the
 tags: [roadmap, planning, contributing]
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T14:16:10.560Z
+    at: 2026-12-22T14:22:33.180Z
 sources:
   - id: openwiki-source-cd9ba4e69e55e460553a85cc
     resource: repo://.github/workflows/checks.yml
@@ -18,7 +18,7 @@ sources:
     resource: repo://docs/roadmap/test_check_roadmap.py
   - id: openwiki-source-05ccef8d4cf1698187f20464
     resource: repo://pyproject.toml
-generated: { by: "coding-agent", at: "2026-12-22T14:16:10.560Z" }
+generated: { by: "coding-agent", at: "2026-12-22T14:22:33.180Z" }
 ---
 
 # The roadmap and its probe

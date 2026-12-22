@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:cb50b10a35a1fff18645dcfdaee0e13d03ef740d82abd6e7d886a854d1b7f7ab",
+  "pageVersion": "sha256:2ffee5e878cacde7584054690ef8be6ff243650996ea8990bd5a77eae3d9c98d",
   "claims": [
     {
       "id": "claim_e8f9ae8fd3154b87ab5514e25699b7e3",
@@ -147,7 +147,7 @@
       ]
     },
     {
-      "id": "claim_e975901c13da4b0ebcde856b5b528722",
+      "id": "claim_ca9d5533343f47c6b6cf6f23f7125cc7",
       "statement": "The tests need Python 3.11 or later, and pytest runs those of the core and those of the probe together.",
       "evidence": [
         {
@@ -163,6 +163,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T14:16:10.560Z"
+    "at": "2026-12-22T14:22:33.180Z"
   }
 }

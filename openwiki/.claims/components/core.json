@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:35add84cf8e91d207dc4e77a49323a9471c48267778f94bf50e24deca6abafc0",
+  "pageVersion": "sha256:9af8897afb4ed7c2a100d78a0deb1924a30f6ccdaf653004e19ed8419a68459d",
   "claims": [
     {
-      "id": "claim_82447e2161424dac994d14ed542f8453",
+      "id": "claim_f2f4c04cf3324e929b4a323a3a450142",
       "statement": "Reading verifier.toml refuses unknown keys at the top level, in each pack's table and in each suite's table, and the module's docstring describes the keys.",
       "evidence": [
         {
@@ -17,7 +17,7 @@
       ]
     },
     {
-      "id": "claim_f5a672eb2e374efa9bdc582b6d76062f",
+      "id": "claim_8ad46390584a40039e01e0851b357c98",
       "statement": "The keys of the items in a suite, and the settings of a pack, are checked when a suite that holds them is built.",
       "evidence": [
         {
@@ -39,7 +39,7 @@
       ]
     },
     {
-      "id": "claim_d6b7fe1e62a341268851432411811300",
+      "id": "claim_d9857e7417d44ba0afbc6e58374a1807",
       "statement": "verify test without the name of a pack builds every suite.",
       "evidence": [
         {
@@ -49,7 +49,7 @@
       ]
     },
     {
-      "id": "claim_25ae43f5b3a44117a8442b1c6f2110de",
+      "id": "claim_271991a3c6c84a6497eec4f7afaf78f3",
       "statement": "Only the packs that the suite of the event names are imported.",
       "evidence": [
         {
@@ -63,7 +63,7 @@
       ]
     },
     {
-      "id": "claim_1923bc2ffc0d411683cf22de0764ceec",
+      "id": "claim_8c4ffeef564b431c99e7550cff281a03",
       "statement": "A pack is found by a path or by an entry point, and refused when it does not fit the version of the interface: the same major version and no newer minor one fits.",
       "evidence": [
         {
@@ -77,7 +77,7 @@
       ]
     },
     {
-      "id": "claim_34005849fe824c96aacece74d8bbe3cf",
+      "id": "claim_cd062f3c0cc147c1990bb90984fb0b23",
       "statement": "The input comes from the edge, the suite is compiled into one function that gives a report, and the report is printed as text or JSON with an exit code.",
       "evidence": [
         {
@@ -87,7 +87,7 @@
       ]
     },
     {
-      "id": "claim_44c23b4b23b1464f87aa82aee9e3830d",
+      "id": "claim_9663a050c51a472c82df85a676cf2384",
       "statement": "Findings come out in a fixed order and each once.",
       "evidence": [
         {
@@ -97,7 +97,7 @@
       ]
     },
     {
-      "id": "claim_65eb1cb097f64fd09ee5a273b9e0576f",
+      "id": "claim_b46d6a1ceeeb4ebea77eaa6bd5cfa5ec",
       "statement": "A run is unchecked when a check broke or when no check reads this kind of input, unless a finding fails it. Checks that were skipped can still leave a pass.",
       "evidence": [
         {
@@ -107,7 +107,7 @@
       ]
     },
     {
-      "id": "claim_30da60bfd07141a6b344bd2e22153503",
+      "id": "claim_11c92ef4e7a34056a8279b16b4da7e37",
       "statement": "Without a configuration, without a suite for the event, or with an empty input, nothing was checked.",
       "evidence": [
         {
@@ -121,7 +121,7 @@
       ]
     },
     {
-      "id": "claim_d7d134d1bba64bccaddcb0417d312fde",
+      "id": "claim_c1b5b1bd0e004d1dbc57df142b300687",
       "statement": "The text shows the number of findings in shadow and not the findings, and the JSON lists them all.",
       "evidence": [
         {
@@ -135,7 +135,7 @@
       ]
     },
     {
-      "id": "claim_14b7d6bebd1e416fb9e456094dc74bb7",
+      "id": "claim_94a99459ae9649c0889324ca136a0af9",
       "statement": "A suite is brought into a normal form by the laws before it runs: nested all, gate and first are flattened, guards are fused, and the empty check vanishes.",
       "evidence": [
         {
@@ -153,7 +153,7 @@
       ]
     },
     {
-      "id": "claim_f308825e1a4043d19386efc4286cd9b9",
+      "id": "claim_c0afc18bc0d84277b1942d216b2aff3f",
       "statement": "The laws are tested on suites and inputs made at random, and a nested suite must cost what the flat one costs.",
       "evidence": [
         {
@@ -167,7 +167,7 @@
       ]
     },
     {
-      "id": "claim_4b1f8da12ea34226bb8e632ca9b2a35a",
+      "id": "claim_4e1f31441842479191e3a17587f92ab5",
       "statement": "when decides only whether its check runs, and each narrows what the check sees.",
       "evidence": [
         {
@@ -177,7 +177,7 @@
       ]
     },
     {
-      "id": "claim_aecb3085f1654e969c8264d49c76db1b",
+      "id": "claim_1144aa4fa5b247a3883695a6c6aea615",
       "statement": "A test fails when a module has no layer, imports from its own layer or one above it, or imports a package outside the standard library, and when model, match, check or compose uses one of a list of modules and calls for input and output.",
       "evidence": [
         {
@@ -191,7 +191,7 @@
       ]
     },
     {
-      "id": "claim_4f3729f78e2d4314a12233c106ccf359",
+      "id": "claim_6c6bf86e160449c993d07c9eaf9a934c",
       "statement": "A test fails when a module of the package holds one of a list of words that name a team, a code host, an agent product or an area to check.",
       "evidence": [
         {
@@ -201,7 +201,7 @@
       ]
     },
     {
-      "id": "claim_dba4839cf4334268a0733f6928311f22",
+      "id": "claim_272e76e5e9ce41cea9dd0bab9f15fe8f",
       "statement": "The output counts the checks that a guard or a gate skipped and the ones for another kind of input, and names the files that could not be read.",
       "evidence": [
         {
@@ -211,7 +211,7 @@
       ]
     },
     {
-      "id": "claim_9bb81d799fa84c8d8d64b24e76d95dd8",
+      "id": "claim_f70914b0781541728b9f047c3843a243",
       "statement": "first runs its checks in turn and stops after the first one that ran or broke, and counts nothing for the rest.",
       "evidence": [
         {
@@ -223,6 +223,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T14:16:10.560Z"
+    "at": "2026-12-22T14:22:33.180Z"
   }
 }

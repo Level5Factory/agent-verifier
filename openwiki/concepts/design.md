@@ -10,7 +10,7 @@ links:
     note: The roadmap is the plan for building the design.
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T14:16:10.560Z
+    at: 2026-12-22T14:22:33.180Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
@@ -28,7 +28,7 @@ sources:
     resource: repo://src/agent_verifier/model.py
   - id: openwiki-source-d5c6576593ec5a43db7899ac
     resource: repo://src/agent_verifier/output.py
-generated: { by: "coding-agent", at: "2026-12-22T14:16:10.560Z" }
+generated: { by: "coding-agent", at: "2026-12-22T14:22:33.180Z" }
 ---
 
 # The design in short

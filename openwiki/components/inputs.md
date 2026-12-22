@@ -9,7 +9,7 @@ links:
     to: components-core
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T14:16:10.560Z
+    at: 2026-12-22T14:22:33.180Z
 sources:
   - id: openwiki-source-c100f9ad337946bf23753331
     resource: repo://docs/PACKS.md
@@ -27,7 +27,7 @@ sources:
     resource: repo://src/agent_verifier/edge/repository.py
   - id: openwiki-source-7508933af98b2b65274cda5c
     resource: repo://src/agent_verifier/model.py
-generated: { by: "coding-agent", at: "2026-12-22T14:16:10.560Z" }
+generated: { by: "coding-agent", at: "2026-12-22T14:22:33.180Z" }
 ---
 
 # What a run reads
@@ -68,7 +68,7 @@ A branch brings its own `.gitattributes` and `.gitmodules`, and git obeys them. 
 
 [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) lists the files that are named and not checked, such as links and files larger than 4 MB. A `when` with a path holds for such a file too, and `each` hands it over like any other. So a check that is about the file still runs, and can say that it could not look.
 
-On a detached HEAD, git does not know the branch, and a check of its name would find nothing and pass. So a run on a change, the first of the four ways in, stops until `--branch` gives the name. The other three never look at the branch's name, and ignore `--branch`.
+On a detached HEAD, git does not know the branch, and a check of its name would find nothing and pass. So a run on a change, the first of the four ways in, stops until `--branch` gives the name. The other three do not need it, and ignore `--branch`. With `--push`, a check sees the name of each ref that is pushed, such as `refs/heads/my-branch`.
 
 ## Whose configuration counts
 
