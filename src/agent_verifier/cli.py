@@ -6,10 +6,11 @@
     verify packs          the packs installed, and the packs configured
 
 Exit codes: 0 pass; 1 a finding at the level enforce (or at --fail-on); 2 wrong use, or a configuration that cannot be
-used; 3 a check could not finish, or none looked at the input; 4 nothing is configured, so nothing was checked. Whoever
-holds something back until a pass must accept 0 alone."""
+used; 3 a check or the verifier itself could not finish, or no check looked at the input; 4 nothing is configured, so
+nothing was checked. Whoever holds something back until a pass must accept 0 alone."""
 import argparse
 import sys
+import traceback
 
 from agent_verifier import compose, config, ext, fixtures, output
 from agent_verifier.edge import repository
@@ -38,8 +39,14 @@ def _parser():
     return p
 
 
+def _say(text):
+    """Print a text, with what the output cannot hold written out."""
+    encoding = getattr(sys.stdout, 'encoding', None) or 'utf-8'
+    print(text.encode(encoding, 'backslashreplace').decode(encoding))
+
+
 def _nothing(why):
-    print('nothing was checked: %s' % why)
+    _say('nothing was checked: %s' % why)
     return output.NOTHING
 
 
@@ -58,7 +65,7 @@ def _run(args, conf):
         i = repository.change(args.root, args.base, args.event, needs)
     report, level = compose.compile_plan(suite)(i), level_number(args.fail_on)
     show = output.as_json if args.format == 'json' else output.as_text
-    print(show(report, i.unread, level))
+    _say(show(report, i.unread, level))
     return output.exit_code(report, level)
 
 
@@ -76,16 +83,16 @@ def _test(args, conf):
         count += len(pack.fixtures)
         for line in fixtures.problems(pack):
             bad += 1
-            print(line)
-    print('fixtures: %d pack(s), %d fixture(s), %d problem(s)' % (len(names), count, bad))
+            _say(line)
+    _say('fixtures: %d pack(s), %d fixture(s), %d problem(s)' % (len(names), count, bad))
     return output.FAILED if bad else output.PASSED
 
 
 def _packs(conf):
     have = ext.installed()
     named = sorted(conf.packs) if conf else []
-    print('installed: %s' % (', '.join(have) or 'none'))
-    print('configured in %s: %s' % (config.NAME, ', '.join(named) or 'none'))
+    _say('installed: %s' % (', '.join(have) or 'none'))
+    _say('configured in %s: %s' % (config.NAME, ', '.join(named) or 'none'))
     return output.PASSED
 
 
@@ -102,6 +109,9 @@ def main(argv=None):
     except (config.ConfigError, ext.PackError, repository.RepositoryError, OSError, UnicodeDecodeError) as e:
         print('verify: %s' % e, file=sys.stderr)
         return output.MISUSED
+    except Exception:                                   # a fault of the verifier's own: nobody knows what it would find
+        traceback.print_exc()
+        return output.UNCHECKED
 
 
 if __name__ == '__main__':

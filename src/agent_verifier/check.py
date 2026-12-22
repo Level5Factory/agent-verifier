@@ -2,7 +2,7 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
-from agent_verifier.model import WARN, Finding, Input
+from agent_verifier.model import SURFACES, WARN, Finding, Input
 
 COSTS = ('structural', 'textual', 'stateful', 'networked')
 
@@ -26,3 +26,6 @@ class Check:
             raise ValueError('%s: %r is not a cost class (%s)' % (self.name, self.cost, ', '.join(COSTS)))
         if isinstance(self.reads, str) or not self.reads:
             raise ValueError('%s: reads must be a set of surfaces' % self.name)
+        odd = sorted(set(self.reads) - set(SURFACES))
+        if odd:                                         # it would never run, and nobody would notice
+            raise ValueError('%s: %s is no surface (%s)' % (self.name, ', '.join(odd), ', '.join(SURFACES)))

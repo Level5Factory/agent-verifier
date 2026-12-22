@@ -175,4 +175,6 @@ def test_what_is_no_check_is_refused():
     with pytest.raises(ValueError):
         Check('t.x', broken, 'change')
     with pytest.raises(ValueError):
+        Check('t.x', broken, frozenset({'change', 'mesage'}))
+    with pytest.raises(ValueError):
         Check('t.x', broken, CHANGE, cost='free')

@@ -53,4 +53,4 @@ def as_json(report, unread=(), level=ENFORCE):
                       'fix': f.fix} for f in report.findings],
         'errors': [{'check': c, 'error': e} for c, e in report.errors],
         'unread': list(unread),
-    }, ensure_ascii=False, indent=2)
+    }, indent=2)

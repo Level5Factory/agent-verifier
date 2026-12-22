@@ -47,7 +47,7 @@ exec verify run pre-push --push
 | 0 | pass |
 | 1 | a finding at the level `enforce`, or at the one that `--fail-on` gives |
 | 2 | wrong use, or a configuration that cannot be used |
-| 3 | could not check: a check broke, or none of them reads this kind of input |
+| 3 | could not check: a check or the verifier itself broke, or no check reads this kind of input |
 | 4 | nothing is configured, so nothing was checked |
 
 Whatever holds a merge or a push back must accept 0 alone. An agent's hook may let work go on after 3 and 4, and must say so.

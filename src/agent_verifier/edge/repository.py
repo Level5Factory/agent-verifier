@@ -100,16 +100,6 @@ def _read(root, name):
         return _decode(f.read())
 
 
-def _tree(root):
-    """Every path that git tracks or would add, and every folder that holds one."""
-    below = _git(root, 'rev-parse', '--show-prefix').strip()
-    if below:                                           # git names some paths from the top, so they would not be found
-        raise RepositoryError('%s is the folder %s of a repository, not its top' % (root, below))
-    files = _names(root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard')
-    folders = {'/'.join(f.split('/')[:n]) for f in files for n in range(1, f.count('/') + 1)}
-    return files, frozenset(map(_shown, files)) | frozenset(map(_shown, folders))
-
-
 def _left_out(root):
     """The tracked files that a sparse checkout keeps out of the working tree: path -> (mode, id)."""
     names = {row[2:] for row in _names(root, 'ls-files', '-t', '-z') if row.startswith('S ')}
@@ -117,20 +107,28 @@ def _left_out(root):
     return {n: e for n, e in _entries(root, 'ls-files', '-s', '-z').items() if n in names} if names else {}
 
 
+def _standing(root):
+    """What stands in the repository: the files that git tracks or would add, those of them that a sparse checkout
+    leaves out, and the path of every file and of every folder that holds one. A file that was deleted is in none of
+    them, whether or not git knows yet."""
+    below = _git(root, 'rev-parse', '--show-prefix').strip()
+    if below:                                           # git names some paths from the top, so they would not be found
+        raise RepositoryError('%s is the folder %s of a repository, not its top' % (root, below))
+    out = _left_out(root)
+    files = [f for f in _names(root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard')
+             if f in out or _there(root, f)]
+    folders = {'/'.join(f.split('/')[:n]) for f in files for n in range(1, f.count('/') + 1)}
+    return files, out, frozenset(map(_shown, files)) | frozenset(map(_shown, folders))
+
+
 def repository(root='.', event=''):
     """The whole repository as it stands: one part per text file. What is not text is named in `unread`, a submodule
     included. A file that a sparse checkout leaves out comes from git's index."""
-    files, tree = _tree(root)
-    out = _left_out(root)
+    files, out, tree = _standing(root)
     stored = _stored(root, [e[1] for e in out.values() if _file(e)])
     parts, unread = [], []
     for name in sorted(files):
-        if name in out:
-            text = stored.get(out[name][1])
-        elif _there(root, name):
-            text = _read(root, name)
-        else:
-            continue                                    # deleted in the working tree
+        text = stored.get(out[name][1]) if name in out else _read(root, name)
         parts.append(Part(_shown(name), text)) if text is not None else unread.append(_shown(name))
     return Input('change', tuple(parts), event=event, source=root, time_ns=time.time_ns(), tree=tree,
                  unread=tuple(unread))
@@ -143,12 +141,12 @@ def change(root='.', base='main', event='', needs=()):
     replaces is its own. What is not text is named in `unread`, and a file that a sparse checkout leaves out comes from
     git's index."""
     start = _git(root, 'merge-base', base, 'HEAD').strip()
-    files, tree = _tree(root)
+    files, out, tree = _standing(root)
     parts, unread = [], []
     # a branch could ask in its own .gitmodules that git keep quiet about a submodule
     changed = set(_names(root, 'diff', '--name-only', '--no-renames', '--ignore-submodules=none', '-z', start))
     changed |= set(_names(root, 'ls-files', '-z', '--others', '--exclude-standard'))
-    old, now, out = _entries(root, 'ls-tree', '-r', '-z', start), _entries(root, 'ls-files', '-s', '-z'), _left_out(root)
+    old, now = _entries(root, 'ls-tree', '-r', '-z', start), _entries(root, 'ls-files', '-s', '-z')
     wanted = {name for name in files if name not in changed and matches(name, needs)}
     stored = _stored(root, [old[n][1] for n in changed if _file(old.get(n))]
                      + [out[n][1] for n in changed | wanted if _file(out.get(n))])

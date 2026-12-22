@@ -1,11 +1,13 @@
 """The records that every layer shares. Fixed fields, fixed types, no input or output.
 
 An input is a surface (what kind of thing is looked at) and its parts (the named texts in it). A message is one part.
-A change is one part per file, commit message and branch name."""
+A change is one part per file, commit message and branch name. A push is one part per ref and per root commit."""
 from dataclasses import dataclass, field
 
 SHADOW, WARN, ASK, ENFORCE = 0, 1, 2, 3
 LEVELS = ('shadow', 'warn', 'ask', 'enforce')
+SURFACES = ('change', 'push', 'message')
+KINDS = ('file', 'commit', 'branch', 'message', 'ref', 'root')          # of the parts
 
 
 def level_number(name):

@@ -3,6 +3,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 
 import pytest
 
@@ -120,6 +121,16 @@ def test_a_file_that_gives_way_to_a_folder(repo):
         repo.commit('Swap')
 
 
+def test_a_deleted_file_is_not_in_the_tree(repo):
+    repo.commit('Add far', **{'far/away/a_md': 'Far\n'})
+    repo.git('checkout', '-q', '-b', 'lunch')
+    (repo.path / 'far' / 'away' / 'a.md').unlink()
+    for _ in range(2):                                  # before git knows, and after
+        for look in (repository.change, repository.repository):
+            assert look(str(repo.path)).tree == {'soup.md', 'old.md', 'still.md'}
+        repo.git('add', '-A')
+
+
 def test_nothing_is_read_through_a_link_to_a_folder(repo, tmp_path):
     repo.commit('Add docs', **{'docs/a_md': 'Ours\n'})
     (tmp_path / 'other').mkdir()
@@ -130,7 +141,8 @@ def test_nothing_is_read_through_a_link_to_a_folder(repo, tmp_path):
     i = repository.change(str(repo.path))
     assert files(i) == {'docs/a.md': ('', 'Ours\n')} and i.unread == ('docs',)
     repo.git('reset', '-q')                             # git still tracks docs/a.md
-    assert 'Not ours\n' not in [p.text for p in repository.repository(str(repo.path)).parts]
+    whole = repository.repository(str(repo.path))
+    assert 'Not ours\n' not in [p.text for p in whole.parts] and 'docs/a.md' not in whole.tree and 'docs' in whole.tree
 
 
 def test_a_large_file_is_named_and_not_read(repo, monkeypatch):
@@ -193,7 +205,7 @@ def test_the_whole_repository(repo):
     (repo.path / 'soup.md').unlink()
     i = repository.repository(str(repo.path))
     assert [p.name for p in i.parts] == ['a/b/deep.md', 'old.md', 'still.md']
-    assert {'a', 'a/b', 'a/b/deep.md'} <= i.tree
+    assert i.tree == {'a', 'a/b', 'a/b/deep.md', 'old.md', 'still.md'}
 
 
 def test_a_push(repo):
@@ -315,6 +327,24 @@ def test_no_name_adds_a_line_or_a_command(run, repo):
     lines = [line.strip() for line in out.splitlines()]
     assert '\x1b' not in out and not any(line.startswith(('::', 'pass: 5')) for line in lines)
     assert 'a\\npass: 5 check(s) ran.md.png' in lines and '"::warning::x.md.png"' in lines
+
+
+def test_an_output_that_cannot_hold_a_name(run, repo):
+    repo.write('café.md', 'Salt')
+    for form in ('text', 'json'):
+        r = subprocess.run([sys.executable, '-m', 'agent_verifier', '--root', str(repo.path), 'run', 'x', '--format', form],
+                           capture_output=True, text=True, env={'PYTHONIOENCODING': 'ascii', 'PATH': os.environ['PATH'],
+                                                                'PYTHONPATH': str(repository.__file__).rsplit('/', 3)[0]})
+        assert r.returncode == 1 and r.stderr == ''
+        assert json.loads(r.stdout)['findings'][0]['where'] == 'café.md' if form == 'json' else 'caf\\xe9.md:2: enforce' in r.stdout
+
+
+def test_a_fault_of_the_verifier_is_not_a_finding(run, monkeypatch):
+    def fail(*args):
+        raise RuntimeError('lost')
+    monkeypatch.setattr(repository, 'change', fail)
+    code, out = run('run', 'x')
+    assert code == 3 and 'RuntimeError: lost' in out
 
 
 def test_a_change_cannot_loosen_its_own_check(run, repo, tmp_path):

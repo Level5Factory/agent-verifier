@@ -15,7 +15,7 @@
     ]
 
 An item is a name, or a table with one of: `all`, `gate`, `first` (lists of items), or `when`, `each`, `at` with `run`
-(an item). `when` takes `event`, `surface`, `path` and `kind`, and holds when each one given matches. Its item then sees the
+(an item). `when` takes `event` (the name of a suite), `surface`, `path` and `kind`, and holds when each one given matches. Its item then sees the
 whole input, not only what matched. `each = "part"` runs its item on one part at a time."""
 import os
 import tomllib
@@ -23,7 +23,7 @@ from dataclasses import dataclass, field, replace
 
 from agent_verifier import compose, ext
 from agent_verifier.match import matches
-from agent_verifier.model import level_number
+from agent_verifier.model import KINDS, SURFACES, level_number
 
 NAME = 'verifier.toml'
 
@@ -91,11 +91,15 @@ def _strings(value, where):
     return tuple(value)
 
 
-def _condition(table, where):
+def _condition(table, where, events):
     _keys(table, ('event', 'surface', 'path', 'kind'), where)
     if not table:
         raise ConfigError('%s is empty' % where)
     want = {k: _strings(v, '%s.%s' % (where, k)) for k, v in table.items()}
+    for key, known in (('event', events), ('surface', SURFACES), ('kind', KINDS)):
+        odd = sorted(set(want.get(key, ())) - set(known))
+        if odd:                                         # the guard would never hold, and its item would never run
+            raise ConfigError('%s.%s: unknown %s (known: %s)' % (where, key, ', '.join(odd), ', '.join(known)))
 
     def holds(i):
         return (('event' not in want or i.event in want['event'])
@@ -165,7 +169,7 @@ def _item(config, item, where, inside):
         raise ConfigError('%s: %s needs run' % (where, kind))
     inner = _item(config, item['run'], where + '.run', inside)
     if kind == 'when':
-        return compose.when(_condition(item['when'], where + '.when'), inner)
+        return compose.when(_condition(item['when'], where + '.when', config.suites), inner)
     if kind == 'at':
         return compose.at(_level(item['at'], where), inner)
     if item['each'] != 'part':
