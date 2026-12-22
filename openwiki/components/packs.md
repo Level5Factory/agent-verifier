@@ -1,0 +1,85 @@
+---
+id: components-packs
+type: component
+title: The packs and their benchmarks
+description: How the packs in this repository are laid out and tested, what a change to one must keep, and how the repository checks itself with them. In use today, at version 0.x.
+tags: [packs, tests, benchmarks]
+links:
+  - rel: depends-on
+    to: components-core
+verified:
+  - by: openwiki/0.11.0
+    at: 2026-12-22T16:21:24.795Z
+sources:
+  - id: openwiki-source-13628fc7aa61c30a6344335e
+    resource: repo://bench/bench.py
+  - id: openwiki-source-f317ee207e1653d2033c81a4
+    resource: repo://CONTRIBUTING.md
+  - id: openwiki-source-95d2d09b1c1cd8494194e779
+    resource: repo://packs/disclosure/agent_verifier_disclosure/__init__.py
+  - id: openwiki-source-bb90d229ca413d163d20cd97
+    resource: repo://packs/guidance/agent_verifier_guidance/__init__.py
+  - id: openwiki-source-0d201bfbb994a953251d1bb3
+    resource: repo://packs/licences/agent_verifier_licences/__init__.py
+  - id: openwiki-source-aeac094446eee256152827da
+    resource: repo://src/agent_verifier/fixtures.py
+  - id: openwiki-source-a9c2240ac72de939dcb04dd6
+    resource: repo://tests/test_bench.py
+  - id: openwiki-source-98a76f1cabbbd811f91fe15a
+    resource: repo://tests/test_packs.py
+  - id: openwiki-source-4976d49625fcdfef9250b3ce
+    resource: repo://verifier.toml
+generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T16:21:24.795Z" }
+---
+
+# The packs and their benchmarks
+
+This page describes what is in use today. The packs are in `packs/`. [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#3-the-packs-here) lists their checks and settings, says where each pack comes from, and names the known limits. The top of a pack's module says what each check does. This page is for whoever changes a pack here, or adds one.
+
+## How a pack is laid out
+
+Each folder in `packs/` is a distribution of its own, so a project installs only the packs that it wants. Its one module holds the checks, then the fixtures, which are inputs that a check must find something in, or nothing, and at its end the settings with their defaults. [The core](core.md) does not know any pack. `verify run` imports only those that the event's suite names.
+
+## What the tests want of a pack
+
+`tests/test_packs.py` finds a pack by itself if its module is named after its folder: `packs/my-pack/agent_verifier_my_pack/`. It skips any other folder without a word. Of each pack it wants:
+
+- **Both kinds of fixture** for each check that the pack makes with its defaults or with a fixture's settings. A check that needs another setting to exist, and has no fixture with it, is not noticed.
+- **Its name, licence and entry point** in `pyproject.toml`, and links to the two licence files at the top of the repository. The template has no licence and no links, so add them.
+- **Its checks and settings in the guide.** The test looks for each name anywhere in the guide. So it does not notice if a pack's row lacks a setting that another pack has too.
+
+Some tests in that file name the packs or checks that they are about. When you add one, read them all, and these first:
+
+- `test_the_checks_that_only_warn` lists the checks at the level `warn`, and so fails when one is added or changes its level. If a check exists only with a setting, the test sees it only if you add that setting there.
+- `test_no_text_takes_long` gives four of the packs long runs of one character, or of a few, and allows a second for each. It is there to find a regular expression that starts again at each character. Add your pack, and the texts that your expressions begin with.
+- `test_a_setting_that_cannot_work_is_refused` and `test_a_repository_without_the_named_files_is_not_passed` are about the next section.
+
+## A check that looked at nothing must not pass
+
+The core cannot know what a setting means, so this is the pack's own work. The packs here do it in three ways:
+
+- They refuse a setting that can match nothing, such as a path that begins with `./`.
+- They raise an exception when what they should look at is not there. `guidance` does so in a repository that has no file with guidance. The run then does not pass.
+- They report a file that they should read and cannot. `licences` does so for a manifest. `guidance` does too, but only at the level `warn`, so the run can still pass.
+
+No pack does all of this for everything it reads. [The guide](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#3-the-packs-here) names cases in which one stays silent. If you find or make another, add it there.
+
+## What a finding may say
+
+`disclosure` looks for terms that a team keeps to itself, such as the name of a customer. Unless `show` is set, its findings give the number of a term and not its text, because a public log would publish what the check protects. Keep it so when you change what the pack says, also in its errors.
+
+`licences` checks the packs' own source too. A tag or a notice of a licence that is not allowed fails the tests, even in a fixture. That is why the fixtures put such texts together with `+`.
+
+## The benchmarks
+
+`python3 bench/bench.py` exits with 1 when one of these bounds is broken:
+
+- the time for a message, a small file that is written, and a push, with each pack in at least one of them. The bounds are those that [the architecture](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#2-principles) sets for a message and for a tool call;
+- the time of a nested suite against the same checks written flat;
+- the time and the memory of a start with every pack installed and none configured, against a start with none installed. No pack may be imported in it.
+
+`tests/test_bench.py` breaks these bounds on purpose, to show that the gate notices. No workflow runs the benchmarks, so run them before you ask for a review.
+
+## This repository checks itself
+
+`verifier.toml` takes the packs by their path, from the branch that is checked. Its suite `pre-merge` looks for faults in licences, the roadmap, the guidance for agents and recorded numbers, and `pre-push` looks at a push. A test runs `pre-merge` over the whole repository, so a finding at the level `enforce` fails the tests on GitHub too. No workflow runs `verify` itself yet, and `pre-push` runs only where somebody has set up the hook. The file names `disclosure` too, but no suite runs it.
