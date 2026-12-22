@@ -65,8 +65,18 @@ def test_a_detached_head_needs_the_name_of_its_branch(repo):
     repo.git('checkout', '-q', '--detach')
     with pytest.raises(repository.RepositoryError, match='give its name with --branch'):
         repository.change(str(repo.path))
-    i = repository.change(str(repo.path), branch='lunch')
-    assert [p.text for p in i.parts if p.kind == 'branch'] == ['lunch']
+    for given in ('', ' ', 'HEAD', 'refs/heads/'):
+        with pytest.raises(repository.RepositoryError, match='is not the name of a branch'):
+            repository.change(str(repo.path), branch=given)
+    for given in ('lunch', 'refs/heads/lunch'):
+        i = repository.change(str(repo.path), branch=given)
+        assert [p.text for p in i.parts if p.kind == 'branch'] == ['lunch']
+
+
+def test_a_tag_does_not_change_the_name_of_a_branch(repo):
+    repo.git('tag', 'lunch')
+    repo.git('checkout', '-q', '-b', 'lunch')
+    assert [p.text for p in repository.change(str(repo.path)).parts if p.kind == 'branch'] == ['lunch']
 
 
 def test_what_cannot_be_read_is_named(repo):
@@ -378,6 +388,14 @@ def test_a_check_that_a_setting_brings_needs_fixtures_too(run, repo):
 def test_the_branch_can_be_given(run, repo):
     repo.git('checkout', '-q', '--detach')
     assert run('run', 'x')[0] == 2 and run('run', 'x', '--branch', 'lunch')[0] == 0
+
+
+@pytest.mark.parametrize('args', [('--config', '', 'run', 'x'), ('--root', '', 'run', 'x'), ('run', 'x', '--base', ''),
+                                  ('run', 'x', '--branch', ' ')])
+def test_an_empty_value_is_refused(run, args):
+    with pytest.raises(SystemExit) as e:
+        run(*args)
+    assert e.value.code == 2
 
 
 def test_packs(run, repo):

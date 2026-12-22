@@ -94,6 +94,8 @@ def test_a_configuration_that_cannot_be_read(make, text, why):
     ('all = [{ when = {}, run = "kitchen" }]', 'is empty'),
     ('all = [{ when = { day = "Monday" }, run = "kitchen" }]', 'unknown key day'),
     ('all = [{ when = { path = [] }, run = "kitchen" }]', 'must be a string or a list'),
+    ('all = [{ when = { path = [""] }, run = "kitchen" }]', 'none of them empty'),
+    ('all = [{ when = { path = "docs/" }, run = "kitchen" }]', 'docs/ matches no file'),
     ('all = [{ when = { surface = "changes" }, run = "kitchen" }]', 'surface: unknown changes .known: change, push, message'),
     ('all = [{ when = { kind = ["file", "fil"] }, run = "kitchen" }]', 'kind: unknown fil '),
     ('all = [{ when = { event = "y" }, run = "kitchen" }]', 'event: unknown y .known: x'),
@@ -116,6 +118,7 @@ def test_a_suite_that_cannot_be_built(make, text, why):
     ('pack = Pack(', 'pack = dict; other = Pack(', 'not a Pack'),
     ("Check('kitchen.calm'", "Check('calm'", 'must be named'),
     ('def checks(s):', 'def checks(s):\n    raise ValueError("no salt")', 'refuses its settings: no salt'),
+    ("Check('kitchen.calm'", "Check('kitchen.spice'", 'two checks of one name: kitchen.spice'),
     ('from agent_verifier', 'import nowhere_at_all\nfrom agent_verifier', 'could not be loaded'),
 ])
 def test_a_pack_that_does_not_fit(make, old, new, why):

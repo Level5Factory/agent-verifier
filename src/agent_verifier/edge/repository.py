@@ -121,6 +121,19 @@ def _standing(root):
     return files, out, frozenset(map(_shown, files)) | frozenset(map(_shown, folders))
 
 
+def _branch(root, given):
+    """The name of the branch, as given or as git knows it. Without one, a check of names would find nothing and pass."""
+    if given is None:
+        try:
+            given = _git(root, 'symbolic-ref', 'HEAD').strip()
+        except RepositoryError as e:
+            raise RepositoryError('HEAD is detached, so git does not know the branch: give its name with --branch') from e
+    name = given.strip().removeprefix('refs/heads/')
+    if name in ('', 'HEAD'):                            # what an unset variable or a detached HEAD leaves in a script
+        raise RepositoryError('%r is not the name of a branch' % given)
+    return name
+
+
 def repository(root='.', event=''):
     """The whole repository as it stands: one part per text file. What is not text is named in `unread`, a submodule
     included. A file that a sparse checkout leaves out comes from git's index."""
@@ -140,11 +153,8 @@ def change(root='.', base='main', event='', needs=(), branch=None):
     leaves nothing to look at. A file that matches `needs` comes too when it has not changed, and then the text it
     replaces is its own. What is not text is named in `unread`, and a file that a sparse checkout leaves out comes from
     git's index. `branch` is the branch's name, which must be given where HEAD is detached."""
-    if branch is None:
-        branch = _git(root, 'rev-parse', '--abbrev-ref', 'HEAD').strip()
-        if branch == 'HEAD':                            # a check of names would find nothing, and pass
-            raise RepositoryError('HEAD is detached, so git does not know the branch: give its name with --branch')
     start = _git(root, 'merge-base', base, 'HEAD').strip()
+    branch = _branch(root, branch)
     files, out, tree = _standing(root)
     parts, unread = [], []
     # a branch could ask in its own .gitmodules that git keep quiet about a submodule

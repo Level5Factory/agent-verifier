@@ -119,6 +119,9 @@ def checks_of(pack, settings=None):
         checks = list(pack.checks(values))
     except (Exception, SystemExit) as e:
         raise PackError('pack %s refuses its settings: %s' % (pack.name, e)) from e
+    names = [c.name for c in checks]
+    if len(set(names)) < len(names):                    # a suite could name only one of the two
+        raise PackError('pack %s has two checks of one name: %s' % (pack.name, ', '.join(sorted({n for n in names if names.count(n) > 1}))))
     for c in checks:
         if not c.name.startswith(pack.name + '.'):
             raise PackError('pack %s: the check %s must be named %s.<rule>' % (pack.name, c.name, pack.name))

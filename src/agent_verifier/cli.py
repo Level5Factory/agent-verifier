@@ -17,21 +17,28 @@ from agent_verifier.edge import repository
 from agent_verifier.model import LEVELS, level_number
 
 
+def _given(text):
+    """A value that is not empty. An unset variable in a script leaves an empty one, and must not pass for a choice."""
+    if not text.strip():
+        raise argparse.ArgumentTypeError('the value is empty')
+    return text
+
+
 def _parser():
     p = argparse.ArgumentParser(prog='verify', description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--root', default='.', help='the repository to check')
-    p.add_argument('--config', metavar='FOLDER', help='the folder that holds verifier.toml, and that the paths in it start '
+    p.add_argument('--root', type=_given, default='.', help='the repository to check')
+    p.add_argument('--config', type=_given, metavar='FOLDER', help='the folder that holds verifier.toml, and that the paths in it start '
                    'from (default: the repository to check)')
     sub = p.add_subparsers(dest='command', required=True)
     run = sub.add_parser('run', help='run the suite of an event')
     run.add_argument('event')
     what = run.add_mutually_exclusive_group()
-    what.add_argument('--base', default='main', help='check what the branch adds to this one (default: main)')
+    what.add_argument('--base', type=_given, default='main', help='check what the branch adds to this one (default: main)')
     what.add_argument('--all', action='store_true', help='check every file of the repository')
     what.add_argument('--push', action='store_true', help='check a push, read as git gives it to a pre-push hook')
     what.add_argument('--message', nargs='+', metavar='FILE', help='check texts about to be sent (- is standard input)')
-    run.add_argument('--branch', help='the name of the branch, where git does not know it because HEAD is detached')
+    run.add_argument('--branch', type=_given, help='the name of the branch, where git does not know it because HEAD is detached')
     run.add_argument('--format', choices=('text', 'json'), default='text')
     run.add_argument('--fail-on', choices=LEVELS[1:], default='enforce', help='the lowest level that fails the run')
     test = sub.add_parser('test', help='run the fixtures of packs')

@@ -68,6 +68,8 @@ def load(root='.', name=NAME):
         _keys(table, ('level', 'path', 'settings'), where)
         if 'level' in table:
             _level(table['level'], where)
+        if table.get('path') == '':
+            raise ConfigError('%s: path is empty' % where)
         if not isinstance(table.get('path', ''), str) or not isinstance(table.get('settings', {}), dict):
             raise ConfigError('%s: path must be a string, and settings a table' % where)
     for s, table in suites.items():
@@ -86,8 +88,8 @@ def _level(value, where):
 
 def _strings(value, where):
     value = [value] if isinstance(value, str) else value
-    if not isinstance(value, list) or not value or not all(isinstance(x, str) for x in value):
-        raise ConfigError('%s must be a string or a list of strings' % where)
+    if not isinstance(value, list) or not value or not all(isinstance(x, str) and x for x in value):
+        raise ConfigError('%s must be a string or a list of strings, none of them empty' % where)
     return tuple(value)
 
 
@@ -100,6 +102,9 @@ def _condition(table, where, events):
         odd = sorted(set(want.get(key, ())) - set(known))
         if odd:                                         # the guard would never hold, and its item would never run
             raise ConfigError('%s.%s: unknown %s (known: %s)' % (where, key, ', '.join(odd), ', '.join(known)))
+    folders = [x for x in want.get('path', ()) if x.endswith('/')]
+    if folders:
+        raise ConfigError('%s.path: %s matches no file (for what is in a folder, write folder/**)' % (where, ', '.join(folders)))
 
     def holds(i):
         return (('event' not in want or i.event in want['event'])

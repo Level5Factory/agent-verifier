@@ -12,7 +12,8 @@ LAYERS = [['model', 'match'], ['check'], ['compose', 'ext'], ['config', 'fixture
           ['__init__'], ['cli'], ['__main__']]
 RANK = {m: n for n, line in enumerate(LAYERS) for m in line}
 CORE = [m for m in RANK if m.split('.')[0] in ('model', 'match', 'check', 'compose')]     # no input or output at all
-IO = {'os', 'io', 'pathlib', 'subprocess', 'socket', 'urllib', 'http', 'shutil', 'tempfile'}
+IO = {'os', 'io', 'sys', 'pathlib', 'subprocess', 'socket', 'urllib', 'http', 'shutil', 'tempfile', 'importlib'}
+CALLS = {'open', 'print', 'input', 'exec', 'eval', '__import__', 'breakpoint'}
 
 
 def modules():
@@ -35,7 +36,10 @@ def imports(text):
 
 
 def breaches(name, text):
-    """Each import of a module that its layer does not allow."""
+    """Each import that its layer does not allow, and in the core each call that reads, writes or runs text."""
+    for node in ast.walk(ast.parse(text)):
+        if name in CORE and isinstance(node, ast.Name) and node.id in CALLS:
+            yield node.id
     for full in imports(text):
         top, _, rest = full.partition('.')
         if top == 'agent_verifier':
@@ -58,6 +62,7 @@ def test_layers(name):
 @pytest.mark.parametrize('name, text', [
     ('compose', 'from agent_verifier import config'), ('model', 'from agent_verifier.check import Check'),
     ('config', 'import agent_verifier_licences'), ('check', 'import os'), ('cli', 'import yaml'),
+    ('compose', 'def f(i):\n    print(i)'), ('model', 'x = open'),
 ])
 def test_a_planted_breach_is_caught(name, text):
     assert list(breaches(name, text))
