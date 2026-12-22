@@ -9,9 +9,13 @@ links:
     to: concepts-design
   - rel: references
     to: components-core
+  - rel: references
+    to: components-inputs
+  - rel: references
+    to: components-packs
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T14:40:10.510Z
+    at: 2026-12-22T16:21:24.795Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
@@ -23,7 +27,7 @@ sources:
     resource: repo://docs/roadmap/test_check_roadmap.py
   - id: openwiki-source-23775c3de52f3ab95a13cb8b
     resource: repo://README.md
-generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T14:40:10.510Z" }
+generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T16:21:24.795Z" }
 ---
 
 # Quickstart
@@ -34,8 +38,9 @@ agent-verifier checks what an AI agent says and does against rules that a projec
 
 It is an early version. The main branch holds:
 
-- the core, and the command `verify` that runs it. It checks files, changes, pushes and messages, but not an agent's tool calls yet;
-- a guide and a template for writing a pack. There is no pack yet, so the core finds nothing until you write one;
+- the core, and the command `verify` that runs it. It checks files, changes, pushes, messages and an agent's tool calls. No harness has an adapter for it yet, so whoever runs the agent has to ask it;
+- six [packs](components/packs.md) of checks: for licences, for terms that a team keeps to itself, for pushes, for plans, for the guidance of agents and for recorded numbers. None runs until a project switches it on, and none of them reads tool calls yet;
+- a guide and a template for writing a pack, and benchmarks that hold the core and the packs to bounds on their time;
 - the architecture and the roadmap, in `docs/`. Most of what they describe is still planned;
 - a probe that checks the roadmap;
 - the workflows that check, review and merge pull requests.
@@ -46,7 +51,9 @@ It is an early version. The main branch holds:
 | --- | --- |
 | Try the command | [The README](https://github.com/Level5Factory/agent-verifier/blob/main/README.md#try-it) |
 | Use a pack, or write one | [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md) |
+| Have each step of an agent judged | [The harness protocol](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PROTOCOL.md) |
 | Change the core | [The core and its command](components/core.md) |
+| Change a pack here, or add one | [The packs and their benchmarks](components/packs.md) |
 | Find out why a run looked at something, or did not | [What a run reads](components/inputs.md) |
 | Learn the ideas and the words of the design | [The design in short](concepts/design.md) |
 | Question or change the design | [The architecture](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md) |

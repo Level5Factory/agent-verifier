@@ -40,7 +40,7 @@ For a suite named `pre-push`, as git's hook in `.git/hooks/pre-push`:
 
 ```sh
 #!/bin/sh
-exec verify run pre-push --push "$@"
+exec verify run pre-push --quiet --push "$@"
 ```
 
 A check that reads the surface `push` gets what the push does to each branch and tag. One that reads `commits` gets what the push sends, each commit by itself: what one commit adds counts even where a later one takes it out, because git keeps it. For that, the verifier asks the destination which commits it has. If others have pushed there since your last `git fetch`, it can take some of theirs for yours, and says so. Git tells a hook nothing about the options of a push (`-o`), so nothing here looks at them. Before you make a repository public, use `--history` in a clone that has everything: `git fetch --all --tags`.
@@ -63,7 +63,9 @@ Whatever holds a merge or a push back must accept 0 alone. What an agent's harne
 
 An empty input is never a pass, because whatever was to write it may have failed: a text without a word, a branch that adds nothing, a push that names no ref. Git makes such a push when all is up to date, and with this hook it then says that the push failed, though there was nothing to push. It also does when a branch is behind and git refuses it anyway.
 
-A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link and a submodule are not checked. The output names each one, and the run can still pass. Among the commits of a push or of `--history`, only a file of Git LFS, one larger than 64 MB and a message in an encoding that Python does not know are left out. A link counts as the path that it holds. A file that is no text comes as `data`, once for each way to read it. A word can be found in it, but not where it is compressed, as in an office document or an archive.
+A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link and a submodule are not checked. The output counts them and names some, with `--full` it names each one, and the run can still pass. Among the commits of a push or of `--history`, only a file of Git LFS, one larger than 64 MB and a message in an encoding that Python does not know are left out. A link counts as the path that it holds. A file that is no text comes as `data`, once for each way to read it. A word can be found in it, but not where it is compressed, as in an office document or an archive.
+
+The output is short, because agents read it, and it says what it leaves out. [`COST.md`](COST.md) has the details, and `--quiet` for hooks.
 
 ## 2. Write a pack
 

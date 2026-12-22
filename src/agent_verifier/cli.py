@@ -1,6 +1,7 @@
 """The command `verify`.
 
     verify run EVENT [--base REF [--branch NAME] | --all | --push [REMOTE ADDRESS] | --history | --message FILE...]
+                     [--quiet | --full | --format json]
                           check a change, the whole repository, a push, every commit that this clone has, or texts about to be sent
     verify decide         read one event of an agent's work as JSON (a message, a tool call before or after it runs, the end
                           of a turn) from standard input, and answer allow, warn, ask or deny (docs/PROTOCOL.md)
@@ -40,7 +41,7 @@ def _parser():
                    'from (default: the repository to check)')
     sub = p.add_subparsers(dest='command', required=True)
     run = sub.add_parser('run', help='run the suite of an event', usage='verify run EVENT [--base REF [--branch NAME] | --all | --push '
-                         '[REMOTE ADDRESS] | --history | --message FILE...] [--format FORM] [--fail-on LEVEL]')
+                         '[REMOTE ADDRESS] | --history | --message FILE...] [--quiet | --full | --format FORM] [--fail-on LEVEL]')
     run.add_argument('event')
     what = run.add_mutually_exclusive_group()
     what.add_argument('--base', type=_given, default='main', help='check what the branch adds to this one (default: main)')
@@ -50,7 +51,10 @@ def _parser():
     what.add_argument('--history', action='store_true', help='check every commit of the branches and tags that this clone has')
     what.add_argument('--message', nargs='+', metavar='FILE', help='check texts about to be sent (- is standard input)')
     run.add_argument('--branch', type=_given, help='the name of the branch, where git does not know it because HEAD is detached')
-    run.add_argument('--format', choices=('text', 'json'), default='text')
+    shape = run.add_mutually_exclusive_group()
+    shape.add_argument('--quiet', action='store_true', help='print nothing when all is well, for hooks and scripts')
+    shape.add_argument('--full', action='store_true', help='print every finding above the level shadow, every error and every name')
+    shape.add_argument('--format', choices=('text', 'json'), default='text', help='json holds everything, for programs')
     run.add_argument('--fail-on', choices=LEVELS[1:], default='enforce', help='the lowest level that fails the run')
     sub.add_parser('decide', help='answer one event of an agent, given as JSON on standard input')
     test = sub.add_parser('test', help='run the fixtures of packs')
@@ -59,10 +63,13 @@ def _parser():
     return p
 
 
+def _encoding():
+    return getattr(sys.stdout, 'encoding', None) or 'utf-8'
+
+
 def _say(text):
     """Print a text, with what the output cannot hold written out."""
-    encoding = getattr(sys.stdout, 'encoding', None) or 'utf-8'
-    print(text.encode(encoding, 'backslashreplace').decode(encoding))
+    print(text.encode(_encoding(), 'backslashreplace').decode(_encoding()))
 
 
 def _nothing(why, form='text'):
@@ -97,20 +104,21 @@ def _run(args, conf):
     else:
         needs = sorted({n for c in compose.checks_in(suite) for n in c.needs})
         inputs = [repository.change(args.root, args.base, args.event, needs, args.branch)]
-    unread, level = [], level_number(args.fail_on)
+    unread, level = {}, level_number(args.fail_on)
 
     def noting():
         for i in inputs:                                # one at a time, as a push can be more than fits at once
-            unread.extend(i.unread + i.still_unread)
+            unread.update(dict.fromkeys(i.unread + i.still_unread))
             yield i
     report = compose.over(suite, noting())
-    show = output.as_json if args.format == 'json' else output.as_text
-    _say(show(report, tuple(dict.fromkeys(unread)), level))
-    code = output.exit_code(report, level)
+    if args.format == 'json':
+        _say(output.as_json(report, tuple(unread), level))
+    elif not (args.quiet and output.all_well(report, unread)):
+        _say(output.as_text(report, tuple(unread), level, args.full, _encoding()))
     if report.findings and theirs:
         print('verify: the destination has commits that this clone lacks, so some of these may be there already. After git fetch, only '
               'yours count', file=sys.stderr)
-    return code
+    return output.exit_code(report, level)
 
 
 def _decision(home, named):

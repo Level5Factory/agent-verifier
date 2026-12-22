@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -403,10 +404,12 @@ def test_exit_codes(run, repo):
 
 
 def test_the_lowest_level_that_fails(run, repo):
-    repo.write('verifier.toml', (repo.path / 'verifier.toml').read_text().replace('enforce', 'warn'))
-    repo.write('soup.md', 'Salt\n')
-    assert run('run', 'x')[0] == 0
-    assert run('run', 'x', '--fail-on', 'warn')[0] == 1
+    for level in ('ask', 'warn'):
+        repo.write('verifier.toml', re.sub('"(enforce|ask)"', '"%s"' % level, (repo.path / 'verifier.toml').read_text()))
+        repo.write('soup.md', 'Salt\n')
+        for more, code, verdict in ((['--quiet'], 0, 'pass'), (['--fail-on', level], 1, 'fail')):
+            got, out = run('run', 'x', *more)
+            assert got == code and ': %s: has salt' % level in out and '\n%s: ' % verdict in out
 
 
 def test_messages_and_json(run, repo):
@@ -472,12 +475,14 @@ def test_fixtures(run, repo):
     assert code == 1 and 'makes no check' in out
 
 
-def test_the_output_names_every_file_that_was_not_checked(run, repo):
-    for n in range(9):
-        repo.write('photo%d.png' % n, b'\0')
-    code, out = run('run', 'x')
-    assert code == 0 and all('photo%d.png\n' % n in out for n in range(9))
-    assert json.loads(run('run', 'x', '--format', 'json')[1])['unread'] == ['photo%d.png' % n for n in range(9)]
+def test_the_output_tells_of_every_file_that_was_not_checked(run, repo):
+    names = sorted('photo%d.png' % n for n in range(12))
+    for name in names:
+        repo.write(name, b'\0')
+    code, out = run('run', 'x', '--quiet')
+    assert code == 0 and '): 12\n    12 *.png, such as photo0.png\npass: ' in out and out.endswith(', 12 not checked\n')
+    assert all(name + '\n' in run('run', 'x', '--full')[1] for name in names)
+    assert json.loads(run('run', 'x', '--format', 'json')[1])['unread'] == names
 
 
 def test_no_name_adds_a_line_or_a_command(run, repo):
