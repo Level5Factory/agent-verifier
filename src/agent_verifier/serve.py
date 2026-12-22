@@ -6,7 +6,6 @@ print, it costs at most the answer to its own event. That one then says that the
 import contextlib
 import json
 import math
-import multiprocessing
 import os
 import signal
 import sys
@@ -152,6 +151,7 @@ def _work(pipe, home, named, limit):
 
 class Worker:
     def __init__(self, home, named, limit):
+        import multiprocessing                          # here, because `verify decide` would pay for it at each start
         context, self.limit = multiprocessing.get_context('spawn'), limit
         self.pipe, there = context.Pipe()
         self.process, self.listens = context.Process(target=_work, args=(there, home, named, limit)), False
