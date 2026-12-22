@@ -246,6 +246,9 @@ def test_the_configuration_that_is_named_counts(decide, tmp_path):
     (own / 'verifier.toml').unlink()
     code, answer = decide(secret, CONF % 'post.sent', '--config', str(own))
     assert (code, answer['outcome']) == (2, 'unchecked') and 'there is no verifier.toml' in answer['why']
+    code, answer = decide(secret, CONF % 'post.sent', '--root', str(own / 'typo'))
+    assert (code, answer['outcome']) == (2, 'unchecked')
+    assert decide(secret, CONF % 'post.sent', '--root', str(own))[0] == 4
 
 
 @pytest.mark.parametrize('event, conf, code, outcome, why', [
