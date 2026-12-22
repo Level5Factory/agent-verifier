@@ -1,6 +1,7 @@
 """Every pack of this repository: its fixtures, its metadata, and this repository's own configuration."""
 import os
 import random
+import time
 import tomllib
 
 import pytest
@@ -43,10 +44,47 @@ def test_this_repository_passes_its_own_suite(capsys):
 
 def test_a_plan_that_nobody_looked_at_does_not_pass():
     pack = ext.find('plans', folder('plans'))
-    for given, inside in (('plan/*.json', 'plans/a.json'), ('garden*.md', 'plan.json')):
-        settings = {'files': [given]} if given.endswith('.json') else {'files': ['plan.json'], 'documents': [given]}
+    for given, inside in (('plan/*.json', 'plans/a.json'), ('garden*.md', 'plan.json'), ('plan.json', 'plan.json')):
+        settings = {'files': [given]} if given.endswith('/*.json') else {'files': ['plan.json'], 'documents': [given]}
         report = compile_plan(all_(*ext.checks_of(pack, settings)))(Input('change', (Part(inside, '{"packages": []}'),)))
         assert report.outcome() == 'unchecked' and given in str(report.errors)
+
+
+@pytest.mark.parametrize(('name', 'settings'), [
+    ('guidance', {'documents': []}), ('guidance', {'documents': ['./AGENTS.md']}), ('guidance', {'passage': 0}),
+    ('records', {'documents': []}), ('records', {'documents': ['/docs/*.md']}), ('licences', {'sources': ['./*.py']}),
+    ('git-safety', {'protected': ['refs/heads/main']}), ('git-safety', {'protected_tags': ['/v*']})])
+def test_a_setting_that_can_match_nothing_is_refused(name, settings):
+    with pytest.raises(ext.PackError):
+        ext.checks_of(ext.find(name, folder(name)), settings)
+
+
+def test_a_check_that_is_told_nothing_to_look_for_does_not_exist():
+    def names(name, **settings):
+        return {c.name for c in ext.checks_of(ext.find(name, folder(name)), settings)}
+    assert names('git-safety', protected=[]) == set() and names('git-safety', protected=[], protected_tags=['v*']) == {'git-safety.branches'}
+    assert names('records') == {'records.totals'} and 'licences.notices' not in names('licences', sources=[])
+
+
+@pytest.mark.parametrize('name', ['guidance', 'records'])
+def test_a_repository_without_the_named_files_is_not_passed(name):
+    plan = compile_plan(all_(*ext.checks_of(ext.find(name, folder(name)))))
+    assert plan(Input('change', (Part('soup.py', ''),), tree=frozenset(['soup.py']))).outcome() == 'unchecked'
+    assert plan(Input('change', (Part('soup.py', ''),), tree=frozenset(['soup.py', 'AGENTS.md']))).outcome() == 'pass'
+
+
+UNITS = ['1,', '9', '[', '](', '](x', '```a\n', '~~~\n', '\n', ' ', '\t\n', '# ', '"', '| ', '- ', 'a. ', '1 tests ', '1 tests: 1 passed, ', '`a/',
+         '../', '/* ', 'GNU ', 'SPDX-License-Identifier: ', 'SPDX-License-Identifier: ' + '(', 'import a, ', 'import \\\n', 'from a ', ':', ';import ']
+
+
+@pytest.mark.parametrize('name', ['AGENTS.md', 'a.py', 'requirements.txt'])
+def test_no_text_takes_long(name):
+    given = {'disclosure': {'terms': ['blue heron']}, 'records': {'documents': ['**']}, 'guidance': {}, 'licences': {}}
+    plan = compile_plan(all_(*(c for pack, s in given.items() for c in ext.checks_of(ext.find(pack, folder(pack)), s))))
+    for unit in UNITS:
+        start = time.perf_counter()
+        plan(Input('change', (Part(name, unit * (40_000 // len(unit))),), tree=frozenset([name])))
+        assert time.perf_counter() - start < 1, unit            # most take a few milliseconds
 
 
 def test_prose_is_reported_on_its_own_line():

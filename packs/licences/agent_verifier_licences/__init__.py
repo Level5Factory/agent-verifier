@@ -16,7 +16,7 @@ import sys
 import tomllib
 
 from agent_verifier import ENFORCE, Check, Finding, Fixture, Input, Pack, Part
-from agent_verifier.match import matches
+from agent_verifier.match import idle, matches
 
 PERMISSIVE = ['0BSD', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'BSL-1.0', 'CC0-1.0', 'ISC', 'MIT', 'MIT-0', 'NCSA',
               'PSF-2.0', 'Python-2.0', 'Unlicense', 'Zlib']
@@ -36,10 +36,12 @@ NOTICES = [(ids, re.compile(GAP.join(words.split()), re.I)) for ids, words in (
     ('Elastic', 'Elastic Licen[sc]e (?:2|v)'),
     ('CC-BY-NC', 'Creative Commons Attribution Non-?Commercial'),
 )]
-# Up to what closes a comment. `,`, `;`, `/` and `&` are in no SPDX expression, and are kept so that "MIT, X" is not read as MIT.
-IDENTIFIER = re.compile(r'SPDX-License-Identifier:[ \t]*["\'`]?([A-Za-z0-9(][A-Za-z0-9.+():,;/&\- \t]*)')
+# A licence tag, up to the end of its line or to what closes the comment or the string. All of that is read as one SPDX
+# expression, so that "MIT, GPL-3.0-only" is not taken for MIT. What starts with another sign is code that writes a tag.
+IDENTIFIER = re.compile(r'SPDX-License-Identifier:[ \t]*["\'`]?(?=[A-Za-z0-9(])(.*?)\s*'
+                        r'(?:\*/|\*\)|-->|--%>|[-#]*\}|\]\]|=#|["\'`\\<]|[#*]*\s*$)', re.M)
 NAME = re.compile(r'\s*([A-Za-z0-9][A-Za-z0-9._-]*)')
-MODULE = re.compile(r'^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[\w.]*[ \t]+import\b|import[ \t]+([A-Za-z_]\w*))', re.M)
+MODULE = re.compile(r'(?:^|[;:])[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[\w.]*[ \t]+import\b|import[ \t]+((?:[^\n;#\\]|\\\n)+))', re.M)
 FIX = 'read the licence at the package\'s own source, and add the package under [pack.licences] settings.packages'
 
 
@@ -48,10 +50,9 @@ def plain(name):
     return re.sub(r'[-_.]+', '-', name).lower()
 
 
-def allows(expression, allowed, more=False):
+def allows(expression, allowed):
     """Whether an SPDX expression leaves a choice of licences that are all allowed. ValueError when it cannot be read.
-    `X WITH exception` is allowed when it is listed so, or when X is: an exception only ever adds permission. With `more`,
-    other words may follow the expression, as after a tag in a comment."""
+    `X WITH exception` is allowed when it is listed so, or when X is: an exception only ever adds permission."""
     tokens = re.findall(r'[()]|[^\s()]+', expression)
 
     def either():
@@ -83,7 +84,7 @@ def allows(expression, allowed, more=False):
         return t in allowed
 
     ok = either()
-    if tokens and not more:
+    if tokens:
         raise ValueError('%r is not an SPDX expression' % expression)
     return ok
 
@@ -200,7 +201,8 @@ def modules_of(text):
     try:
         tree = ast.parse(text)
     except (SyntaxError, ValueError):
-        return [(m.group(1) or m.group(2), text.count('\n', 0, m.start()) + 1) for m in MODULE.finditer(text)]
+        return [(name, text.count('\n', 0, m.end()) + 1) for m in MODULE.finditer(text)
+                for name in ([m.group(1)] if m.group(1) else re.findall(r'(?:^|,)[\s\\]*([A-Za-z_]\w*)', m.group(2)))]
     out = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -218,6 +220,8 @@ def checks(s):
             raise ValueError('packages.%s must be an SPDX expression' % name)
         allows(expression, allowed)
     own = {x if ':' in x else plain(x) for x in s['own']}
+    if idle(s['sources']):              # the check would look at nothing, and pass
+        raise ValueError('sources: %s matches no file' % ', '.join(idle(s['sources'])))
     modules = {m: plain(p) for m, p in s['modules'].items()}
     modules = {**{p.replace('-', '_'): p for p in packages if ':' not in p}, **modules}
 
@@ -276,20 +280,19 @@ def checks(s):
                      for m in [notice.search(p.text)] if m]
             for m in IDENTIFIER.finditer(p.text):
                 try:
-                    if not allows(m.group(1), allowed, more=True):
+                    if not allows(m.group(1), allowed):
                         found.append((m, m.group(1)))
                 except ValueError:
-                    yield Finding('licences.notices', p.name, 'the tag of a licence cannot be read: "%s"' % m.group(1).strip(),
-                                  'write it as one SPDX expression', p.text.count('\n', 0, m.start()) + 1)
+                    yield Finding('licences.notices', p.name, 'the tag of a licence cannot be read: "%s"' % m.group(1),
+                                  'let the tag hold one SPDX expression and nothing else', p.text.count('\n', 0, m.start()) + 1)
             for m, words in found:
                 yield Finding('licences.notices', p.name, 'the file carries the notice of a licence that is not allowed: '
                               '"%s"' % ' '.join(words.split()), 'remove what was copied, or allow its licence',
                               p.text.count('\n', 0, m.start()) + 1)
 
     reads = frozenset({'change'})
-    return [Check('licences.dependencies', dependencies, reads, ENFORCE),
-            Check('licences.imports', imports, reads, ENFORCE),
-            Check('licences.notices', notices, reads, ENFORCE)]
+    made = [Check('licences.dependencies', dependencies, reads, ENFORCE), Check('licences.imports', imports, reads, ENFORCE)]
+    return [*made, Check('licences.notices', notices, reads, ENFORCE)] if s['sources'] else made
 
 
 def _change(name, text, *tree):
@@ -327,7 +330,9 @@ FIXTURES = [
     Fixture('licences.dependencies', False, _change('package.json', '{"dependencies": {"tidy": "1"}}'), KNOWN),
     Fixture('licences.imports', True, _change('menu.py', 'import os\nimport copyleaf.text\n'), KNOWN),
     Fixture('licences.imports', True, _change('menu.py', 'def f():\n    from unheard import of\n'), KNOWN),
-    Fixture('licences.imports', True, _change('menu.py', 'print "old"\nimport unheard\n'), KNOWN),
+    *[Fixture('licences.imports', True, _change('menu.py', 'print "old"\n' + x), KNOWN) for x in (
+        'import unheard\n', 'import os, copyleaf\n', 'import os as o, \\\n  copyleaf\n', 'try: import copyleaf\nexcept: pass\n')],
+    Fixture('licences.imports', False, _change('menu.py', 'print "old"\nimport os.path as copyleaf, left_pad_py\n'), KNOWN),
     Fixture('licences.imports', True, _change('menu.py', 'import recipes\n', 'examples/recipes.py', 'recipes/soup.md', 'recipes.md'), KNOWN),
     Fixture('licences.imports', False, _change('menu.py', 'import os\nimport recipes\nfrom . import x\nimport left_pad_py\n',
                                                'recipes/soup.py'), KNOWN),
@@ -339,10 +344,13 @@ FIXTURES = [
     Fixture('licences.notices', True, _change('soup.c', '/* SPDX-License-Identifier: ' + 'MIT AND EPL-2.0 */\n')),
     Fixture('licences.notices', True, _change('soup.c', '// SPDX-License-Identifier: ' + 'GPL-3.0-only (see COPYING)\n')),
     Fixture('licences.notices', True, _change('soup.py', '# SPDX-License-Identifier: ' + '"GPL-2.0-only" Copyright 2020 A. Cook\n')),
-    Fixture('licences.notices', True, _change('soup.c', '// SPDX-License-Identifier: ' + 'MIT, GPL-3.0-only\n')),
+    *[Fixture('licences.notices', True, _change('soup.c', '// SPDX-License-Identifier: ' + 'MIT%sGPL-3.0-only\n' % x))
+      for x in (', ', ' / ', ' & ', ' ; ', ' | ', ' ', ' and/or ')],
     Fixture('licences.notices', False, _change('soup.c', '/* SPDX-License-Identifier: MIT */\n')),
     Fixture('licences.notices', False, _change('soup.html', '<!-- SPDX-License-Identifier: MIT -->\n'), {'sources': ['*.html']}),
-    Fixture('licences.notices', False, _change('soup.c', '// SPDX-License-Identifier: MIT (see LICENSE)\n')),
+    *[Fixture('licences.notices', False, _change('soup.py', '%sSPDX-License-Identifier: ' % x[0] + 'MIT%s\n' % x[1])) for x in (
+        ('# ', ''), ('# ', '\r'), ('{# ', ' #}'), ('(* ', ' *)'), ('# ', '   #'), ('TAG = "', '"'), ('{/* ', ' */}'), ('{- ', ' -}'))],
+    Fixture('licences.notices', False, _change('soup.py', 'print("SPDX-License-Identifier: " + licence)\n')),
     Fixture('licences.notices', False, _change('soup.c', '/* SPDX-License-Identifier: ' + 'GPL-2.0-only OR MIT */\n')),
     Fixture('licences.notices', False, _change('soup.c', '/* SPDX-License-Identifier: ' + 'MPL-2.0 */\n'),
             {'allowed': [*PERMISSIVE, 'MPL-2.0']}),

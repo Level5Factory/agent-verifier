@@ -1,11 +1,12 @@
 """The pack `git-safety`: a push leaves the protected branches as they should be.
 
-  git-safety.branches   a protected branch is not deleted, not rewritten and, unless `direct` allows it, not pushed to
+  git-safety.branches   a protected branch is not deleted, not rewritten and, unless `direct` allows it, not pushed to;
+                        it exists only where `protected` or `protected_tags` names one
   git-safety.history    what is pushed grows from the repository's own first commit; it exists only where `roots` names that
 
 It reads a push as git describes it to a pre-push hook: `verify run pre-push --push`."""
 from agent_verifier import ENFORCE, Check, Finding, Fixture, Input, Pack, Part
-from agent_verifier.match import matches
+from agent_verifier.match import idle, matches
 
 HEADS, TAGS = 'refs/heads/', 'refs/tags/'
 REWRITES = {'deleted': 'would be deleted', 'forced': 'would lose commits it has now',
@@ -13,6 +14,11 @@ REWRITES = {'deleted': 'would be deleted', 'forced': 'would lose commits it has 
 
 
 def checks(s):
+    given = [*s['protected'], *s['protected_tags']]
+    wrong = [x for x in given if x in idle(given) or x.startswith('refs/')]
+    if wrong:                           # it would protect nothing, and pass
+        raise ValueError('%s names no branch or tag (write main, or release/**)' % ', '.join(wrong))
+
     def branches(i):
         for p in i.parts:
             if p.kind != 'ref':
@@ -38,10 +44,9 @@ def checks(s):
                               'first commit is not the repository\'s', 'clone the repository again, and move your work there')
 
     reads = frozenset({'push'})
-    out = [Check('git-safety.branches', branches, reads, ENFORCE, 'structural')]
-    if s['roots']:                      # without them there is nothing to hold a history to
-        out.append(Check('git-safety.history', history, reads, ENFORCE, 'structural'))
-    return out
+    made = [(given, Check('git-safety.branches', branches, reads, ENFORCE, 'structural')),
+            (s['roots'], Check('git-safety.history', history, reads, ENFORCE, 'structural'))]
+    return [check for told, check in made if told]      # one that is told nothing to look for would always pass
 
 
 def _push(state, ref='refs/heads/main', kind='ref'):

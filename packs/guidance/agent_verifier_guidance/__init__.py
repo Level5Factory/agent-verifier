@@ -1,34 +1,45 @@
 """The pack `guidance`: the files that tell agents what to do stay true, whole and readable.
 
-  guidance.references   each link and each path that a guidance file writes leads to something that exists
+  guidance.references   each link, each picture and each path that a guidance file writes leads to something that exists
   guidance.losses       no statement disappears from the guidance without being named as intended
   guidance.prose        no sentence, passage or file grows past what its readers take in
 
 `guidance.losses` compares a change with what it replaces. It cuts the old text into its statements, and looks for each
 in all of the new guidance, so a statement that only moved is not lost. Those shorter than `shortest` are not looked
-for, because a short one is often said again in other words."""
+for, because a short one is often said again in other words.
+
+A guidance file that cannot be read is a finding, and where no file is named as `documents` says, the checks could not look."""
 import posixpath
 import re
 
 from agent_verifier import WARN, Check, Finding, Fixture, Input, Pack, Part
-from agent_verifier.match import matches
+from agent_verifier.match import idle, matches
 
-FENCE = re.compile(r'^[ \t]*(```|~~~).*?^[ \t]*\1[ \t]*$', re.M | re.S)
-LINK = re.compile(r'(?<!!)\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?[^)\n]*\)')
+FENCE = re.compile(r'[ \t]*(`{3,}|~{3,})(.*)')
+LINK = re.compile(r'\]\(\s*<?([^)\s>]{1,1000})')           # bounded, so that a long line of signs is still read in one go
 CODE = re.compile(r'`([^`\s]+)`')
 PATH = re.compile(r'(?:\.{0,2}/)?[\w.@-]+(?:/[\w.@-]+)*/?')
 WORD = re.compile(r'\w')
 
 
 def without_code(text):
-    """The text with its code blocks emptied, so that the lines keep their numbers."""
-    return FENCE.sub(lambda m: '\n' * m.group(0).count('\n'), text)
+    """The text with its code blocks emptied, so that the lines keep their numbers. A block that is never closed is text."""
+    lines, start, fence = text.split('\n'), 0, ''
+    out = list(lines)
+    for n, line in enumerate(lines):
+        m = FENCE.match(line)
+        if m and not fence:
+            start, fence = n, m.group(1)
+        elif m and m.group(1).startswith(fence) and not m.group(2).strip():
+            out[start:n + 1] = [''] * (n + 1 - start)
+            fence = ''
+    return '\n'.join(out)
 
 
 def statements(text, shortest):
     """The statements of a text, each in one spelling of its spaces."""
     out = {}
-    text = re.sub(r'^\s*(?:[-*+]|\d+\.|#+|>)\s+', '\n\n', text, flags=re.M)
+    text = re.sub(r'^[ \t]*(?:[-*+]|\d+\.|#+|>)\s+', '\n\n', text, flags=re.M)
     for block in re.split(r'\n\s*\n', text):
         for sentence in re.split(r'(?<=[.;:!?])\s+|\s+[·—]\s+|\s*\|\s*', ' '.join(block.split())):
             if len(sentence) >= shortest and sum(c.isalpha() for c in sentence) * 2 > shortest:
@@ -39,11 +50,13 @@ def statements(text, shortest):
 def sentences(text):
     """(line, words) of each sentence of the prose: code blocks, tables and headings are left out."""
     prose = re.sub(r'^[ \t]*(?:\||#).*$', '', without_code(text), flags=re.M)
+    line, counted = 1, 0
     for m in re.finditer(r'\S(?:(?!\n\s*(?:\n|[-*+] |\d+\. ))[\s\S])*', prose):
         at = m.start()
         for sentence in re.split(r'(?<=[.!?])(?=\s)', m.group(0)):
-            lead = len(sentence) - len(sentence.lstrip())
-            yield prose.count('\n', 0, at + lead) + 1, [w for w in sentence.split() if WORD.search(w)]
+            starts = at + len(sentence) - len(sentence.lstrip())
+            line, counted = line + prose.count('\n', counted, starts), starts
+            yield line, [w for w in sentence.split() if WORD.search(w)]
             at += len(sentence)
 
 
@@ -61,10 +74,22 @@ def repeats(words, size):
 
 
 def checks(s):
+    if not s['documents'] or idle(s['documents']):      # the checks would look at nothing, and pass
+        raise ValueError('documents: %s' % (', '.join(idle(s['documents'])) + ' matches no file' if s['documents'] else 'name a file'))
+    if min(s['shortest'], s['sentence'], s['passage']) < 1:
+        raise ValueError('shortest, sentence and passage must be 1 or more')
     past = re.compile(r'\b(?:%s)\b' % '|'.join(map(re.escape, s['past'])), re.I) if s['past'] else None
 
     def documents(i):
+        """The guidance files that hold a text. LookupError when the repository has none that is named so."""
+        if not any(matches(x, s['documents']) for x in {p.name for p in i.parts if p.kind == 'file'} | i.tree | set(i.unread)):
+            raise LookupError('no file is named %s (see [pack.guidance] settings.documents)' % ' or '.join(s['documents']))
         return [p for p in i.parts if p.kind == 'file' and p.text and matches(p.name, s['documents'])]
+
+    def unread(i, rule):
+        return [Finding(rule, x, 'this guidance cannot be read: it is a link, too large or no text',
+                        'make it a file of text, or name the files to read under [pack.guidance] settings.documents')
+                for x in i.unread if matches(x, s['documents'])]
 
     def references(i):
         folders = {x.rsplit('/', 1)[0] for x in i.tree if '/' in x}
@@ -75,6 +100,7 @@ def checks(s):
             return path in i.tree or path == '.' or path.split('/')[0] == '..' or any(
                 x in i.tree and x not in folders for x in above)
 
+        yield from unread(i, 'guidance.references')
         for p in documents(i):
             folder = posixpath.dirname(p.name)
             for n, line in enumerate(without_code(p.text).splitlines(), 1):
@@ -92,7 +118,8 @@ def checks(s):
                                       'correct the path, or say in the same line that it is gone', n)
 
     def losses(i):
-        now = ' '.join(' '.join(p.text.split()) for p in i.parts if p.kind == 'file' and matches(p.name, s['documents']))
+        now = ' '.join(' '.join(p.text.split()) for p in documents(i))
+        yield from unread(i, 'guidance.losses')
         for p in i.parts:
             if p.kind != 'file' or not p.before or p.before == p.text or not matches(p.name, s['documents']):
                 continue
@@ -102,6 +129,7 @@ def checks(s):
                                   'bring it back, or name it under [pack.guidance] settings.intended')
 
     def prose(i):
+        yield from unread(i, 'guidance.prose')
         for p in documents(i):
             found = list(sentences(p.text))
             for line, words in found:
@@ -131,9 +159,14 @@ def _guide(text, before=None, *more, tree=()):
     return Input('change', (Part('AGENTS.md', text, before=before), *more), tree=frozenset(('AGENTS.md', *tree)))
 
 
+GONE = Input('change', (), tree=frozenset(['AGENTS.md']), unread=('AGENTS.md',))      # say, a link has taken its place
 FIXTURES = [
+    *[Fixture('guidance.' + x, True, GONE) for x in ('references', 'losses', 'prose')],
     Fixture('guidance.references', True, _guide('Read [the plan](docs/plan.md).')),
     Fixture('guidance.references', True, _guide('Read `docs/plan.md`.')),
+    Fixture('guidance.references', True, _guide('![The beds](docs/beds.png)')),
+    Fixture('guidance.references', True, _guide('```\n[x](docs/plan.md)\n')),
+    Fixture('guidance.references', False, _guide('````\n```\n[x](docs/plan.md)\n```\n[y](docs/plan.md)\n````\n')),
     Fixture('guidance.references', False, _guide('Read [the plan](docs/plan.md#beds) and `docs/plan.md`.', tree=['docs/plan.md'])),
     Fixture('guidance.references', False, _guide('`docs/plan.md` was removed.\n```\n[x](docs/plan.md)\n```\n[y](https://x.example/y)')),
     Fixture('guidance.references', False, _guide('[x](mounted/plan.md), [y](../other/plan.md)', tree=['mounted'])),

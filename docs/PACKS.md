@@ -72,12 +72,18 @@ Each is a distribution of its own under `packs/`. The top of its module says wha
 | `guidance` | `guidance.references`, `guidance.losses`, `guidance.prose` | `documents`, `past`, `shortest`, `intended`, `sentence`, `passage`, `words` | [prompt-engineering](https://github.com/Level5Factory/prompt-engineering) at `61382a2`: `verify.py`, `probe.py` and `prose_scan.py`, rewritten |
 | `records` | `records.totals`, `records.numbering`, `records.copies` | `documents`, `totals`, `series`, `copies` | the same, `verify.py`, rewritten |
 
-`records.numbering`, `records.copies` and `git-safety.history` exist only where `series`, `copies` and `roots` say what to look at. `plans` with no `files` or with a pattern that matches none, and `disclosure` with no terms, end as "could not check".
+The three files that `guidance` and `records` come from left prompt-engineering shortly before it took its licences, in `3a9c081`. The owner of both repositories agreed on 2026-12-22 that what is taken from them is published here under `MIT OR Apache-2.0` (#45).
+
+A check that is told nothing to look for never passes for one that looked:
+- `records.numbering`, `records.copies` and `git-safety.history` exist only where `series`, `copies` and `roots` say what to look at, and `git-safety.branches` only where something is protected.
+- A setting that can match nothing is refused, such as `./docs/*.md` for a file or `refs/heads/main` for a branch.
+- A run ends as "could not check" when `disclosure` has no terms, when `guidance` or `records` finds no file named as `documents` says, and when `plans` has no `files`, a pattern that matches none, or documents in which no row is a goal.
 
 Known limits:
 - `licences` reads no licence itself. It holds a project to the licences that someone read and wrote down, and it does not notice when a new version changes its licence. It reads the manifests that the top of its module names, and no other kind. It does not read lock files, so it does not see what a dependency itself depends on. A constraint file (`-c`) installs nothing, so it is not looked at.
 - `licences.imports` takes a module for the project's own when Python could find it from a folder above the file that imports it, or from the folders that `roots` names there. It cannot see into a link or a submodule of the module's name, and takes it for the project's own too.
-- `records.totals` knows lines such as "12 tests: 9 passed, 1 failed, 2 skipped". It leaves a line alone that goes on with a part of a kind it does not know.
+- `records.totals` knows lines such as "12 tests: 9 passed, 1 failed, 2 skipped". It leaves a line alone that goes on with a part of a kind it does not know. Neither `totals` nor `series` tells you that its pattern fits no line.
+- `licences.notices` reads a licence tag to the end of its line or its comment, as SPDX does, so the tag holds the expression and nothing else.
 - `disclosure` finds the terms it is given, on one line at a time. It cannot see that a text resembles something private. It hides a file's name in its own findings, but the run still names each file that could not be read.
 - `git-safety` runs in the clone that pushes, so whoever skips the hook skips the check. It does not read an agent's shell commands yet (V6).
 

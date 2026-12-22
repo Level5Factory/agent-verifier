@@ -8,11 +8,11 @@ The last two exist only where `series` and `copies` say what to look at."""
 import re
 
 from agent_verifier import ENFORCE, WARN, Check, Finding, Fixture, Input, Pack, Part
-from agent_verifier.match import matches
+from agent_verifier.match import idle, matches
 
 N = r'(\d[\d,]*)'
 TOTALS = [
-    r'(?i)(?P<total>\d[\d,]*) (?:checks|tests|cases)\s*[:,(—–-]+\s*' + N + r' pass(?:ed)?(?:, ' + N + r' warn(?:ings?|ed)?)?, '
+    r'(?i)(?<![\d,])(?P<total>\d[\d,]*) (?:checks|tests|cases)\s*[:,(—–-]+\s*' + N + r' pass(?:ed)?(?:, ' + N + r' warn(?:ings?|ed)?)?, '
     + N + r' fail(?:ed|ures?)?(?:, ' + N + r' skip(?:ped)?)?(?:, ' + N + r' errors?)?\b(?!,? (?:and )?\d)',
 ]                                       # a line that goes on with a part of another kind is left alone
 
@@ -31,7 +31,13 @@ def checks(s):
     if not all(isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) for y in x) for x in s['copies']):
         raise ValueError('each entry of `copies` is a pair: the source, and the file that holds a copy')
 
+    if not s['documents'] or idle(s['documents']):      # the checks would look at nothing, and pass
+        raise ValueError('documents: %s' % (', '.join(idle(s['documents'])) + ' matches no file' if s['documents'] else 'name a file'))
+
     def documents(i):
+        """The messages, and the files named so. LookupError when a repository has none."""
+        if i.surface == 'change' and not any(matches(x, s['documents']) for x in {p.name for p in i.parts if p.kind == 'file'} | i.tree):
+            raise LookupError('no file is named %s (see [pack.records] settings.documents)' % ' or '.join(s['documents']))
         return [p for p in i.parts if p.kind == 'message' or p.kind == 'file' and matches(p.name, s['documents'])]
 
     def totals(i):

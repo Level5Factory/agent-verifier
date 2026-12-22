@@ -50,10 +50,11 @@ def workloads():
     return {
         'a message of 20 KB': (message, Input('message', (Part('reply', text(20_000), 'message'),)), MESSAGE_MS),
         'a message of 2 KB': (message, Input('message', (Part('reply', small, 'message'),)), CALL_MS),
-        'one file of 2 KB written': (change, Input('change', (Part('docs/a.md', small),), tree=frozenset(['docs/a.md'])),
+        'a message of 20 KB of numbers': (message, Input('message', (Part('reply', '1,234,' * 3_400, 'message'),)), MESSAGE_MS),
+        'one file of 2 KB written': (change, Input('change', (Part('AGENTS.md', small),), tree=frozenset(['AGENTS.md'])),
                                      CALL_MS),
         'one module of 2 KB written': (change, Input('change', (Part('src/a.py', 'import json\n\nX = """%s"""\n' % small),),
-                                                     tree=frozenset(['src/a.py'])), CALL_MS),
+                                                     tree=frozenset(['src/a.py', 'AGENTS.md'])), CALL_MS),
     }
 
 

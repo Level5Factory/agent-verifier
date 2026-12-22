@@ -8,8 +8,8 @@ A plan is a JSON or TOML file. `packages` lists tables with an `id` and, where t
 ids) and an `issue`. `goals` is a table from an id to what it means. `standing`, also a table, names the goals that
 every package serves. Goals may also be the rows of the tables in Markdown documents: rows whose first cell is an id.
 
-A plan that cannot be read is a finding. Where a pattern of `files` or `documents` matches nothing, a check says that it
-could not look."""
+A plan that cannot be read is a finding. Where a pattern of `files` or `documents` matches nothing, or no row of the
+documents is a goal, a check says that it could not look."""
 import json
 import re
 import tomllib
@@ -119,16 +119,19 @@ def checks(s):
                               'none of these packages can start: take one need out', _line(p.text, found[0]))
 
     def goals(i):
-        rule = 'plans.goals'
-        for p, d, broken in plans(i, rule, *s['documents']):
+        rule, written = 'plans.goals', {}
+        for doc in i.parts:
+            if doc.kind == 'file' and matches(doc.name, s['documents']):
+                for g, line in rows(doc.text, goal).items():
+                    written.setdefault(g, (doc.name, line))
+        found = list(plans(i, rule, *s['documents']))
+        if s['documents'] and not written and not any(broken for _, _, broken in found):
+            raise LookupError('no table in %s has a row whose first cell is like %s' % (' or '.join(s['documents']), s['goal']))
+        for p, d, broken in found:
             if broken:
                 yield broken
                 continue
-            known = {g: (p.name, _line(p.text, g)) for g in d.get('goals', {})}
-            for doc in i.parts:
-                if doc.kind == 'file' and matches(doc.name, s['documents']):
-                    for g, line in rows(doc.text, goal).items():
-                        known.setdefault(g, (doc.name, line))
+            known = {**written, **{g: (p.name, _line(p.text, g)) for g in d.get('goals', {})}}
             covered = set(d.get('standing', {}))
             for x in d['packages']:
                 covered |= set(x.get('goals', []))
@@ -172,6 +175,7 @@ FIXTURES = [
     Fixture('plans.goals', True, _plan([BED], TABLE), WITH),
     Fixture('plans.goals', True, GOAL, {**HERE, 'documents': ['garden.md']}),
     Fixture('plans.goals', True, Input('change', GOAL.parts, unread=('garden.md',)), WITH),
+    Fixture('plans.goals', True, Input('change', (*GOAL.parts, Part('garden.md', '')), tree=frozenset(['garden.md'])), WITH),
     Fixture('plans.needs', False, GOAL, {**HERE, 'documents': ['garden.md']}),
     Fixture('plans.needs', True, Input('change', GOAL.parts, unread=('plan-2.json',)), {'files': ['plan*.json']}),
     Fixture('plans.needs', True, Input('change', (*GOAL.parts, Part('plan-2.json', '')), tree=frozenset(['plan-2.json'])), {'files': ['plan*.json']}),
