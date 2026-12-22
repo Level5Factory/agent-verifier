@@ -1,13 +1,18 @@
 """Every pack of this repository: its fixtures, its metadata, and this repository's own configuration."""
+import io
 import json
 import os
 import random
+import subprocess
+import sys
 import time
 import tomllib
+import unicodedata
 
 import pytest
 
-from agent_verifier import ENFORCE, WARN, Input, Part, all_, cli, compile_plan, config, ext, fixtures, output
+from agent_verifier import ENFORCE, WARN, Finding, Input, Part, Report, all_, cli, compile_plan, config, ext, fixtures, output
+from agent_verifier.edge import repository
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -114,7 +119,7 @@ LONG = [(before, sign, after) for before, after in (
 
 @pytest.mark.parametrize('name', ['AGENTS.md', 'a.py', 'requirements.txt'])
 def test_no_text_takes_long(name):
-    given = {'disclosure': {'terms': ['blue heron']}, 'records': {'documents': ['**']}, 'guidance': {}, 'licences': {}}
+    given = {'disclosure': {'terms': ['blue heron'], 'required': False}, 'records': {'documents': ['**']}, 'guidance': {}, 'licences': {}}
     plan = compile_plan(all_(*(c for pack, s in given.items() for c in ext.checks_of(ext.find(pack, folder(pack)), s))))
     for before, unit, after in [('', x, '') for x in UNITS] + LONG:
         start = time.perf_counter()
@@ -195,27 +200,70 @@ def test_what_a_dependency_is_judged_as(name, text, names):
     assert ext.find('licences', folder('licences')).checks.__globals__['reader'](name)(text) == names
 
 
+HERON = Input('message', (Part('reply', 'An egret\nand a Blue Heron.', 'message'),))
+
+
 def test_the_terms_come_from_every_file_that_the_variable_names(tmp_path, monkeypatch):
-    for n, term in enumerate(('blue heron', 'egret')):
-        (tmp_path / str(n)).write_text('terms = ["%s"]' % term)
+    for n, text in enumerate(('\ufeff# birds\r\n\r\nblue heron\r\n', 'zone\regret\r')):         # as another editor writes them
+        (tmp_path / str(n)).write_text(text, encoding='utf-8', newline='')
     monkeypatch.setenv('AGENT_VERIFIER_DISCLOSURE', os.pathsep.join(str(tmp_path / str(n)) for n in (0, 1)))
-    report = compile_plan(*ext.checks_of(ext.find('disclosure', folder('disclosure'))))(
-        Input('message', (Part('reply', 'An egret\nand a Blue Heron.', 'message'),)))
-    assert [(f.line, f.why[-8:]) for f in report.findings] == [(1, 'number 2'), (2, 'number 1')]
+    report = compile_plan(*ext.checks_of(ext.find('disclosure', folder('disclosure'))))(HERON)
+    assert [(f.rule, f.line, f.why) for f in report.findings] == [
+        ('disclosure.terms', 1, 'a listed term is here: list 2, line 2'), ('disclosure.terms', 2, 'a listed term is here: list 1, line 3')]
 
 
 @pytest.mark.parametrize(('text', 'why'), [
-    (None, 'cannot be read'), ('blue heron', 'is not TOML'), ('terms = "blue heron"', 'one list'), ('terms = ["blue heron", 5]', 'one list'),
-    ('blue_heron = []', 'one list'), ('terms = []\nblue_heron = 1', 'one list'), ('terms = ["x", "(blue heron"]', 'term 2 is not .* sign 1 '),
-    ('terms = ["(?P=blue_heron)"]', 'term 1 is not .* sign 5 '), ('terms = ["(blue heron)*"]', 'term 1 matches an empty text')])
+    (None, 'cannot be read'), (b'blue heron\xe9', 'not in UTF-8'), ('# blue heron', 'asks for nothing'), ('re:(blue heron', 'line 1 .* sign 1 '),
+    ('x\nre:(?P=blue_heron)', 'line 2 .* sign 5 '), ('re:(blue heron)*', 'line 1 matches an empty text'), ('blue heron # x', 'line 1 has a comment'),
+    ('blue:\nauthor:(blue', 'line 2 is not a regular'), ('terms = ["blue heron"]', 'line 1 is TOML'), ('zone:', 'line 1 is empty after zone:'), ('private:blue', 'line 1 needs an owner')])
 def test_a_list_of_terms_that_cannot_be_used_is_not_quoted(tmp_path, monkeypatch, text, why):
-    path = tmp_path / 'blue-heron.toml'
+    path = tmp_path / 'blue-heron.txt'
     if text is not None:
-        path.write_text(text)
+        path.write_bytes(text if isinstance(text, bytes) else text.encode())
     monkeypatch.setenv('AGENT_VERIFIER_DISCLOSURE', str(path))
     with pytest.raises(ext.PackError, match=why) as e:
         ext.checks_of(ext.find('disclosure', folder('disclosure')))
     assert 'blue' not in str(e.value)
+
+
+@pytest.mark.parametrize('kind', ['toml', 'json', 'yaml', 'YML'])
+def test_a_list_in_another_format_is_not_taken_for_terms(tmp_path, monkeypatch, kind):
+    (tmp_path / ('blue-heron.' + kind)).write_text('terms = ["blue heron"]')
+    monkeypatch.setenv('AGENT_VERIFIER_DISCLOSURE', str(tmp_path / ('blue-heron.' + kind)))
+    with pytest.raises(ext.PackError, match='plain text') as e:
+        ext.checks_of(ext.find('disclosure', folder('disclosure')))
+    assert 'blue' not in str(e.value)
+
+
+def test_a_pattern_sees_lines_whatever_ends_them():
+    checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['re:^hx-1$'], 'required': False})
+    for text, line in (('hx-1', 1), ('\ufeffhx-1\r\n', 1), ('\nhx-1\n', 2), ('one\r\nhx-1\r\n', 2), ('one\rhx-1\rtwo', 2), ('one hx-1', None)):
+        report = compile_plan(*checks)(Input('message', (Part('reply', text, 'message'),)))
+        assert [f.line for f in report.findings] == ([line] if line else []), text
+
+
+@pytest.mark.parametrize(('to', 'holds'), [
+    ('https://git.example/kitchen/recipes.git', False), ('git@git.example:Kitchen/recipes', False), ('https://me:key@git.example/kitchen/recipes/', False),
+    ('ssh://git@bakery.example/oven/logs', False), ('https://git.example/oven/logs', True), ('https://git.example/kitchen/menus', True),
+    ('https://git.example/other/recipes', True), ('https://git.example/bakery.example/oven/logs', True), ('https://git.example/group/kitchen/recipes', True), ('/srv/git/kitchen/recipes', True), ('', True)])
+def test_a_list_does_not_hold_for_its_own_private_repositories(tmp_path, monkeypatch, to, holds):
+    (tmp_path / 'a').write_text('blue heron\nzone:+0000\nprivate: kitchen/recipes\nPrivate:bakery.example/oven/logs')
+    monkeypatch.setenv('AGENT_VERIFIER_DISCLOSURE', str(tmp_path / 'a'))
+    plan = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')))))
+    parts = (Part('menu.md', 'Blue Heron'), Part('a.bin', '\0', 'data'), Part('commit 1', 'A Cook <cook@kitchen.example> +0900', 'person'))
+    assert len(plan(Input('commits', parts, to=to, unread=('film.mp4',))).findings) == (4 if holds else 0)
+
+
+@pytest.mark.parametrize('coding', ['utf-8', 'utf-8-sig', 'latin-1', 'utf-16', 'utf-16-le'])
+@pytest.mark.parametrize('form', ['NFC', 'NFD'])
+def test_a_term_is_found_however_a_pushed_file_is_written(coding, form):
+    text = unicodedata.normalize(form, 'Two\r\nGr\u00fcne \u00c4pfel\r\n')
+    if form == 'NFD' and coding in ('latin-1', 'utf-16-le'):
+        return                                          # the first has no signs to write that, and nothing tells the second from other data
+    checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['gr\u00fcne \u00e4pfel'], 'required': False, 'seen': ['a.txt']})
+    parts = tuple(Part('a.txt', read, kind, commit='1a2b3c4d5e6f') for kind, read in repository._readings(text.encode(coding)))
+    report = compile_plan(*checks)(Input('commits', parts, to='x'))
+    assert [(f.where, f.line) for f in report.findings] == [('a.txt in commit 1a2b3c4d5', 2)]
 
 
 def test_prose_is_reported_on_its_own_line():
@@ -230,33 +278,136 @@ def test_a_passage_that_comes_again_is_named_once():
     assert repeats('a b c d a b c d'.split(), 4) == [(0, 4)] and repeats('a b c d e a b c d e'.split(), 3) == [(0, 5)]
 
 
-def test_a_plain_term_is_found_as_a_regular_expression_is():
-    pack, rng = ext.find('disclosure', folder('disclosure')), random.Random(5)
+def test_what_makes_the_search_fast_hides_nothing():
+    pack, rng = ext.find('disclosure', folder('disclosure')).checks.__globals__, random.Random(5)
     seen = set()
     for _ in range(3000):
-        term, text = (''.join(rng.choice('abKk -\u017f\u212a'[:size]) for _ in range(length)) for size, length in ((6, 2), (8, 9)))
-        plain, slow = (compile_plan(*ext.checks_of(pack, {'terms': [t]}))(Input('message', (Part('m', text, 'message'),))).findings
-                       for t in (term, '(?:%s)' % term))
-        assert plain == slow, (term, text)
-        seen.add((bool(plain), text.isascii()))
-    assert len(seen) == 4
+        term, text = (''.join(rng.choice('sikK -\u017f\u0131\u0130\u212a\n'[:size]) for _ in range(length)) for size, length in ((6, 3), (11, 9)))
+        if not term.strip():
+            continue
+        for start in ('', 're:'):
+            fast, slow = (pack['read']('a list', [start + term]) for _ in range(2))
+            slow.terms = [(which, pattern, ()) for which, pattern, _ in slow.terms]
+            found = list(pack['hits'](text, [fast]))
+            assert found == list(pack['hits'](text, [slow])), (start, term, text)
+            seen.add((bool(found), text.isascii(), start))
+    assert len(seen) == 8
 
 
 def test_a_finding_of_disclosure_hides_the_term_unless_it_may_show_it():
     text = Input('change', (Part('soup/blue-heron.md', 'Add\nBLUE HERON soup\n'), Part('menu.md', 'blue heron\n')), unread=('blue heron.png',))
     pack = ext.find('disclosure', folder('disclosure'))
-    hidden, shown = (compile_plan(*ext.checks_of(pack, {'terms': ['egret', 'blue[- ]heron'], 'show': show}))(text).findings for show in (False, True))
+    hidden, shown = (compile_plan(*ext.checks_of(pack, {'terms': ['egret', 'blue heron'], 'required': False, 'show': show}))(text).findings for show in (False, True))
     assert {(f.where, f.line) for f in shown} == {('soup/blue-heron.md', 0), ('blue heron.png', 0), ('soup/blue-heron.md', 2), ('menu.md', 1)}
-    assert {f.line for f in hidden} == {0, 1, 2} and {f.where for f in hidden} == {'menu.md', 'a file whose name holds a listed term'}
-    assert 'heron' not in str(hidden).lower() and all('number 2' in f.why for f in hidden)
+    assert {f.line for f in hidden} == {0, 1, 2} and {f.where for f in hidden} == {'menu.md', 'a place whose name holds a listed term'}
+    assert {f.hides for f in hidden} == {'', 'soup/blue-heron.md', 'blue heron.png'} and {f.hides for f in shown} == {''}
+    assert 'heron' not in str([(f.where, f.why, f.fix) for f in hidden]).lower() and all('settings.terms, line 2' in f.why for f in hidden)
     assert all('heron"' in f.why.lower() for f in shown)
 
 
-def test_disclosure_without_terms_could_not_check():
-    pack, text = ext.find('disclosure', folder('disclosure')), Input('message', (Part('reply', 'Soup.', 'message'),))
-    report = compile_plan(*ext.checks_of(pack))(text)
-    assert report.outcome() == 'unchecked' and 'AGENT_VERIFIER_DISCLOSURE' in str(report.errors)
-    assert compile_plan(*ext.checks_of(pack, {'required': False}))(text).outcome() == 'pass'
+@pytest.fixture
+def kitchen(tmp_path, monkeypatch):
+    """A repository whose hook is `disclosure`, with a private list, and git in it."""
+    def git(*args):
+        who = ['-c', 'user.name=A Cook', '-c', 'user.email=cook@kitchen.example', '-c', 'commit.gpgsign=false']
+        return subprocess.run(['git', '-C', str(tmp_path / 'shop'), *who, *args], check=True, capture_output=True, text=True, env=env).stdout.strip()
+
+    env = {**os.environ, 'TZ': 'UTC', 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1'}
+    subprocess.run(['git', 'init', '-q', '-b', 'main', str(tmp_path / 'shop')], check=True, env=env)
+    subprocess.run(['git', 'init', '-q', '--bare', str(tmp_path / 'there')], check=True, env=env)
+    (tmp_path / 'verifier.toml').write_text(
+        '[pack.disclosure]\npath = "disclosure"\n[suite.pre-push]\nall = ["disclosure"]\n')
+    (tmp_path / 'disclosure').symlink_to(folder('disclosure'))
+    (tmp_path / 'list.txt').write_text('blue heron\nzone:+0000\nauthor:.* <.*@kitchen\\.example>\n')
+    monkeypatch.setenv('AGENT_VERIFIER_DISCLOSURE', str(tmp_path / 'list.txt'))
+    git.root = tmp_path / 'shop'
+    return git
+
+
+def push(git, capsys, monkeypatch, *more):
+    there = str(git.root.parent / 'there')
+    monkeypatch.setattr('sys.stdin', io.StringIO('refs/heads/main %s refs/heads/main %s\n' % (git('rev-parse', 'HEAD'), '0' * 40)))
+    code = cli.main(['--root', str(git.root), '--config', str(git.root.parent), 'run', 'pre-push', *more, '--push', 'origin', there])
+    said = capsys.readouterr()
+    return code, said.out + said.err
+
+
+def test_a_push_is_refused_for_what_only_a_commit_on_its_way_holds(kitchen, capsys, monkeypatch):
+    for text in ('Soup.\n', 'Soup.\nFor Blue Heron.\n', 'Soup.\n'):
+        (kitchen.root / 'menu.md').write_text(text)
+        kitchen('add', '-A')
+        kitchen('commit', '-qm', 'Change the menu')
+    code, said = push(kitchen, capsys, monkeypatch)
+    at = kitchen('rev-parse', 'HEAD~1')[:9]
+    assert code == 1 and 'menu.md in commit %s:2' % at in said and 'list 1, line 1' in said and 'heron' not in said.lower()
+    kitchen('reset', '-q', '--soft', 'HEAD~2')
+    assert push(kitchen, capsys, monkeypatch)[0] == 0
+
+
+@pytest.mark.parametrize('form', ['text', 'json'])
+def test_nothing_that_the_command_says_names_a_hidden_file(kitchen, capsys, monkeypatch, form):
+    monkeypatch.setattr(repository, 'SENT', 100)
+    (kitchen.root / 'blue heron \u00e9.bin').write_bytes(bytes(200))
+    kitchen('add', '-A')
+    kitchen('commit', '-qm', 'Add a picture')
+    code, said = push(kitchen, capsys, monkeypatch, '--format', form)
+    assert code == 1 and 'heron' not in said and '(hidden)' in said and 'nobody looked' in said
+
+
+def test_no_other_check_names_a_branch_with_a_term(kitchen, capsys, monkeypatch):
+    (kitchen.root.parent / 'verifier.toml').write_text('[pack.disclosure]\npath = "disclosure"\n[pack.git-safety]\npath = "git-safety"\n'
+                                                       '[pack.git-safety.settings]\nprotected = ["blue-heron"]\n[suite.pre-push]\nall = ["disclosure", "git-safety"]\n')
+    (kitchen.root.parent / 'git-safety').symlink_to(folder('git-safety'))
+    kitchen('commit', '-q', '--allow-empty', '-m', 'x')
+    monkeypatch.setattr('sys.stdin', io.StringIO('x %s refs/heads/blue-heron %s\n' % (kitchen('rev-parse', 'HEAD'), 'ab' * 20)))
+    code = cli.main(['--root', str(kitchen.root), '--config', str(kitchen.root.parent), 'run', 'pre-push', '--push', 'x', str(kitchen.root.parent / 'there')])
+    said = ''.join(capsys.readouterr())
+    assert code == 1 and 'git-safety' in said and 'refs/heads/(hidden)' in said and 'heron' not in said
+
+
+def test_many_names_are_hidden_fast():
+    findings = [Finding('t.x', 'blue-heron/%d.md' % n, 'x', hides='blue-heron/%d.md' % n) for n in range(4000)]
+    start = time.perf_counter()
+    report, _ = output.without_hidden(Report(findings=findings))
+    assert {f.where for f in report.findings} == {'(hidden)'} and time.perf_counter() - start < 2
+
+
+@pytest.mark.parametrize('zero', ['', '\0'])
+def test_a_term_that_was_there_before_is_not_new_in_a_file_with_zeros(zero):
+    checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['blue heron'], 'required': False, 'seen': ['a']})
+    old, new = (zero.join(x) + zero for x in ('Soup\nBlue Heron\n', 'Bread\nBlue Heron\n'))
+    found = [len(compile_plan(*checks)(Input('commits', (Part('a', new, 'data', before),), to='x')).findings) for before in (None, old)]
+    assert found == [1, 0]
+
+
+def test_what_an_agent_posts_is_held_to_the_list_and_not_quoted(kitchen):
+    home, src = str(kitchen.root.parent), os.path.join(ROOT, 'src')
+    (kitchen.root.parent / 'verifier.toml').write_text(
+        '[pack.disclosure]\npath = "disclosure"\n[suite.before-tool]\nall = [{ when = { tool = "post_*" }, run = "disclosure" }]\n')
+    given = {'text': 'For Blue Heron', 'files': {'blue heron \u00e9.md': 'BLUE heron'}}
+    event = json.dumps({'event': 'before-tool', 'tool': {'name': 'post_note', 'input': given}})
+    r = subprocess.run([sys.executable, '-m', 'agent_verifier', '--config', home, 'decide'], input=event, env={**os.environ, 'PYTHONPATH': src},
+                       capture_output=True, text=True)
+    answer = json.loads(r.stdout)
+    assert answer['decision'] == 'deny' and len(answer['findings']) == 3 and 'heron' not in (r.stdout + r.stderr).lower()
+
+
+def test_who_made_a_commit_and_in_which_time_zone_is_held_to_the_list(kitchen, capsys, monkeypatch):
+    kitchen('commit', '-q', '--allow-empty', '-m', 'x', '--author', 'A Cook <cook@home.example>', '--date', '1700000000 +0900')
+    code, said = push(kitchen, capsys, monkeypatch)
+    assert code == 1 and said.count('disclosure.people') == 2 and 'home' not in said and '0900' not in said
+
+
+@pytest.mark.parametrize(('settings', 'private', 'outcome'), [
+    ({}, None, 'unchecked'), ({'terms': ['tern']}, None, 'unchecked'), ({}, 'zone:+0000', 'unchecked'), ({}, 'author:.*', 'unchecked'), ({}, 'tern', 'pass'), ({}, 'soup', 'fail'),
+    ({'required': False}, None, 'pass'), ({'required': False, 'terms': ['soup']}, None, 'fail')])
+def test_disclosure_without_a_private_list_could_not_check(tmp_path, monkeypatch, settings, private, outcome):
+    if private:
+        (tmp_path / 'a').write_text(private)
+        monkeypatch.setenv('AGENT_VERIFIER_DISCLOSURE', str(tmp_path / 'a'))
+    checks = [c for c in ext.checks_of(ext.find('disclosure', folder('disclosure')), settings) if c.name == 'disclosure.terms']
+    report = compile_plan(*checks)(Input('message', (Part('reply', 'Soup.', 'message'),)))
+    assert len(checks) == 1 and report.outcome() == outcome and ('AGENT_VERIFIER_DISCLOSURE' in str(report.errors)) is (outcome == 'unchecked')
 
 
 def test_the_template_is_a_pack_that_works(tmp_path):

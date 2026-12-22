@@ -90,7 +90,7 @@ class Judge:
             return protocol.no_answer('nothing', why, ignored)
         if i.surface == 'message' and not i.parts[0].text.strip():
             return protocol.no_answer('nothing', 'the text is empty', ignored)
-        return protocol.answer(plan(i), ignored)
+        return protocol.answer(output.without_hidden(plan(i))[0], ignored)
 
     def answer(self, data):
         """The answer as JSON in ASCII and on one line, so that any reader can take it, the exit code that goes with it, and

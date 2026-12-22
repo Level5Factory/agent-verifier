@@ -94,18 +94,45 @@ Each is a distribution of its own under `packs/`. The top of its module says wha
 | Pack | Checks | Settings | Where it comes from |
 | --- | --- | --- | --- |
 | `licences` | `licences.dependencies`, `licences.imports`, `licences.notices` | `allowed`, `packages`, `modules`, `own`, `roots`, `sources`, `exclude` | the maintainers' own check, rewritten |
-| `disclosure` | `disclosure.terms` | `terms`, `required`, `show`; the private terms come from files that `AGENT_VERIFIER_DISCLOSURE` names | the maintainers' own check, rewritten |
+| `disclosure` | `disclosure.terms`, `disclosure.people` | `terms`, `required`, `seen`, `show`; the private terms come from lists that `AGENT_VERIFIER_DISCLOSURE` names | the maintainers' own check, rewritten; the form of the lists and how words are matched: [common-agent-infrastructure-operations](https://github.com/Level5Factory/common-agent-infrastructure-operations) at `d2ed3c3`, `tools/leaks.py` |
 | `git-safety` | `git-safety.branches`, `git-safety.history` | `protected`, `protected_tags`, `direct`, `roots` | the maintainers' own check, rewritten |
 | `plans` | `plans.needs`, `plans.goals`, `plans.issues` | `files`, `documents`, `goal`, `outside` | the maintainers' own check, rewritten |
 | `guidance` | `guidance.references`, `guidance.losses`, `guidance.prose` | `documents`, `past`, `shortest`, `intended`, `sentence`, `passage`, `words` | [prompt-engineering](https://github.com/Level5Factory/prompt-engineering) at `61382a2`: `verify.py`, `probe.py` and `prose_scan.py`, rewritten |
 | `records` | `records.totals`, `records.numbering`, `records.copies` | `documents`, `totals`, `series`, `copies` | the same, `verify.py`, rewritten |
 
-The three files that `guidance` and `records` come from left prompt-engineering shortly before it took its licences, in `3a9c081`. The owner of both repositories agreed on 2026-12-22 that what is taken from them is published here under `MIT OR Apache-2.0` (#45). The maintainers' own checks, behind `licences`, `disclosure`, `git-safety` and `plans`, belong to the same owner, who agreed to publish them here in this rewritten form.
+The three files that `guidance` and `records` come from left prompt-engineering shortly before it took its licences, in `3a9c081`. The owner of both repositories agreed on 2026-12-22 that what is taken from them is published here under `MIT OR Apache-2.0` (#45). The maintainers' own checks, behind `licences`, `disclosure`, `git-safety` and `plans`, belong to the same owner, who agreed to publish them here in this rewritten form. So does common-agent-infrastructure-operations, a public repository under `MIT OR Apache-2.0`.
+
+**A list for `disclosure`.** Keep it in a private repository, as a text file with one term on each line, and name it in the hook. Whoever has no list gets "could not check" and never a pass, unless `required` is off, whatever `terms` holds.
+
+```sh
+#!/bin/sh
+AGENT_VERIFIER_DISCLOSURE=/path/to/private-terms.txt exec verify run leaks --push "$@"
+```
+
+`leaks` is a suite of its own here, because whoever has no list could not push with it. The hook looks for terms only if the suite that it names holds `disclosure`:
+
+```toml
+[suite.leaks]
+all = ["disclosure"]
+```
+
+This is a list:
+
+```text
+# a comment, on a line of its own
+Blue Heron
+re:\bhx-\d+
+zone:+0000
+author:.* <.*@kitchen\.example>
+private:kitchen/recipes
+```
+
+The first term also stands for `blue-heron` and `BlueHeron`, and the second is a regular expression. `zone:` and `author:` say who may appear in commits and tags, and `private:` names a repository that may hold the terms. A finding says "list 1, line 2" and not the term, as a log may be public. In a suite of the event `before-tool`, the same check reads what an agent gives to a tool, such as a post: name the tools with a guard ([`PROTOCOL.md`](PROTOCOL.md)), or it also stops work that stays inside.
 
 A check that is told nothing to look for never passes for one that looked:
 - `records.numbering`, `records.copies` and `git-safety.history` exist only where `series`, `copies` and `roots` say what to look at, and `git-safety.branches` only where something is protected.
 - A setting that can match nothing is refused, such as `./docs/*.md` for a file or `refs/heads/main` for a branch.
-- A run ends as "could not check" when `disclosure` has no terms, when `guidance` finds no file named as `documents` says and `records` none that it can read, and when `plans` has no `files`, a pattern that matches none, documents in which no row is a goal, or a plan with no goals at all. For such a plan, name `plans.needs` and `plans.issues` in the suite.
+- A run ends as "could not check" when `disclosure` has no list of private terms, when `guidance` finds no file named as `documents` says and `records` none that it can read, and when `plans` has no `files`, a pattern that matches none, documents in which no row is a goal, or a plan with no goals at all. For such a plan, name `plans.needs` and `plans.issues` in the suite.
 
 Known limits:
 - `licences` reads no licence itself. It holds a project to the licences that someone read and wrote down, and it does not notice when a new version changes its licence. It reads the manifests that the top of its module names, and no other kind. In `pyproject.toml` it reads the standard tables, the files that setuptools takes a list from, and each list or table under `tool` whose name ends in `dependencies`, as those of poetry, pdm, uv and hatch do, but none for constraints. It does not read lock files, so it does not see what a dependency itself depends on. A package that is taken from an address, such as a git repository, is judged by that address, so `packages` has to name it so. Any other name stands for the package of that name on the usual index: `licences` does not see an option or another file that says otherwise, such as `--index-url`, `.npmrc` or a catalogue of pnpm. It also does not look at a constraint file (`-c`), which installs nothing, though it can change where a package comes from.
@@ -113,5 +140,5 @@ Known limits:
 - `plans` holds each plan on its own, so keep a plan in one file. Two that divide the goals of one document between them are each told of the goals that the other covers.
 - `records.totals` knows lines such as "12 tests: 9 passed, 1 failed, 2 skipped". It leaves a line alone that goes on with a part of a kind it does not know. Neither `totals` nor `series` tells you that its pattern fits no line.
 - `licences.notices` finds a notice by the full name of its licence, such as "GNU General Public License", and not by "GPL" alone. It reads a licence tag to the end of its line or its comment, as SPDX does, so the tag holds the expression and nothing else. For a source file that cannot be read, `licences.notices` and `licences.imports` leave it to the run to name it.
-- `disclosure` finds the terms it is given, on one line at a time. It cannot see that a text resembles something private. It hides a file's name in its own findings, but the run still names each file that could not be read.
+- `disclosure` finds the terms it is given, and cannot see that a text resembles something private. On a change it leaves a file that is no text to the run, which names it. On a push it searches each one and warns that a term can be missed, as in a picture or an archive. It refuses the few that nobody could read. `seen` names those that somebody has looked at. It hides the name of a file or a branch in which it finds a term, in all that the command prints. A file that had such a name before the change is not found, so another check may name it. An issue or a comment that was edited keeps its old text where it is hosted. Nothing here looks there, so give such a text to `--message`.
 - `git-safety` runs in the clone that pushes, so whoever skips the hook skips the check. It does not read an agent's shell commands yet (V6).
