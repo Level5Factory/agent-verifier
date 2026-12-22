@@ -1,0 +1,608 @@
+# The structure of a real life cycle, with every sentence taken out. ../test_port.py says where it comes from.
+version: 2.0.0
+roles:
+  Human_Operator: {}
+  Governance: {}
+  Planner: {}
+  Researcher: {}
+  Builder: {}
+  Verifier: {}
+participation_types: {lead: text, contributor: text, consulted: text, reviewer: text, approver: text, validator: text, monitor: text}
+routing_rubric:
+  tiers:
+    L: {model_tier: Fast / Flash}
+    M: {model_tier: Standard / Balanced}
+    H: {model_tier: Frontier / Deep-Reasoning}
+    MAX: {model_tier: Frontier / Deep-Reasoning}
+escalation_and_retry_policy:
+  before_anything_else: {3.1.2: text}
+  failure_taxonomy:
+    Class_A_Transient:
+      max_retries: 3
+      backoff_seconds: [2, 8, 30]
+    Class_B_Gate_Failure:
+      recovery_ladder:
+        tier_3_exhausted:
+          routing: {'0': text, '1': text, '2.1': text, '2.2': text, '2.3': text, '2.4': text, 3.1.1: text, 3.1.2: text, '3.2': text, '4': text}
+    Class_C_Budget_Overrun:
+      routing_on_cutoff: {'0': text, '1.1': text, '1.2': text, '1.3': text, '2.1': text, '2.2': text, '2.3': text, '2.4': text, '3': text, '4.1': text,
+        '4.2': text}
+    Class_D_Guardrail_Breach: {retryable: false, resume_authorized_by: Human_Operator}
+flow_rules:
+  start: '0.1'
+  end: END
+  resume: RESUME
+  signed_files: [alignment_manifest.yaml, guardrail_policy.yaml, autonomy_matrix.yaml, lifecycle.yaml, lifecycle-adoption.yaml]
+  written_at_every_step: {gate_log.yaml: text, control_actions.yaml: text}
+external_inputs:
+  raw_user_intent: {}
+  organizational_charter: {}
+  mission_constraints: {}
+  risk_taxonomy: {}
+  available_compute_token_quotas: {}
+  problem_domain_prompt: {}
+  staging_environment_config: {}
+  external_data_sources: {}
+  documentation: {}
+  repositories: {}
+  live_token_time_telemetry: {}
+  live_execution_logs: {}
+  budget_burn_metrics: {}
+  production_telemetry_streams: {}
+adoption:
+  record: governance/lifecycle-adoption.yaml
+  profiles:
+    full:
+      phases: ['0', '1', '2', '3', '4']
+    research:
+      phases: ['0', '1', '4']
+    research_and_development:
+      phases: ['0', '1', '2', '4']
+    development:
+      phases: ['0', '2', '4']
+    development_and_operations:
+      phases: ['0', '2', '3', '4']
+  core_rules: {CR-01: text, CR-02: text, CR-03: text, CR-04: text, CR-05: text, CR-06: text, CR-07: text, CR-08: text}
+lifecycle:
+- phase_id: '0'
+  steps:
+  - id: '0.1'
+    roles:
+      lead: Governance
+      consulted: [Planner]
+      reviewer: [Verifier]
+    gate_decided_by: [Verifier]
+    estimates: {comprehension: H, action: L}
+    inputs: [raw_user_intent, organizational_charter, mission_constraints]
+    optional_inputs: [lifecycle_patch_pr.yaml]
+    outputs: [alignment_manifest.yaml]
+    exit_gate: text
+    transitions:
+    - {when: gate_passed, to: '0.2'}
+  - id: '0.2'
+    roles:
+      lead: Governance
+      reviewer: [Verifier]
+    gate_decided_by: [Verifier]
+    estimates: {comprehension: H, action: L}
+    inputs: [alignment_manifest.yaml, risk_taxonomy]
+    optional_inputs: [gate_log.yaml, control_actions.yaml, lifecycle_patch_pr.yaml]
+    outputs: [guardrail_policy.yaml]
+    exit_gate: text
+    transitions:
+    - {when: gate_passed, to: '0.3'}
+  - id: '0.3'
+    roles:
+      lead: Governance
+      consulted: [Planner]
+      approver: [Human_Operator]
+    gate_decided_by: [Human_Operator]
+    estimates: {comprehension: M, action: L}
+    inputs: [alignment_manifest.yaml, guardrail_policy.yaml, available_compute_token_quotas]
+    optional_inputs: [lifecycle_patch_pr.yaml]
+    outputs: [autonomy_matrix.yaml]
+    exit_gate: text
+    transitions:
+    - {when: text, to: RESUME}
+    - {when: text, to: 3.2.1}
+    - {when: text, to: END}
+    - {when: text, to: 2.1.1}
+    - {when: gate_passed, to: 1.1.1}
+    - {when: gate_passed, to: 2.1.1}
+- phase_id: '1'
+  sub_phases:
+  - sub_phase_id: '1.1'
+    steps:
+    - id: 1.1.1
+      roles:
+        lead: Planner
+        approver: [Governance]
+      gate_decided_by: [Governance]
+      estimates: {comprehension: M, action: L}
+      inputs: [alignment_manifest.yaml, autonomy_matrix.yaml, problem_domain_prompt]
+      optional_inputs: [knowledge_archive_entry.yaml]
+      outputs: [research_charter.md, research_backlog.yaml]
+      exit_gate: text
+      transitions:
+      - {when: gate_passed, to: 1.1.2}
+    - id: 1.1.2
+      roles:
+        lead: Researcher
+        validator: [Verifier]
+      gate_decided_by: [Verifier]
+      estimates: {comprehension: L, action: M}
+      inputs: [research_charter.md, guardrail_policy.yaml, external_data_sources, documentation, repositories]
+      outputs: [raw_corpus_index.yaml]
+      exit_gate: text
+      transitions:
+      - {when: gate_passed, to: 1.1.3}
+    - id: 1.1.3
+      roles:
+        lead: Researcher
+        reviewer: [Planner]
+      gate_decided_by: [Planner]
+      estimates: {comprehension: H, action: L}
+      inputs: [raw_corpus_index.yaml, research_charter.md]
+      outputs: [hypothesis_registry.yaml]
+      exit_gate: text
+      transitions:
+      - {when: gate_passed, to: 1.2.1}
+  - sub_phase_id: '1.2'
+    steps:
+    - id: 1.2.1
+      roles:
+        lead: Researcher
+        reviewer: [Planner]
+      gate_decided_by: [Planner]
+      estimates: {comprehension: M, action: M}
+      inputs: [research_charter.md, hypothesis_registry.yaml, raw_corpus_index.yaml]
+      outputs: [landscape_matrix.md]
+      exit_gate: text
+      transitions:
+      - {when: gate_passed, to: 1.2.2}
+    - id: 1.2.2
+      sub_steps:
+      - {id: 1.2.2.1}
+      - {id: 1.2.2.2}
+      - {id: 1.2.2.3}
+      roles:
+        lead: Researcher
+        validator: [Verifier]
+      gate_decided_by: [Verifier]
+      estimates: {comprehension: MAX, action: H}
+      inputs: [hypothesis_registry.yaml, landscape_matrix.md]
+      outputs: [tradeoff_log.md, theoretical_model.md, experiment_results/]
+      exit_gate: text
+      transitions:
+      - {when: gate_passed, to: 1.2.3}
+    - id: 1.2.3
+      runs_from: 1.2.1
+      roles:
+        lead: Planner
+        monitor: [Governance]
+      gate_decided_by: [Governance]
+      estimates: {comprehension: L, action: L}
+      inputs: [research_backlog.yaml, autonomy_matrix.yaml, live_token_time_telemetry]
+      optional_inputs: [experiment_results/]
+      outputs: [research_backlog.yaml]
+      exit_gate: text
+      transitions:
+      - {gate: failed, when: threads are still ACTIVE, to: 1.2.2}
+      - {when: gate_passed, to: 1.3.1}
+  - sub_phase_id: '1.3'
+    steps:
+    - id: 1.3.1
+      roles:
+        lead: Researcher
+        reviewer: [Builder]
+        validator: [Verifier]
+      gate_decided_by: [Verifier]
+      estimates: {comprehension: H, action: M}
+      inputs: [hypothesis_registry.yaml, research_backlog.yaml, tradeoff_log.md, theoretical_model.md, experiment_results/]
+      outputs: [feasibility_report.md, hypothesis_registry.yaml]
+      optional_outputs: [poc_artifacts/]
+      exit_gate: text
+      transitions:
+      - {when: gate_passed, to: 1.3.2}
+    - id: 1.3.2
+      roles:
+        lead: Planner
+        approver: [Governance]
+      gate_decided_by: [Governance]
+      estimates: {comprehension: M, action: L}
+      inputs: [feasibility_report.md, hypothesis_registry.yaml]
+      optional_inputs: [poc_artifacts/]
+      outputs: [knowledge_archive_entry.yaml, dev_handoff_package.yaml]
+      exit_gate: text
+      transitions:
+      - {when: decision is NO_GO, to: '4.1'}
+      - {when: decision is GO, to: 2.1.1}
+      - {when: gate_passed, to: '4.1'}
+- phase_id: '2'
+  sub_phases:
+  - sub_phase_id: '2.1'
+    steps:
+    - id: 2.1.1
+      roles:
+        lead: Planner
+        reviewer: [Governance]
+      gate_decided_by: [Governance]
+      estimates: {comprehension: M, action: L}
+      inputs: [alignment_manifest.yaml]
+      optional_inputs: [dev_handoff_package.yaml, problem_domain_prompt, knowledge_archive_entry.yaml]
+      outputs: [problem_statement.md]
+      optional_outputs: [dev_backlog.yaml]
+      exit_gate: text
+      transitions:
+      - {when: text, to: 2.3.1}
+      - {when: gate_passed, to: 2.1.2}
+    - id: 2.1.2
+      roles:
+        lead: Planner
+        reviewer: [Verifier]
+      gate_decided_by: [Verifier]
+      estimates: {comprehension: H, action: L}
+      inputs: [problem_statement.md, alignment_manifest.yaml]
+      optional_inputs: [functional_reqs.yaml]
+      outputs: [functional_reqs.yaml]
+      exit_gate: text
+      transitions:
+      - {when: gate_passed, to: 2.1.3}
+    - id: 2.1.3
+      roles:
+        lead: Builder
+        reviewer: [Planner, Verifier]
+      gate_decided_by: [Planner, Verifier]
+      estimates: {comprehension: H, action: M}
+      inputs: [functional_reqs.yaml]
+      optional_inputs: [poc_artifacts/, tech_spec.yaml]
+      outputs: [tech_spec.yaml]
+      exit_gate: text
+      transitions:
+      - {when: gate_passed, to: 2.2.1}
+  - sub_phase_id: '2.2'
+    steps:
+    - id: 2.2.1
+      roles:
+        lead: Planner
+        contributor: [Builder]
+      gate_decided_by: [automated_check]
+      estimates: {comprehension: M, action: M}
+      inputs: [functional_reqs.yaml, tech_spec.yaml]
+      optional_inputs: [architecture_blueprint.md, maintenance_tickets.yaml, dev_backlog.yaml]
+      outputs: [dev_backlog.yaml]
+      exit_gate: text
+      transitions:
+      - {when: gate_passed, to: 2.2.2}
+    - id: 2.2.2
+      roles: {lead: Planner}
+      gate_decided_by: [automated_check]
+      estimates: {comprehension: M, action: L}
+      inputs: [dev_backlog.yaml, autonomy_matrix.yaml]
+      outputs: [execution_dag.yaml]
+      exit_gate: text
+      transitions:
+      - {when: gate_passed, to: 2.2.3}
+    - id: 2.2.3
+      roles:
+        lead: Builder
+        approver: [Governance]
+        reviewer: [Verifier]
+      gate_decided_by: [Governance, Verifier]
+      estimates: {comprehension: MAX, action: M}
+      inputs: [tech_spec.yaml, dev_backlog.yaml, execution_dag.yaml, guardrail_policy.yaml]
+      optional_inputs: [architecture_blueprint.md]
+      outputs: [architecture_blueprint.md]
+      exit_gate: text
+      transitions:
+      - {gate: failed, when: text, to: 2.2.1}
+      - {when: gate_passed, to: 2.3.1}
+  - sub_phase_id: '2.3'
+    steps:
+    - id: 2.3.1
+      roles: {lead: Builder}
+      gate_decided_by: [automated_check]
+      estimates: {comprehension: H, action: H, dynamic_per_ticket: true}
+      inputs: [dev_backlog.yaml, architecture_blueprint.md, tech_spec.yaml]
+      optional_inputs: [execution_dag.yaml, handoff_context_packets/, vnv_report.yaml, deployment_receipt.yaml]
+      outputs: [source_commits/, unit_tests/, artifact_manifest.yaml]
+      exit_gate: text
+      transitions:
+      - {when: gate_passed, to: 2.3.2}
+    - id: 2.3.2
+      roles:
+        lead: Planner
+        contributor: [Builder]
+      gate_decided_by: [automated_check]
+      estimates: {comprehension: L, action: L}
+      inputs: [artifact_manifest.yaml, dev_backlog.yaml]
+      optional_inputs: [execution_dag.yaml]
+      outputs: [handoff_context_packets/, dev_backlog.yaml]
+      exit_gate: text
+      transitions:
+      - {gate: failed, when: text, to: 2.3.1}
+      - {when: gate_passed, to: 2.3.3}
+    - id: 2.3.3
+      runs_from: 2.3.1
+      roles:
+        lead: Governance
+        contributor: [Planner]
+      gate_decided_by: [automated_check]
+      estimates: {comprehension: M, action: L}
+      inputs: [live_execution_logs, budget_burn_metrics, guardrail_policy.yaml, autonomy_matrix.yaml]
+      outputs: [control_actions.yaml]
+      exit_gate: text
+      transitions:
+      - {when: gate_passed, to: 2.4.1}
+  - sub_phase_id: '2.4'
+    steps:
+    - id: 2.4.1
+      roles:
+        lead: Verifier
+        contributor: [Planner]
+        approver: [Governance]
+      gate_decided_by: [Governance]
+      estimates: {comprehension: H, action: H}
+      inputs: [source_commits/, unit_tests/, artifact_manifest.yaml, dev_backlog.yaml, functional_reqs.yaml, tech_spec.yaml]
+      outputs: [vnv_report.yaml, acceptance_tests/]
+      optional_outputs: [dev_backlog.yaml]
+      exit_gate: text
+      transitions:
+      - {gate: failed, when: text, to: 2.1.2}
+      - {gate: failed, when: text, to: 2.1.3}
+      - {gate: failed, when: text, to: 2.3.1}
+      - {when: gate_passed, to: 2.4.2}
+    - id: 2.4.2
+      roles:
+        lead: Planner
+        contributor: [Builder]
+        approver: [Governance]
+      gate_decided_by: [Governance]
+      estimates: {comprehension: L, action: L}
+      inputs: [vnv_report.yaml, dev_backlog.yaml, source_commits/, control_actions.yaml]
+      outputs: [release_candidate_bundle/, dev_closure_summary.md, dev_backlog.yaml]
+      exit_gate: text
+      transitions:
+      - {when: gate_passed, to: 3.1.1}
+      - {when: text, to: 2.3.1}
+      - {when: gate_passed, to: '4.1'}
+- phase_id: '3'
+  sub_phases:
+  - sub_phase_id: '3.1'
+    steps:
+    - id: 3.1.1
+      roles:
+        lead: Builder
+        validator: [Verifier]
+      gate_decided_by: [Verifier]
+      estimates: {comprehension: L, action: M}
+      inputs: [release_candidate_bundle/, acceptance_tests/, staging_environment_config]
+      outputs: [signed_release_artifact, staging_verification.log]
+      exit_gate: text
+      transitions:
+      - {gate: failed, when: text, to: 2.3.1}
+      - {when: gate_passed, to: 3.1.2}
+    - id: 3.1.2
+      roles:
+        lead: Builder
+        approver: [Governance]
+        monitor: [Verifier]
+      gate_decided_by: [Governance, Verifier]
+      estimates: {comprehension: M, action: M}
+      inputs: [signed_release_artifact, staging_verification.log, tech_spec.yaml]
+      optional_inputs: [deployment_receipt.yaml, maintenance_tickets.yaml]
+      outputs: [deployment_receipt.yaml]
+      optional_outputs: [anomaly_alerts.yaml]
+      exit_gate: text
+      transitions:
+      - {gate: failed, when: text, to: 2.3.1}
+      - {gate: failed, when: text, to: 2.4.2}
+      - {gate: failed, when: text, to: 3.2.2}
+      - {when: text, to: 2.3.1}
+      - {when: gate_passed, to: 3.2.1}
+  - sub_phase_id: '3.2'
+    steps:
+    - id: 3.2.1
+      runs_from: 3.1.2
+      runs_until: the service is retired
+      roles:
+        lead: Verifier
+        monitor: [Governance]
+      gate_decided_by: [Governance]
+      estimates: {comprehension: L, action: L}
+      inputs: [production_telemetry_streams, alignment_manifest.yaml, tech_spec.yaml]
+      optional_inputs: [deployment_receipt.yaml]
+      outputs: [ops_health_digest.yaml, anomaly_alerts.yaml]
+      exit_gate: text
+      transitions:
+      - {gate: any, when: text, to: 3.2.2}
+      - {gate: any, when: text, to: 2.1.1}
+      - {gate: any, when: text, to: '0.1'}
+      - {when: text, to: '4.1'}
+      - {when: gate_passed, to: 3.2.1}
+    - id: 3.2.2
+      roles:
+        lead: Planner
+        contributor: [Builder]
+        approver: [Governance]
+      gate_decided_by: [Governance]
+      estimates: {comprehension: H, action: M}
+      inputs: [anomaly_alerts.yaml, deployment_receipt.yaml, dev_backlog.yaml]
+      optional_inputs: [ops_health_digest.yaml]
+      outputs: [maintenance_tickets.yaml]
+      optional_outputs: [dev_backlog.yaml, decommission_plan.md]
+      exit_gate: text
+      transitions:
+      - {when: text, to: 2.3.1}
+      - {when: text, to: 2.2.1}
+      - {when: text, to: '4.1'}
+      - {when: text, to: 2.3.1}
+      - {when: text, to: 3.2.1}
+- phase_id: '4'
+  steps:
+  - id: '4.1'
+    roles:
+      lead: Governance
+      validator: [Verifier]
+    gate_decided_by: [Verifier]
+    estimates: {comprehension: MAX, action: L}
+    inputs: [alignment_manifest.yaml, guardrail_policy.yaml, control_actions.yaml, gate_log.yaml]
+    optional_inputs: [ops_health_digest.yaml, decommission_plan.md]
+    outputs: [alignment_audit_report.md]
+    exit_gate: text
+    transitions:
+    - {when: gate_passed, to: '4.2'}
+  - id: '4.2'
+    roles:
+      lead: Planner
+      approver: [Governance]
+      contributor: [Researcher, Builder, Verifier]
+    gate_decided_by: [Governance]
+    estimates: {comprehension: H, action: M}
+    inputs: [alignment_audit_report.md, gate_log.yaml]
+    optional_inputs: [dev_closure_summary.md, dev_backlog.yaml, research_backlog.yaml]
+    outputs: [lifecycle_patch_pr.yaml]
+    exit_gate: text
+    transitions:
+    - {when: text, to: '0.1'}
+    - {when: a service is in operation, to: 3.2.1}
+    - {when: gate_passed, to: END}
+artifact_layout:
+  ./*:
+    owner: Builder
+    holds: []
+  .github/:
+    owner: Governance
+    holds: []
+  governance/:
+    owner: Governance
+    holds: [alignment_manifest.yaml, guardrail_policy.yaml, autonomy_matrix.yaml, control_actions.yaml, alignment_audit_report.md]
+  audit_logs/:
+    owner: Governance
+    append_only: true
+    holds: [gate_log.yaml]
+  planning/:
+    owner: Planner
+    holds: [research_charter.md, research_backlog.yaml, knowledge_archive_entry.yaml, dev_handoff_package.yaml, problem_statement.md, functional_reqs.yaml,
+      dev_backlog.yaml, execution_dag.yaml, handoff_context_packets/, dev_closure_summary.md, maintenance_tickets.yaml, decommission_plan.md,
+      lifecycle_patch_pr.yaml]
+  research/:
+    owner: Researcher
+    holds: [raw_corpus_index.yaml, hypothesis_registry.yaml, landscape_matrix.md, tradeoff_log.md, theoretical_model.md, experiment_results/,
+      feasibility_report.md, poc_artifacts/]
+  design/:
+    owner: Builder
+    holds: [tech_spec.yaml, architecture_blueprint.md]
+  src/:
+    owner: Builder
+    holds: [source_commits/]
+  tests/unit/:
+    owner: Builder
+    holds: [unit_tests/]
+  deploy/:
+    owner: Builder
+    holds: []
+  release/:
+    owner: Builder
+    holds: [artifact_manifest.yaml, release_candidate_bundle/, signed_release_artifact, deployment_receipt.yaml]
+  tests/acceptance/:
+    owner: Verifier
+    holds: [acceptance_tests/]
+  verification/:
+    owner: Verifier
+    holds: [vnv_report.yaml, staging_verification.log, ops_health_digest.yaml, anomaly_alerts.yaml]
+artifact_templates:
+  alignment_manifest: {file: alignment_manifest.yaml, owner: Governance, cycle_id: cycle-001}
+  guardrail_policy: {file: guardrail_policy.yaml, owner: Governance, cycle_id: cycle-001}
+  autonomy_matrix:
+    file: autonomy_matrix.yaml
+    owner: Governance
+    cycle_id: cycle-001
+    global_budget: {contingency_reserve: 0.1}
+    role_permissions:
+      Researcher:
+        allowed_tools: [web_search, sandbox_exec, read_corpus, write_research]
+        write_paths: [research/]
+        append_paths: []
+        budget_share: 0.225
+      Planner:
+        allowed_tools: [read_all, write_backlog, write_specs, sign_gate]
+        write_paths: [planning/]
+        append_paths: [audit_logs/]
+        budget_share: 0.135
+      Builder:
+        allowed_tools: [read_specs, write_code, run_unit_tests, deploy_staging, deploy_production, publish_release, retire_service]
+        write_paths: [./*, design/, src/, tests/unit/, deploy/, release/]
+        append_paths: []
+        needs_gate_log_approval: [deploy_production, publish_release, retire_service]
+        budget_share: 0.36
+      Verifier:
+        allowed_tools: [read_all, run_vnv_suite, write_acceptance_tests, sign_gate]
+        write_paths: [tests/acceptance/, verification/]
+        append_paths: [audit_logs/]
+        budget_share: 0.135
+      Governance:
+        allowed_tools: [read_all, halt_pipeline, approve_exception, write_policy, sign_gate]
+        write_paths: [governance/, .github/]
+        append_paths: [audit_logs/]
+        budget_share: 0.045
+  gate_log:
+    file: gate_log.yaml
+    owner: Governance
+    entries:
+    - {cycle_id: cycle-001}
+  control_actions:
+    file: control_actions.yaml
+    owner: Governance
+    events:
+    - {cycle_id: cycle-001}
+  research_backlog: {file: research_backlog.yaml, owner: Planner, cycle_id: cycle-001}
+  raw_corpus_index:
+    file: raw_corpus_index.yaml
+    owner: Researcher
+    cycle_id: cycle-001
+    sources:
+    - {compliance_verified: false}
+  hypothesis_registry: {file: hypothesis_registry.yaml, owner: Researcher, cycle_id: cycle-001}
+  knowledge_archive_entry:
+    file: knowledge_archive_entry.yaml
+    owner: Planner
+    entries:
+    - {cycle_id: cycle-001}
+  dev_handoff_package: {file: dev_handoff_package.yaml, owner: Planner, cycle_id: cycle-001}
+  functional_reqs: {file: functional_reqs.yaml, owner: Planner, cycle_id: cycle-001}
+  tech_spec: {file: tech_spec.yaml, owner: Builder, cycle_id: cycle-001}
+  dev_backlog: {file: dev_backlog.yaml, owner: Planner, cycle_id: cycle-001}
+  execution_dag: {file: execution_dag.yaml, owner: Planner, cycle_id: cycle-001}
+  artifact_manifest: {file: artifact_manifest.yaml, owner: Builder, cycle_id: cycle-001}
+  vnv_report: {file: vnv_report.yaml, owner: Verifier, cycle_id: cycle-001}
+  deployment_receipt: {file: deployment_receipt.yaml, owner: Builder, cycle_id: cycle-001}
+  ops_health_digest: {file: ops_health_digest.yaml, owner: Verifier, cycle_id: cycle-001}
+  anomaly_alerts: {file: anomaly_alerts.yaml, owner: Verifier, cycle_id: cycle-001}
+  maintenance_tickets: {file: maintenance_tickets.yaml, owner: Planner, cycle_id: cycle-001}
+  lifecycle_patch_pr: {file: lifecycle_patch_pr.yaml, owner: Planner, cycle_id: cycle-001}
+document_templates:
+  research_charter.md: {owner: Planner}
+  landscape_matrix.md: {owner: Researcher}
+  tradeoff_log.md: {owner: Researcher}
+  theoretical_model.md: {owner: Researcher}
+  feasibility_report.md: {owner: Researcher}
+  problem_statement.md: {owner: Planner}
+  architecture_blueprint.md: {owner: Builder}
+  dev_closure_summary.md: {owner: Planner}
+  decommission_plan.md: {owner: Planner}
+  alignment_audit_report.md: {owner: Governance}
+folder_templates:
+  experiment_results/: {owner: Researcher}
+  poc_artifacts/: {owner: Researcher}
+  handoff_context_packets/: {owner: Planner}
+  source_commits/: {owner: Builder}
+  unit_tests/: {owner: Builder}
+  acceptance_tests/: {owner: Verifier}
+  release_candidate_bundle/: {owner: Builder}
+system_prompts:
+  Governance: {template: text}
+  Planner: {template: text}
+  Researcher: {template: text}
+  Builder: {template: text}
+  Verifier: {template: text}

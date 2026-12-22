@@ -15,6 +15,11 @@ bench = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bench)
 
 
+@pytest.fixture(autouse=True)
+def no_terms(monkeypatch):
+    monkeypatch.delenv('AGENT_VERIFIER_DISCLOSURE', raising=False)
+
+
 def slow(i):
     time.sleep(bench.CALL_MS / 1000 * 1.5)
     return []
@@ -54,7 +59,7 @@ def test_no_pack_costs_a_start_that_names_none(tmp_path):
     (10, 1.25, [1.25, 1.25], [], None),
     (11, 1, [1, 1], [], 'a planted run: 11.00'),
     (1, 1.3, [1, 1], [], 'a nested suite against a flat one: 1.30'),
-    (1, 1, [1.3, 1], [], 'the start with'),
+    (1, 1, [1.3, 1], [], 'packs against none: 1.30'),
     (1, 1, [1, 1.3], [], 'the memory of the same: 1.30'),
     (1, 1, [1, 1], ['agent_verifier_x'], 'no suite names them: agent_verifier_x'),
 ])
