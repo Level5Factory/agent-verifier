@@ -10,7 +10,7 @@ links:
     note: The roadmap is the plan for building the design.
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T17:49:54.989Z
+    at: 2026-12-22T18:19:55.898Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md

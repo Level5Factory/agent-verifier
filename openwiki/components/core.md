@@ -10,7 +10,7 @@ links:
     note: The core is the first part of the design that is built.
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T17:49:54.989Z
+    at: 2026-12-22T18:19:55.898Z
 sources:
   - id: openwiki-source-166c0c6fda4d3d72d7054613
     resource: repo://src/agent_verifier/cli.py

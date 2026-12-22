@@ -9,7 +9,7 @@ links:
     to: processes-roadmap-and-probe
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T17:43:51.017Z
+    at: 2026-12-22T18:19:55.898Z
 sources:
   - id: openwiki-source-cd9ba4e69e55e460553a85cc
     resource: repo://.github/workflows/checks.yml

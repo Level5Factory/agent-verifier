@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:3c0a9d24d4c681eadd91b9178d5b349fc9533411948972cde74ba93c3c4b21cd",
+  "pageVersion": "sha256:3e1facd09497341f54672fe1f3bcf9500a8b26dceb3f3439b3fffaaf1490a8af",
   "claims": [
     {
       "id": "claim_82b04b978106493586e5ce6c5e7dfa19",
@@ -27,8 +27,8 @@
       "statement": "The Checks workflow runs on pull requests and on pushes to main. Its job roadmap runs the probe, and its job checks calls the organization's shared checks.",
       "evidence": [
         {
-          "resource": "repo://.github/workflows/checks.yml#L1-L24",
-          "version": "repo-lines-v1:sha256:9cd6b3e7de3b1a7c24e7496c669efd1543d52cfefdc1a80f49fa4dd4948e48bc:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJlZjdjYzJiNjRjMGM2MTZlZGM0MmVkZmRlYTk5ZjUxOTVhMzg2MGVmOGUzMTdiNTcwMTFkOWJlNGY1ZmM1YTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE5NTllZmU2NDZkZTlmMDFmMjdhNGU4YTI5ZjFjZWFmMjE4NTlkMjdhZDczZmQwNzljNGE0MWM3NTM5NDY4YjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://.github/workflows/checks.yml#L1-L26",
+          "version": "repo-lines-v1:sha256:827612a627dc79b04ca94d7525bc17aa6839f5c5022ca5a6e41d672ca7635eb9:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJlZjdjYzJiNjRjMGM2MTZlZGM0MmVkZmRlYTk5ZjUxOTVhMzg2MGVmOGUzMTdiNTcwMTFkOWJlNGY1ZmM1YTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzNWNhYTI5YjA1MWU1NjQyNmQ0NjBjMTEyNzFhZjBiZmQyNjRjZTBmMmYxYTA3ZjQwYWM3MmY5MWJjYTljZWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
     },
@@ -65,6 +65,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T17:43:51.017Z"
+    "at": "2026-12-22T18:19:55.898Z"
   }
 }

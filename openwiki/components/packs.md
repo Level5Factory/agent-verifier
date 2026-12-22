@@ -9,8 +9,10 @@ links:
     to: components-core
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T17:49:54.989Z
+    at: 2026-12-22T18:19:55.898Z
 sources:
+  - id: openwiki-source-cd9ba4e69e55e460553a85cc
+    resource: repo://.github/workflows/checks.yml
   - id: openwiki-source-13628fc7aa61c30a6344335e
     resource: repo://bench/bench.py
   - id: openwiki-source-f317ee207e1653d2033c81a4
@@ -21,8 +23,12 @@ sources:
     resource: repo://packs/guidance/agent_verifier_guidance/__init__.py
   - id: openwiki-source-0d201bfbb994a953251d1bb3
     resource: repo://packs/licences/agent_verifier_licences/__init__.py
+  - id: openwiki-source-5e4b138228c6cab1bbc0cb87
+    resource: repo://packs/lifecycle-definition/pyproject.toml
   - id: openwiki-source-ee0a13571ba4430418e5fc24
     resource: repo://packs/readings/agent_verifier_readings/__init__.py
+  - id: openwiki-source-05ccef8d4cf1698187f20464
+    resource: repo://pyproject.toml
   - id: openwiki-source-aeac094446eee256152827da
     resource: repo://src/agent_verifier/fixtures.py
   - id: openwiki-source-d5c6576593ec5a43db7899ac
@@ -44,6 +50,8 @@ This page describes what is in use today. The packs are in `packs/`. [The guide 
 
 Each folder in `packs/` is a distribution of its own, so a project installs only the packs that it wants. Its one module holds the checks, then the fixtures, which are inputs that a check must find something in, or nothing, and at its end the settings with their defaults. [The core](core.md) does not know any pack. `verify run` imports only those that the event's suite names.
 
+The core has no dependency. If a pack needs a library, its own `pyproject.toml` names it, as that of `lifecycle-definition` names PyYAML. The tests of all packs run together. So the library also goes into `dev` in the `pyproject.toml` at the top, and with its exact version under `install` in `.github/workflows/checks.yml`. `verifier.toml` tells the pack `licences` its licence.
+
 ## What the tests want of a pack
 
 `tests/test_packs.py` finds a pack by itself if its module is named after its folder: `packs/my-pack/agent_verifier_my_pack/`. It skips any other folder without a word. Of each pack it wants:
@@ -56,7 +64,7 @@ Each folder in `packs/` is a distribution of its own, so a project installs only
 Some tests in that file name the packs or checks that they are about. When you add one, read them all, and these first:
 
 - `test_the_checks_that_only_warn` lists the checks at the level `warn`, and so fails when one is added or changes its level. If a check exists only with a setting, the test sees it only if you add that setting there.
-- `test_no_text_takes_long` gives four of the packs long runs of one character, or of a few, and allows a second for each. It is there to find a regular expression that starts again at each character. Add your pack, and the texts that your expressions begin with.
+- `test_no_text_takes_long` gives five of the packs long runs of one character, or of a few, and allows a second for each. It is there to find a regular expression that starts again at each character. Add your pack, and the texts that your expressions begin with.
 - `test_a_setting_that_cannot_work_is_refused` and `test_a_repository_without_the_named_files_is_not_passed` are about the next section.
 
 ## A check that looked at nothing must not pass
@@ -87,4 +95,4 @@ No pack does all of this for everything it reads. [The guide](https://github.com
 
 ## This repository checks itself
 
-`verifier.toml` takes the packs by their path, from the branch that is checked. Its suite `pre-merge` looks for faults in licences, the roadmap, the guidance for agents and recorded numbers, and `pre-push` looks at a push. A test runs `pre-merge` over the whole repository, so a finding at the level `enforce` fails the tests on GitHub too. No workflow runs `verify` itself yet, and `pre-push` runs only where somebody has set up the hook. The suite `leaks` runs `disclosure`. It is for whoever keeps a list of private terms and sets up a hook for it, and without such a list it does not pass. The suite `going-out` runs `leaks` and then the pack `readings`, which holds the push until two readers have each left a note of git on every commit.
+`verifier.toml` takes the packs by their path, from the branch that is checked. Its suite `pre-merge` looks for faults in licences, the roadmap, the guidance for agents and recorded numbers, and `pre-push` looks at a push. A test runs `pre-merge` over the whole repository, so a finding at the level `enforce` fails the tests on GitHub too. No workflow runs `verify` itself yet, and `pre-push` runs only where somebody has set up the hook. The suite `leaks` runs `disclosure`. It is for whoever keeps a list of private terms and sets up a hook for it, and without such a list it does not pass. The suite `going-out` runs `leaks` and then the pack `readings`, which holds the push until two readers have each left a note of git on every commit. The file names `lifecycle-definition` too, but no suite runs it here.
