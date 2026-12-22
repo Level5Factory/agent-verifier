@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-verifier-plans"
+version = "0.1.0a1"
+description = "An agent-verifier pack: a plan of work packages covers its goals, and its needs hold together."
+requires-python = ">=3.11"
+license = "MIT OR Apache-2.0"
+dependencies = ["agent-verifier>=0.1.0a1"]
+
+[project.entry-points."agent_verifier.packs"]
+plans = "agent_verifier_plans:pack"
+
+[tool.setuptools]
+packages = ["agent_verifier_plans"]

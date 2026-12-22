@@ -1,0 +1,186 @@
+"""The pack `plans`: a plan of work packages holds together.
+
+  plans.needs    every package has its own id, and needs only packages that exist, in no circle
+  plans.goals    every goal is covered by a package or stands for all of them, and no package covers an unknown goal
+  plans.issues   no two packages share an issue
+
+A plan is a JSON or TOML file. `packages` lists tables with an `id` and, where they apply, `needs` and `goals` (lists of
+ids) and an `issue`. `goals` is a table from an id to what it means. `standing`, also a table, names the goals that
+every package serves. Goals may also be the rows of the tables in Markdown documents: rows whose first cell is an id."""
+import json
+import re
+import tomllib
+
+from agent_verifier import ENFORCE, Check, Finding, Fixture, Input, Pack, Part
+from agent_verifier.match import matches
+
+
+def read(part):
+    """The plan in a file. ValueError when it has not the shape of one."""
+    try:
+        d = tomllib.loads(part.text) if part.name.endswith('.toml') else json.loads(part.text)
+    except ValueError as e:
+        raise ValueError('it cannot be read: %s' % e) from e
+    packages = d.get('packages') if isinstance(d, dict) else None
+    if not isinstance(packages, list) or not all(isinstance(p, dict) and isinstance(p.get('id'), str) for p in packages):
+        raise ValueError('it has no list `packages` of tables with an `id`')
+    for p in packages:
+        for key in ('needs', 'goals'):
+            if not isinstance(p.get(key, []), list) or not all(isinstance(x, str) for x in p.get(key, [])):
+                raise ValueError('%s: `%s` is not a list of ids' % (p['id'], key))
+    for key in ('goals', 'standing'):
+        if not isinstance(d.get(key, {}), dict):
+            raise ValueError('`%s` is not a table' % key)
+    return d
+
+
+def rows(text, goal):
+    """The ids that open the rows of a document's tables, outside its code blocks, with their lines."""
+    out, code = {}, False
+    for n, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        code ^= line.startswith('```')
+        if not code and line.startswith('|'):
+            first = line.strip('|').split('|')[0].strip().strip('*`')
+            if goal.fullmatch(first):
+                out.setdefault(first, n)
+    return out
+
+
+def circle(needs):
+    """One circle of needs, as the ids along it, or None."""
+    done = set()
+    for start in needs:
+        path, stack = [], [(start, iter(needs[start]))]
+        while stack:
+            node, rest = stack[-1]
+            if len(path) < len(stack):
+                path.append(node)
+            following = next((x for x in rest if x in needs and x not in done), None)
+            if following is None:
+                done.add(node)
+                stack.pop()
+                path.pop()
+            elif following in path:
+                return path[path.index(following):] + [following]
+            else:
+                stack.append((following, iter(needs[following])))
+    return None
+
+
+def _line(text, word):
+    return next((n for n, line in enumerate(text.splitlines(), 1) if '"%s"' % word in line), 0)
+
+
+def checks(s):
+    goal = re.compile(s['goal'])
+
+    def plans(i, rule):
+        if not s['files']:
+            raise LookupError('no plan is named (set [pack.plans] settings.files)')
+        have = {p.name for p in i.parts if p.kind == 'file' and p.text.strip()}
+        for name in [*s['files'], *s['documents']]:     # a pattern may match nothing, and a file named in full may not
+            if not re.search('[*?]', name) and name not in have:
+                yield Part(name, ''), None, Finding(rule, name, 'this file of the plan is missing, empty or unreadable')
+        for p in i.parts:
+            if p.kind == 'file' and p.name in have and matches(p.name, s['files']):
+                try:
+                    yield p, read(p), None
+                except ValueError as e:
+                    yield p, None, Finding(rule, p.name, 'the plan does not have its shape: %s' % e)
+
+    def needs(i):
+        rule = 'plans.needs'
+        for p, d, broken in plans(i, rule):
+            if broken:
+                yield broken
+                continue
+            ids = [x['id'] for x in d['packages']]
+            for x in sorted({x for x in ids if ids.count(x) > 1}):
+                yield Finding(rule, p.name, 'two packages have the id %s' % x, line=_line(p.text, x))
+            outside = set(s['outside'])
+            for x in d['packages']:
+                for n in x.get('needs', []):
+                    if n not in ids and n not in outside:
+                        yield Finding(rule, p.name, '%s needs %s, which is no package' % (x['id'], n),
+                                      line=_line(p.text, x['id']))
+            found = circle({x['id']: x.get('needs', []) for x in d['packages']})
+            if found:
+                yield Finding(rule, p.name, 'the needs go round in a circle: %s' % ' -> '.join(found),
+                              'none of these packages can start: take one need out', _line(p.text, found[0]))
+
+    def goals(i):
+        rule = 'plans.goals'
+        for p, d, broken in plans(i, rule):
+            if broken:
+                yield broken
+                continue
+            known = {g: (p.name, _line(p.text, g)) for g in d.get('goals', {})}
+            for doc in i.parts:
+                if doc.kind == 'file' and matches(doc.name, s['documents']):
+                    for g, line in rows(doc.text, goal).items():
+                        known.setdefault(g, (doc.name, line))
+            covered = set(d.get('standing', {}))
+            for x in d['packages']:
+                covered |= set(x.get('goals', []))
+                for g in sorted(set(x.get('goals', [])) - set(known)):
+                    yield Finding(rule, p.name, '%s covers %s, which is no goal' % (x['id'], g), line=_line(p.text, x['id']))
+            for g in sorted(set(d.get('standing', {})) - set(known)):
+                yield Finding(rule, p.name, '%s stands for every package, and is no goal' % g, line=_line(p.text, g))
+            for g in sorted(set(known) - covered):
+                where, line = known[g]
+                yield Finding(rule, where, 'no package covers the goal %s' % g,
+                              'give it to a package, or take the goal out', line)
+
+    def issues(i):
+        rule = 'plans.issues'
+        for p, d, broken in plans(i, rule):
+            if broken:
+                yield broken
+                continue
+            seen = {}
+            for x in d['packages']:
+                key = json.dumps(x['issue'], sort_keys=True, default=str) if x.get('issue') else None
+                if key and seen.setdefault(key, x['id']) != x['id']:
+                    yield Finding(rule, p.name, '%s and %s have the same issue, %s' % (seen[key], x['id'], x['issue']),
+                                  'give each package its own', _line(p.text, x['id']))
+
+    reads, files = frozenset({'change'}), tuple(s['files'])
+    return [Check('plans.needs', needs, reads, ENFORCE, 'structural', files),
+            Check('plans.goals', goals, reads, ENFORCE, 'structural', files + tuple(s['documents'])),
+            Check('plans.issues', issues, reads, ENFORCE, 'structural', files)]
+
+
+def _plan(packages, *more, **tables):
+    return Input('change', (Part('plan.json', json.dumps({'packages': packages, **tables})), *more))
+
+
+BED, SEED, TABLE = {'id': 'P1'}, {'id': 'P2', 'needs': ['P1']}, Part('garden.md', '| G1 | Tomatoes by June |\n')
+HERE = {'files': ['plan.json'], 'documents': ['garden*.md']}
+FIXTURES = [
+    Fixture('plans.goals', True, _plan([{**BED, 'goals': ['G1']}], goals={'G1': 'Tomatoes'}), {'files': ['plan.json'], 'documents': ['garden.md']}),
+    *[Fixture(check, finds, i, HERE) for check, finds, i in (
+    ('plans.needs', False, _plan([BED, SEED])),
+    ('plans.needs', True, _plan([SEED])),
+    ('plans.needs', True, _plan([BED, BED])),
+    ('plans.needs', True, _plan([{**BED, 'needs': ['P1']}])),
+    ('plans.needs', True, _plan([{**BED, 'needs': ['P3']}, SEED, {'id': 'P3', 'needs': ['P2']}])),
+    ('plans.needs', True, Input('change', (Part('plan.json', '{"packages": {}}'),))),
+    ('plans.needs', True, Input('change', (Part('plan.json', '', before='{"packages": []}'),))),
+    ('plans.needs', True, Input('change', (Part('soup.json', '{}'),))),
+    ('plans.goals', False, _plan([{**BED, 'goals': ['G1']}], TABLE)),
+    ('plans.goals', False, _plan([{**BED, 'goals': ['G1']}], goals={'G1': 'Tomatoes', 'G2': 'No peat'}, standing={'G2': 'all'})),
+    ('plans.goals', True, _plan([BED], TABLE)),
+    ('plans.goals', True, _plan([BED], goals={'G1': 'Tomatoes'})),
+    ('plans.goals', True, _plan([{**BED, 'goals': ['G9']}])),
+    ('plans.goals', True, _plan([BED], standing={'G9': 'all'})),
+    ('plans.issues', False, _plan([{**BED, 'issue': 4}, {**SEED, 'issue': 5}])),
+    ('plans.issues', True, _plan([{**BED, 'issue': 4}, {**SEED, 'issue': 4}])),
+)]]
+
+pack = Pack('plans', (1, 0), checks, {
+    'files': [],                        # the plans
+    'documents': [],                    # Markdown documents whose tables hold goals
+    'goal': r'[A-Z]\d+',                # what a goal's id looks like in a document
+    'outside': [],                      # needs that are met outside the plan
+}, FIXTURES)

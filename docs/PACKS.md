@@ -6,7 +6,7 @@ The core holds no check. A pack holds checks, and runs only when a suite in `ver
 
 ```toml
 # verifier.toml, at the top of your repository
-[pack.spelling]                     # an installed pack needs no path
+[pack.guidance]                     # an installed pack needs no path
 level = "enforce"
 
 [pack.my-pack]                      # a pack kept in this repository
@@ -15,17 +15,18 @@ settings = { words = ["NAME", "DATE"] }
 
 [suite.pre-merge]
 all = [
-  "my-pack",
-  { each = "part", run = { when = { path = "**/*.md" }, run = "spelling" } },     # the Markdown files alone
+  "guidance",
+  { each = "part", run = { when = { path = "**/*.md" }, run = "my-pack" } },     # the Markdown files alone
 ]
 
 [suite.reply]
 all = ["my-pack"]
 ```
 
-`spelling` stands for any pack that you installed. This repository ships none yet. `when` alone decides only whether its pack runs, and the pack then sees everything that changed. `each = "part"` around it hands over one file at a time.
+`when` alone decides only whether its pack runs, and the pack then sees everything that changed. `each = "part"` around it hands over one file at a time. A check that compares files, as `guidance.losses` does, needs them together.
 
 ```sh
+pip install ./agent-verifier ./agent-verifier/packs/guidance     # until the first release, from a clone
 verify run pre-merge                    # what this branch adds to main
 verify run pre-merge --all              # every file, without commit messages and the branch's name
 verify run reply --message draft.md     # a text about to be sent
@@ -58,7 +59,27 @@ An empty input is never a pass, because whatever was to write it may have failed
 
 A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link and a submodule are not checked. The output names each one, and the run can still pass.
 
-## 2. Write a pack
+## 2. The packs here
+
+Each is a distribution of its own under `packs/`. The top of its module says what each check does.
+
+| Pack | Checks | Settings | Where it comes from |
+| --- | --- | --- | --- |
+| `licences` | `licences.dependencies`, `licences.imports`, `licences.notices` | `allowed`, `packages`, `modules`, `own`, `sources`, `exclude` | the maintainers' own check, rewritten |
+| `disclosure` | `disclosure.terms` | `terms`, `required`, `show`; the private terms come from files that `AGENT_VERIFIER_DISCLOSURE` names | the maintainers' own check, rewritten |
+| `git-safety` | `git-safety.branches`, `git-safety.history` | `protected`, `protected_tags`, `direct`, `roots` | the maintainers' own check, rewritten |
+| `plans` | `plans.needs`, `plans.goals`, `plans.issues` | `files`, `documents`, `goal`, `outside` | the maintainers' own check, rewritten |
+| `guidance` | `guidance.references`, `guidance.losses`, `guidance.prose` | `documents`, `past`, `shortest`, `intended`, `sentence`, `passage`, `words` | [prompt-engineering](https://github.com/Level5Factory/prompt-engineering) at `61382a2`: `verify.py`, `probe.py` and `prose_scan.py`, rewritten |
+| `records` | `records.totals`, `records.numbering`, `records.copies` | `documents`, `totals`, `series`, `copies` | the same, `verify.py`, rewritten |
+
+`records.numbering`, `records.copies` and `git-safety.history` exist only where `series`, `copies` and `roots` say what to look at. `plans` with no `files`, and `disclosure` with no terms, end as "could not check".
+
+Known limits:
+- `licences` reads no licence itself. It holds a project to the licences that someone read and wrote down, and it does not notice when a new version changes its licence. It reads the manifests that the top of its module names, and no other kind. It does not read lock files, so it does not see what a dependency itself depends on.
+- `disclosure` finds the terms it is given, on one line at a time. It cannot see that a text resembles something private. It hides a file's name in its own findings, but the run still names each file that could not be read.
+- `git-safety` runs in the clone that pushes, so whoever skips the hook skips the check. It does not read an agent's shell commands yet (V6).
+
+## 3. Write a pack
 
 1. Copy `templates/pack/`, and put your pack's name in place of `my-pack` and `my_pack`.
 2. Write the checks. A check is a function from an `Input` to its `Finding`s. It reads no file and runs no command: what it needs is in the input. `src/agent_verifier/model.py` describes the records.

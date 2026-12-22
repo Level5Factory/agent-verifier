@@ -6,4 +6,6 @@ Versions follow [Semantic Versioning](https://semver.org). While the version is 
 
 - The core: the check interface, the combinators and their laws, suites from `verifier.toml`, packs found by path or by entry point, and the command `verify`.
 - A third outcome beside pass and fail: "could not check". It is never a pass.
+- Six packs: `licences`, `disclosure`, `git-safety`, `plans`, `guidance` and `records`. Each is off until a suite names it.
+- The benchmarks, with the architecture's bounds as gates.
 - The pack author's guide and a template.
