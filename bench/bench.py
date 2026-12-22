@@ -4,7 +4,8 @@
 
 A time is the 99th percentile over many runs in one process on one core, after the suite is compiled. Two costs of
 flexibility are held too: a nested suite against the same checks written flat, and the start of the command with every
-pack here installed against the start with none."""
+pack here installed and none configured against the start with none installed. A command that began to look for packs
+that no suite names, or to load them, would break the second."""
 import json
 import os
 import statistics
@@ -47,6 +48,12 @@ def workloads():
     message = all_(*checks('disclosure', **TERMS), *checks('records'))
     change = all_(*checks('disclosure', **TERMS), *checks('records'), *checks('guidance'), *checks('licences'))
     small = text(2_000)
+    push = all_(*checks('git-safety', roots=['a1' * 20]))
+    refs = (*(Part('refs/heads/table-%d' % n, 'updated', 'ref') for n in range(20)), Part('root', 'a1' * 20, 'root'))
+    plan = all_(*checks('plans', files=['plan.json'], documents=['notes.md']))
+    packages = [{'id': 'P%d' % n, 'needs': ['P%d' % (n - 1)] * (n > 1), 'goals': ['G%d' % n]} for n in range(1, 31)]
+    goals = {'G%d' % n: 'Table %d' % n for n in range(1, 31)}
+    rows = '\n'.join('| %s | %s |' % x for x in goals.items())
     return {
         'a message of 20 KB': (message, Input('message', (Part('reply', text(20_000), 'message'),)), MESSAGE_MS),
         'a message of 2 KB': (message, Input('message', (Part('reply', small, 'message'),)), CALL_MS),
@@ -55,6 +62,9 @@ def workloads():
                                      CALL_MS),
         'one module of 2 KB written': (change, Input('change', (Part('src/a.py', 'import json\n\nX = """%s"""\n' % small),),
                                                      tree=frozenset(['src/a.py', 'AGENTS.md'])), CALL_MS),
+        'one plan of 2 KB written': (plan, Input('change', (Part('plan.json', json.dumps({'packages': packages, 'goals': goals})),
+                                                            Part('notes.md', rows)), tree=frozenset(['plan.json', 'notes.md'])), CALL_MS),
+        'a push of 20 branches': (push, Input('push', refs), CALL_MS),
     }
 
 
@@ -89,14 +99,16 @@ def flat(suite):
 PROBE = '''import json, os, resource, sys, time
 start = time.perf_counter()
 from agent_verifier import cli
-cli.main(["--root", sys.argv[1], "run", "any"])
+code = cli.main(["--root", sys.argv[1], "run", "any"])
 took = (time.perf_counter() - start) * 1000
 peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 if os.path.exists("/proc/self/status"):
     with open("/proc/self/status") as f:
         peak = next(int(line.split()[1]) for line in f if line.startswith("VmHWM:"))
-print(json.dumps([took, peak / 1024,
-                  sorted(m for m in sys.modules if m.startswith("agent_verifier_"))]))'''
+loaded = sorted(m for m in sys.modules if m.startswith("agent_verifier_"))
+from agent_verifier import ext
+assert code == 4, code
+print(json.dumps([took, peak / 1024, loaded, ext.installed()]))'''
 
 
 def install(folder, packs):
@@ -114,7 +126,8 @@ def install(folder, packs):
 
 
 def start(site, root, probe=PROBE):
-    """One start of the command in a process of its own: its time in ms, its memory in MB, and the packs' modules loaded."""
+    """One start of the command in a process of its own: its time in ms, its memory in MB, the packs' modules loaded,
+    and the packs that the command finds when it looks for them."""
     env = {**os.environ, 'PYTHONPATH': os.pathsep.join([os.path.join(ROOT, 'src'), site])}
     r = subprocess.run([sys.executable, '-c', probe, root], env=env, capture_output=True, text=True, check=True)
     return json.loads(r.stdout.splitlines()[-1])
@@ -127,6 +140,7 @@ def starts(folder, runs=40):
         pass
     sites = [install(os.path.join(folder, 'none'), []), install(os.path.join(folder, 'every'), PACKS)]
     got = [[start(site, folder) for site in sites] for _ in range(runs)]
+    assert set(PACKS) <= set(got[0][1][3]), got[0][1][3]                # or both starts would be the bare core's
     return *[[min(turn[k][x] for turn in got) for x in (0, 1)] for k in (0, 1)], got[0][1][2]
 
 
