@@ -5,7 +5,7 @@
 | Where it lives | This file, `docs/ARCHITECTURE.md` in [Level5Factory/agent-verifier](https://github.com/Level5Factory/agent-verifier). |
 | Issue | #1 (V1) |
 | Goals | [`docs/ROADMAP.md`](ROADMAP.md), section 1 |
-| State | version 0.4, for review by a contributor who did not write it (V1). Of what is described here, only a first core and six packs exist: the check interface and the combinators (section 5.8), suites from `verifier.toml`, packs, and the command line as section 6 marks it. [`PACKS.md`](PACKS.md) describes them as they are. They may change with the review. |
+| State | version 0.4, for review by a contributor who did not write it (V1). Of what is described here, only a first core and eight packs exist: the check interface and the combinators (section 5.8), suites from `verifier.toml`, packs, and the command line as section 6 marks it. [`PACKS.md`](PACKS.md) describes them as they are. They may change with the review. |
 
 ## 1. What it is for
 
