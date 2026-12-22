@@ -1131,7 +1131,8 @@ NO_TRACE = [('config', '--unset', 'remote.shop.fetch'), ('update-ref', '-d', 're
     (['-f', '-o', 'x', '--no-thin', 'main'], []), (['--push-option=x', 'main'], []), (['--all'], []), (['--tags'], [('tag', 'v0'), ('push', '-q', '--no-verify', 'shop', 'v0')]),
     (['tag', 'v0'], [('tag', '-a', '-m', 'x', 'v0'), ('push', '-q', '--no-verify', 'shop', 'v0')]), (['--mirror'], NO_TRACE), (['refs/heads/*:refs/heads/*'], []), (['m*'], []),
     ([], [('config', 'push.default', 'matching')]), ([], [('config', 'push.default', 'current')]), ([], [('push', '-q', '--no-verify', 'shop', KEEP[2]), KEEP]),
-    ([], [('config', 'push.default', 'upstream'), *UPSTREAM]), ([], [('config', 'remote.shop.mirror', 'true'), *NO_TRACE]),
+    ([], [('config', 'push.default', 'upstream'), *UPSTREAM]), ([], [('config', 'remote.shop.mirror', 'yes'), *NO_TRACE]),
+    (['main'], [('config', 'remote.shop.mirror', 'no'), ('config', 'push.followTags', 'off'), ('tag', '-a', '-m', 'x', 'v0')]), (['main:main'], [('config', 'push.default', 'upstream')]),
     (['--follow-tags', 'main'], []), (['main'], [('checkout', '-q', '-b', 'wip'), ('commit', '-q', '--allow-empty', '-m', 'Salt')])])     # what else is here does not count
 def test_a_push_of_nothing_ends_well(shop, push, monkeypatch, refs, commands):
     _set_up(shop, *commands)
@@ -1154,6 +1155,9 @@ def test_a_branch_that_is_behind_is_refused_by_git(shop, push):
 
 
 SALTY = [('commit', '-q', '--allow-empty', '-m', 'Salt')]
+# a branch that is there by its name, and that git sends to another one all the same
+ELSEWHERE = [('checkout', '-q', '-b', 'wip'), *SALTY, ('push', '-q', '--no-verify', 'shop', 'wip'), ('config', 'push.default', 'upstream'),
+             ('config', 'branch.wip.remote', 'shop'), ('config', 'branch.wip.merge', 'refs/heads/main')]
 
 
 @pytest.mark.parametrize(('refs', 'commands'), [
@@ -1165,7 +1169,10 @@ SALTY = [('commit', '-q', '--allow-empty', '-m', 'Salt')]
     (['--force', 'main~1:main'], [*SALTY, ('push', '-q', '--no-verify', 'shop', 'main')]), ([], [KEEP]), ([], [('config', 'remote.shop.mirror', 'true'), ('branch', 'dinner')]),
     (['main'], [('config', 'push.followTags', 'true'), ('tag', '-a', '-m', 'Salt', 'v1')]), (['--follow-tags', 'main'], [('tag', '-a', '-m', 'Salt', 'v1')]),
     ([], [('config', 'push.default', 'current'), ('checkout', '-q', '-b', 'dinner')]), (['--tag', 'main'], [('tag', 'v1')]),
-    ([], [('config', 'push.default', 'upstream'), ('config', 'branch.main.remote', 'shop'), ('config', 'branch.main.merge', 'refs/heads/salt')])])
+    ([], [('config', 'push.default', 'upstream'), ('config', 'branch.main.remote', 'shop'), ('config', 'branch.main.merge', 'refs/heads/salt')]),
+    ([], ELSEWHERE), (['wip'], ELSEWHERE), (['-f', 'main:main', 'refs/heads/wip'], [*ELSEWHERE, ('config', 'branch.wip.merge', 'refs/heads/salt')]), (['wip'], [*ELSEWHERE, ('config', 'push.default', 'tracking')]), (['main'], [KEEP]),
+    (['refs/heads/main'], [KEEP]), (['--tags', '--no-tags'], ELSEWHERE), (['--all', '--no-all'], ELSEWHERE), ([], [('config', 'remote.shop.mirror', 'true'), *NO_TRACE, KEEP]),
+    (['main:refs/heads/x'], [('config', 'remote.shop.mirror', 'no'), *NO_TRACE])])
 def test_lines_that_another_command_has_read_are_not_a_push_of_nothing(shop, push, refs, commands):
     """It leaves none to the next one, whatever goes out."""
     _set_up(shop, *commands)
@@ -1198,12 +1205,13 @@ def test_the_command_above_can_be_told_in_one_line(monkeypatch):
         return command.push()
     assert told(' 1 /usr/bin/git -c a=b push -f shop main x:y\n') == command.Push(('main', 'x:y')) and told('1 git push') == command.Push(())
     assert told('1 git push -o a -o shop main') is None and told('1 git fetch') is None and told('') is None
+    assert told('1 git -C /a --no-pager push shop') == command.Push(()) and told('1 git send push') is None and told('1 git -C push fetch') is None     # `send` can be a push of its own
 
 
 @pytest.mark.parametrize(('words', 'refs'), [
     (['shop'], ()), (['shop', 'a', 'tag', 'b'], ('a', 'refs/tags/b')), (['-fu', 'shop', 'a'], ('a',)), (['-o', 'x', 'shop', 'a'], ('a',)), (['-fo', 'x', 'shop', 'a'], ('a',)),
     (['-oall', 'shop', 'a'], ('a',)), (['--repo', 'shop'], ()), (['--repo=shop'], ()), (['shop', '--', '-a'], ('-a',)), (['--repo=shop', 'x', 'a'], None),
-    (['--al', 'shop'], None), (['--unknown', 'shop'], None)])
+    (['--al', 'shop'], None), (['--no-mirror', 'shop', 'a'], None), (['--no-follow-tags', 'shop', 'a'], ('a',)), (['--unknown', 'shop'], None)])
 def test_what_a_push_names(words, refs):
     found = command.parsed(words)
     assert (found and found.refs) == refs

@@ -618,12 +618,12 @@ def test_a_finding_of_disclosure_hides_the_term_unless_it_may_show_it():
 def test_a_key_is_not_quoted_and_is_to_be_revoked(show):
     key = 'gh' + 'p_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'
     text = Input('commits', (Part(key + '.md', 'x', commit='1a2b3c4d5e'), Part('menu.md', '\n' + key, commit='1a2b3c4d5e'), Part('commit 1a2b3c4d5', key, 'commit', commit='1a2b3c4d5e'),
-                             Part('refs/heads/' + key, key, 'branch')), to='x')
+                             Part('branch', key, 'branch')), to='x')
     findings = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {'required': False, 'show': show})))(text).findings
     somewhere = 'a place whose name holds a listed term or a key'
-    assert {(f.where, f.line) for f in findings} == {(somewhere + ' in commit 1a2b3c4d5', 0), ('menu.md in commit 1a2b3c4d5', 2), ('commit 1a2b3c4d5', 1), (somewhere, 1)}
+    assert {(f.where, f.line) for f in findings} == {(somewhere + ' in commit 1a2b3c4d5', 0), ('menu.md in commit 1a2b3c4d5', 2), ('commit 1a2b3c4d5', 1), ('branch', 1)}
     assert key not in str([(f.where, f.why, f.fix) for f in findings]) and {f.fix.split(',')[0] for f in findings} == {'take it out'}
-    assert {f.hides for f in findings} == {'', key + '.md', 'refs/heads/' + key if show else key}
+    assert {f.hides for f in findings} == {'', key + '.md', key}
 
 
 @pytest.fixture

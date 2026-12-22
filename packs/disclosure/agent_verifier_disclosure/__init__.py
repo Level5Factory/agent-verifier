@@ -138,7 +138,8 @@ def checks(s):
             for rule, first, stop, why in places(read):
                 if not before.has(lines[first - 1:stop]):
                     f = found(rule, p.name, why % PLACES.get(p.kind, 'here'), REVOKE if rule == KEYS else SAY, first, after)
-                    yield replace(f, hides=p.text) if p.kind == 'branch' and not s['show'] else f       # another check can name it
+                    # another check can name it
+                    yield replace(f, hides=p.text) if p.kind == 'branch' and (rule == KEYS or not s['show']) else f
             if last and not matches(p.name, s['seen']):
                 yield from [replace(found(UNREAD, p.name, SEALED, LOOK, first, after), level=level)
                             for r in read for first, stop in r.sealed if not before.has(lines[first - 1:stop])][:1]

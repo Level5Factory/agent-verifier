@@ -540,6 +540,13 @@ def _set(root, key):
     return []
 
 
+def _on(root, key):
+    """Whether a setting of git is on, whatever word says so."""
+    with contextlib.suppress(RepositoryError):
+        return _git(root, 'config', '--type=bool', '--get', key).strip() == 'true'
+    return False
+
+
 def _refs(root):
     """[(name, id)] for each branch, tag, note and the like of this clone."""
     rows = _git(root, 'for-each-ref', '--format=%(refname) %(objectname)', text=False, strict=True).decode('utf-8', LOOSE).split('\n')
@@ -552,27 +559,31 @@ def up_to_date(root, to, remote):
     asked = command.push()
     if asked is None:
         return False
-    here, there, wide = _refs(root), {name: at for at, name in _destination(root, to, remote) if name != 'HEAD'}, set(asked.modes)
-    if (_set(root, 'remote.%s.mirror' % remote) or ['false'])[-1] != 'false':
-        wide.add('--mirror')
-    if (_set(root, 'push.followTags') or ['false'])[-1] != 'false':
-        wide.add('--follow-tags')
+    here, there, set_up = _refs(root), {name: at for at, name in _destination(root, to, remote) if name != 'HEAD'}, _set(root, 'remote.%s.push' % remote)
+    wide = {*asked.modes, *(mode for mode, key in (('--mirror', 'remote.%s.mirror' % remote), ('--follow-tags', 'push.followTags')) if _on(root, key))}
+    if set_up or _how(root) in ('upstream', 'tracking'):        # git can send a ref to another name than the one that the command gives it
+        if '--mirror' in wide or any(':' not in ref for ref in asked.refs):
+            return False
     if '--mirror' in wide:                              # it takes away what this clone lacks
-        return dict(here) == {name: at for name, at in there.items() if not name.endswith('^{}')}
+        return not asked.refs and dict(here) == {name: at for name, at in there.items() if not name.endswith('^{}')}
     if wide & {'--prune', '--delete'}:
         return False
     all_of = {'--all': 'refs/heads/', '--branches': 'refs/heads/', '--tags': 'refs/tags/', '--follow-tags': 'refs/tags/'}
     if any(there.get(name) != at for mode in wide for name, at in here if name.startswith(all_of[mode])):
         return False
     if asked.refs or not wide - {'--follow-tags'}:
-        refs = asked.refs or _set(root, 'remote.%s.push' % remote) or _usual(root)
+        refs = asked.refs or set_up or _usual(root)
         return bool(refs) and all(_is_there(root, ref.removeprefix('+'), here, there) for ref in refs)
     return True
 
 
+def _how(root):
+    return (_set(root, 'push.default') or ['simple'])[-1]
+
+
 def _usual(root):
     """The refs that `git push` sends where the command and the settings of the remote name none."""
-    how = (_set(root, 'push.default') or ['simple'])[-1]
+    how = _how(root)
     branch = _run(root, 'symbolic-ref', '-q', 'HEAD').stdout.decode('utf-8', LOOSE).rstrip('\n')
     if how == 'matching':
         return [':']

@@ -10,7 +10,8 @@ MODES = ('--all', '--branches', '--mirror', '--tags', '--follow-tags', '--prune'
 VALUE = re.compile(r'-[vqnfu46]*o|--(?:push-option|repo|receive-pack|exec)')         # what takes the next word too
 OTHERS = re.compile(r'-[vqnfu46]+|-[vqnfu46]*o.+|--(?:push-option|repo|receive-pack|exec|signed|force-with-lease|recurse-submodules)=.*|--(?:no-)?'
                     r'(?:verbose|quiet|dry-run|force|force-with-lease|force-if-includes|set-upstream|progress|thin|atomic|signed|porcelain|verify|recurse-submodules)|'
-                    r'--ipv[46]|--no-(?:tags|follow-tags|all|mirror|prune)', re.S)
+                    r'--ipv[46]|--no-follow-tags', re.S)
+BEFORE = re.compile(r'-[cC]|--(?:git-dir|work-tree|namespace|config-env|attr-source)')          # what takes the next word before the name of a command
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +39,17 @@ def _program(number):
         return None
 
 
+def _pushes(words):
+    """The words behind `git push`, or None for another command of git, such as a name that a setting gives to a push of its own."""
+    rest = iter(words[1:])
+    for word in rest:
+        if BEFORE.fullmatch(word):
+            next(rest, None)
+        elif not word.startswith('-'):
+            return list(rest) if word == 'push' else None
+    return None
+
+
 def push():
     """The `git push` that this program runs under, or None where nobody knows what it names."""
     number = os.getppid()
@@ -46,9 +58,9 @@ def push():
         if not found:
             break
         words, single, number = found
-        if words and re.fullmatch(r'git(?:\.exe)?', os.path.basename(words[0])) and 'push' in words:
-            words = words[words.index('push') + 1:]
-            return parsed(words) if single or not any(VALUE.fullmatch(x) for x in words) else None         # nobody knows where that ends
+        if words and re.fullmatch(r'git(?:\.exe)?', os.path.basename(words[0])):
+            words = _pushes(words)
+            return parsed(words) if words is not None and (single or not any(VALUE.fullmatch(x) for x in words)) else None      # nobody knows where that ends
     return None
 
 
