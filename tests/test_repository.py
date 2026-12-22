@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from agent_verifier import Check, Finding, cli, compile_plan, compose, config
+from agent_verifier import Check, Finding, cli, compose, config
 from agent_verifier import when as when_
 from agent_verifier.edge import repository
 
@@ -709,6 +709,8 @@ def test_what_an_encoding_leaves_out_does_not_pass_for_read(shop):
     write_commit(shop, b'\nencoding KOI8-RU', b'\xf3\xcf\xcc\xd8', 'shop/main')
     [i] = sent(shop, MAIN)
     assert i.unread == ('commit %s' % shop.git('rev-parse', 'HEAD')[:9],)
+    write_commit(shop, b'\nencoding ISO-2022-CN', b'\x1b$)A\x0eQN\x0f', 'shop/main')        # all of it is ASCII
+    assert sent(shop, MAIN)[0].unread == ('commit %s' % shop.git('rev-parse', 'HEAD')[:9],)
 
 
 def test_no_line_of_a_header_is_left_out_by_its_name_alone(shop):
@@ -757,7 +759,8 @@ def test_what_is_no_plain_file(shop, monkeypatch):
     ('Caf\xe9'.encode('utf-16'), 'file', ['Caf\xe9']), ('Caf\xe9'.encode('utf-8-sig'), 'file', ['Caf\xe9']), ('Caf\xe9'.encode('latin-1'), 'data', ['Caf\xe9']),
     ('\ufeffcaf\xe9'.encode('utf-16-be'), 'file', ['caf\xe9']), ('\ufeffcaf\xe9'.encode('utf-32-be'), 'file', ['caf\xe9']),
     (b'\0Salt \xff caf\xc3\xa9', 'data', ['Salt', 'caf\xe9']), (b'\xff\xfex', 'data', ['x']), ('\ufeffcaf\xe9\n'.encode('utf-32'), 'file', ['caf\xe9']),
-    ('caf\xe9\n'.encode('utf-16') + b'more\n', 'data', ['caf\xe9', 'more']), ('caf\xe9\n'.encode('utf-16') + b'and more\n\n', 'data', ['caf\xe9', 'and more'])])
+    ('caf\xe9\n'.encode('utf-16') + b'more\n', 'data', ['caf\xe9', 'more']), ('caf\xe9\n'.encode('utf-16') + b'more', 'data', ['caf\xe9', 'more']),
+    *(('Caf\xe9 \u0421\u043e\u043b\u044c'.encode(x), 'data', ['Caf\xe9 \u0421\u043e\u043b\u044c']) for x in ('utf-16-le', 'utf-16-be', 'utf-32-le', 'utf-32-be'))])
 def test_a_word_is_there_in_one_reading_of_a_file(shop, data, kind, words):
     shop.write('a', data)
     shop.commit('Add')
@@ -815,12 +818,15 @@ def test_a_guard_decides_for_the_whole_push(shop, monkeypatch, when, size):
     shop.commit('Add salt', soup_md='Leek\n' * 15)
     shop.commit('Add', bread_md='salt\n' * 15)
     shop.commit('With salt', pie_png='\0')
-    salt = Check('salt', lambda i: [Finding('salt', p.name, 'x') for p in i.parts if 'salt' in p.text], frozenset({'commits'}))
-    plan = compile_plan(when_(config._condition(when, 'x', ()), salt))
-    whole, pieces = compose.over(plan, sent(shop, MAIN)), None
+    salt = Check('salt', lambda i: [Finding('salt', p.name, 'x') for p in i.parts if 'salt' in p.text], frozenset({'commits'}), 3)
+    leek = Check('leek', lambda i: [Finding('leek', p.name, 'x') for p in i.parts if 'Leek' in p.text], frozenset({'commits'}), 3)
+    guarded = when_(config._condition(when, 'x', ()), salt)
+    suites = [guarded, compose.first(guarded, leek), compose.gate(guarded, leek), compose.gate(leek, guarded)]
+    whole = [compose.over(suite, sent(shop, MAIN)) for suite in suites]
     monkeypatch.setattr(repository, *size)
-    pieces = sent(shop, MAIN)
-    assert len(pieces) > 1 and compose.over(plan, pieces).findings == whole.findings and len(whole.findings) == (3 if when != {'path': ['rice.md']} else 0)
+    pieces, held = sent(shop, MAIN), when != {'path': ['rice.md']}
+    assert len(pieces) > 1 and all(i.piece for i in pieces) and [compose.over(suite, pieces) for suite in suites] == whole
+    assert [len(x.findings) for x in whole] == ([3, 3, 3, 1] if held else [0, 1, 1, 1])
 
 
 def test_a_push_in_pieces_is_the_same_push(shop, monkeypatch):
@@ -832,8 +838,9 @@ def test_a_push_in_pieces_is_the_same_push(shop, monkeypatch):
     monkeypatch.setattr(repository, 'HELD', 250)
     monkeypatch.setattr(repository, 'COMMITS', 4)
     pieces = sent(shop, MAIN)
-    assert len(whole) == 1 and len(pieces) > 3 and sorted(versions(whole)) == sorted(set(versions(pieces)))
-    assert texts(whole, 'commit') == texts(pieces, 'commit') and len(texts(pieces, 'branch')) == 1
+    assert len(whole) == 1 and not whole[0].piece and len(pieces) > 3 and all(i.piece for i in pieces)
+    for kinds in (('file', 'data'), ('commit',), ('person', 'header', 'branch')):               # each once, and in the same order
+        assert [p for p in whole[0].parts if p.kind in kinds] == [p for i in pieces for p in i.parts if p.kind in kinds]
     assert len(versions(whole)) == 15 and all(sum(len(t) for _, t, _ in versions([i])) <= 250 for i in pieces)
 
 

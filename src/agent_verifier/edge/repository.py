@@ -18,7 +18,7 @@ ENCODING = 'working-tree-encoding'      # the attribute that makes git show anot
 POINTER = re.compile(rb'version https://git-lfs\.\w+\.com/spec/v1\n(ext-\d-\w+ sha256:[0-9a-f]{64}\n)*'
                      rb'oid sha256:[0-9a-f]{64}\nsize \d+\n')           # what Git LFS leaves in the place of a file
 MARKS = ((b'\xff\xfe\0\0', 'utf-32'), (b'\0\0\xfe\xff', 'utf-32'), (b'\xff\xfe', 'utf-16'), (b'\xfe\xff', 'utf-16'))    # at a text's start
-PLAIN = re.compile(rb'[\t\n\r -~]{8}')      # in a text with such a mark, a sign that something else was added to it
+PLAIN = re.compile(rb'[\t\n\r -~]{4}')      # in a text with such a mark, a sign that something else was added to it
 KINDS = ('commit', 'tag', 'tree', 'blob')   # of the objects that git keeps
 PERSON = re.compile(r'(.*?)(?: -?\d+ ([+-]\d+))?', re.S)                  # who, when and the time zone
 LOOSE = 'agent-verifier.loose'          # how to read a name or a message that is no UTF-8: byte by byte
@@ -113,8 +113,9 @@ def _about(root, ids, env=()):
 
 def _sizes(root, ids):
     """id -> the size of the object that git keeps under it. RepositoryError when git does not have one."""
+    ids = set(ids)
     about = _about(root, ids)
-    gone = sorted(set(ids) - set(about))
+    gone = sorted(ids - set(about))
     if gone:
         raise RepositoryError('git has no object %s' % gone[0])
     return {name: size for name, (_, size) in about.items()}
@@ -345,7 +346,7 @@ def _told(name, head, said, commit):
 
 def _head(name, data, commit):
     """The same from what git keeps, read as UTF-8 and also as the encoding that it names itself, which can be a wrong one.
-    With it, whether that is an encoding that nobody here can read."""
+    With it, whether that is an encoding that nobody here can read: it can write any word in signs that look like others."""
     both, odd = data.partition(b'\n\n')[::2], False
     texts = [[x.decode('utf-8', LOOSE) for x in both]]
     coding = re.search(r'^encoding (.+)$', texts[0][0], re.M)
@@ -353,7 +354,7 @@ def _head(name, data, commit):
         try:                                            # each by itself: a sign that does not fit costs only itself
             texts.append([x.decode(coding.group(1), 'replace') for x in both])
         except (LookupError, ValueError):
-            odd = not data.isascii()
+            odd = True
     return list(dict.fromkeys(part for text in texts for part in _told(name, *text, commit))), odd
 
 
@@ -378,10 +379,12 @@ def _changed(root, commits):
 
 
 def _readings(data):
-    """(kind, text) for each way to read what git keeps, so that a word is there in one of them. What is no plain text comes
-    as its mark says, if it has one, as UTF-8 and byte by byte."""
+    """(kind, text) for each way to read what git keeps, so that a word is there in one of them. What is no plain text comes as
+    its mark says, if it has one, and also as UTF-8, as UTF-16 in both orders, byte by byte, and as UTF-32 where that can be."""
     marked = next((coding for mark, coding in MARKS if data.startswith(mark)), None)
     text, out = None if marked else _decode(data), []
+    if text is not None:
+        return [('file', text)]
     if marked:
         try:
             out.append(('file', data.decode(marked)))
@@ -389,12 +392,13 @@ def _readings(data):
             out.append(('data', data.decode(marked, 'replace')))
         if out[0][0] == 'file' and not PLAIN.search(data):
             return out
-    return [('file', text)] if text is not None else list(dict.fromkeys([*out, *(('data', data.decode(x, 'replace')) for x in ('utf-8', 'latin-1'))]))
+    wide = ('utf-32-le', 'utf-32-be') if data.count(0) * 4 >= len(data) else ()       # each sign has a zero there
+    return list(dict.fromkeys([*out, *(('data', data.decode(x, 'replace')) for x in ('utf-8', 'utf-16-le', 'utf-16-be', 'latin-1', *wide))]))
 
 
-def _groups(changed, sizes):
-    """The changed files in groups whose texts can be held at once. A file that comes again just so is left out."""
-    group, held, seen = [], 0, set()
+def _groups(changed, sizes, seen):
+    """The changed files in groups whose texts can be held at once. A change that was `seen` just so is left out."""
+    group, held = [], 0
     for commit, path, new, old in changed:
         if (path, new, old) in seen:
             continue
@@ -430,13 +434,12 @@ def _sent(root, refs, there, to, event):
         heads('tag', tags)
         level = [data.split(None, 2)[1].decode() for data in tags.values()]      # object ID
     commits = _git(root, 'rev-list', '--stdin', stdin=_lines([*starts, *('^' + at for at in there)])).split() if starts else []
-    batches = [commits[n:n + COMMITS] for n in range(0, len(commits) or 1, COMMITS)]
-    rest = _rest(path for some in batches for _, path, _, _ in _changed(root, some)) if len(batches) > 1 else frozenset()
+    batches, seen = [commits[n:n + COMMITS] for n in range(0, len(commits) or 1, COMMITS)], set()
     for some in batches:
         heads('commit', _objects(root, some))
         changed = list(_changed(root, some))
         sizes = _sizes(root, {x for _, _, new, old in changed for x in (new, *(old or ())) if x})
-        groups = list(_groups(changed, sizes))
+        groups = list(_groups(changed, sizes, seen))
         for group in groups:
             data = _objects(root, sorted({x for _, _, new, old in group for x in (new, *(old or ())) if x and sizes[x] <= HELD}))
             for commit, path, new, old in group:
@@ -447,13 +450,8 @@ def _sent(root, refs, there, to, event):
                 parts += [Part(path, text, kind, before, commit) for kind, text in (_readings(data[new]) if new else [('file', '')])]
             yield Input('commits', tuple(parts), event=event, source=root, to=to, time_ns=time.time_ns(),
                         tree=frozenset(path for _, path, _, _ in group), unread=tuple(dict.fromkeys(unread)),
-                        rest=rest or (_rest(path for _, path, _, _ in changed) if len(groups) > 1 else rest))
+                        piece=len(batches) > 1 or len(groups) > 1)
             parts, unread = [], []
-
-
-def _rest(paths):
-    """What the inputs of one push can hold together, for `Input.rest`."""
-    return frozenset([(path, kind) for path in paths for kind in ('file', 'data')] + [('', kind) for kind in ('commit', 'person', 'header', 'branch')])
 
 
 def commits(root, lines, to, event='', remote='', theirs=None):

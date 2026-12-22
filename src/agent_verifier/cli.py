@@ -103,7 +103,7 @@ def _run(args, conf):
         for i in inputs:                                # one at a time, as a push can be more than fits at once
             unread.extend(i.unread + i.still_unread)
             yield i
-    report = compose.over(compose.compile_plan(suite), noting())
+    report = compose.over(suite, noting())
     show = output.as_json if args.format == 'json' else output.as_text
     _say(show(report, tuple(dict.fromkeys(unread)), level))
     code = output.exit_code(report, level)

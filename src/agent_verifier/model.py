@@ -71,8 +71,7 @@ class Input:
     such as its stage or its task, and `prompts` which instructions it has. A harness gives them (docs/PROTOCOL.md).
 
     On the surface `commits`, `tree` holds only the paths that these commits change, and `to` is the address that they go to.
-    A large push comes as several inputs. Each then has in `rest` the (name, kind) of what all of them can hold together, so
-    that a guard decides the same for each."""
+    One that is too large to hold at once comes as several inputs, and each of them is a `piece`."""
     surface: str
     parts: tuple[Part, ...] = ()
     event: str = ''
@@ -88,7 +87,7 @@ class Input:
     context: Mapping[str, tuple[str, ...]] = field(default_factory=dict, hash=False)
     prompts: tuple[Prompt, ...] = ()
     to: str = ''
-    rest: frozenset[tuple[str, str]] = frozenset()
+    piece: bool = False
 
 
 @dataclass(frozen=True, slots=True)
