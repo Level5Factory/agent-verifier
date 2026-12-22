@@ -17,3 +17,4 @@ Versions follow [Semantic Versioning](https://semver.org). While the version is 
 - The benchmarks, with the architecture's bounds as gates.
 - The pack author's guide and a template.
 - The pack interface is 1.2, with the surface `commits`: what a push sends, commit by commit, and with `--history` every commit that the clone has. `--push` takes the remote and its address, so the event comes before it. No run follows git's replace refs and grafts any more, as they show another history than the one that is sent.
+- `disclosure` looks through all that a push sends, reads its private terms from plain lists, and holds commits to the names and time zones that a list allows. A finding can name what the command must not print (`hides`).

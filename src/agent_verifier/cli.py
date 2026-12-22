@@ -112,10 +112,11 @@ def _run(args, conf):
             unread.update(dict.fromkeys(i.unread + i.still_unread))
             yield i
     report = compose.over(suite, noting())
+    report, unread = output.without_hidden(report, unread)
     if args.format == 'json':
-        _say(output.as_json(report, tuple(unread), level))
+        _say(output.as_json(report, unread, level))
     elif not (args.quiet and output.all_well(report, unread)):
-        _say(output.as_text(report, tuple(unread), level, args.full, _encoding()))
+        _say(output.as_text(report, unread, level, args.full, _encoding()))
     if report.findings and theirs:
         print('verify: the destination has commits that this clone lacks, so some of these may be there already. After git fetch, only '
               'yours count', file=sys.stderr)
