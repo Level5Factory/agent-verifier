@@ -1,0 +1,33 @@
+"""The one interface that every check has."""
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+
+from agent_verifier.model import SURFACES, WARN, Finding, Input
+
+COSTS = ('structural', 'textual', 'stateful', 'networked')
+
+
+@dataclass(frozen=True, slots=True)
+class Check:
+    """A check: `run` takes an input and gives its findings, with no input or output of its own.
+
+    `reads` names the surfaces it applies to. `needs` holds patterns of files it must see even where a change leaves
+    them alone. They come to this check alone, as parts whose `before` equals their text. `provenance` says where the rule comes from."""
+    name: str
+    run: Callable[[Input], Iterable[Finding]]
+    reads: frozenset[str]
+    level: int = WARN
+    cost: str = 'textual'
+    needs: tuple[str, ...] = ()
+    provenance: str = ''
+
+    def __post_init__(self):
+        if self.cost not in COSTS:
+            raise ValueError('%s: %r is not a cost class (%s)' % (self.name, self.cost, ', '.join(COSTS)))
+        if isinstance(self.reads, str) or not self.reads:
+            raise ValueError('%s: reads must be a set of surfaces' % self.name)
+        if isinstance(self.needs, str):
+            raise ValueError('%s: needs must be a tuple of patterns' % self.name)
+        odd = sorted(set(self.reads) - set(SURFACES))
+        if odd:                                         # it would never run, and nobody would notice
+            raise ValueError('%s: %s is no surface (%s)' % (self.name, ', '.join(odd), ', '.join(SURFACES)))

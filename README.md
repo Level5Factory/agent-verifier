@@ -3,11 +3,38 @@
 agent-verifier adds verification and validation to the workflow of any AI agent, in any project. It checks what an agent says and does against rules chosen in configuration, and whether the agent's work meets its purpose.
 
 - **Nothing built in.** The core holds no check. Every check is a pack, and runs only when configuration names it.
-- **Configurable, extensible and composable.** A project assembles its suites in `verifier.toml`, from shipped packs and its own, with combinators that nest.
-- **Fast.** No language model and no network on the common path: a tool call is judged within milliseconds.
-- **Python first.** Python is the reference, and a Mojo port follows behind the same interface.
+- **Configurable, extensible and composable.** A project assembles its suites in `verifier.toml`, from packs by others and its own, with combinators that nest.
+- **Fast.** No language model and no network on the common path.
+- **Python first.** Python is the reference, and a Mojo port is planned behind the same interface.
 
-The design comes before any code: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), and the work ahead in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+## Try it
+
+It is an early version: the core that runs checks, and no pack yet. The first packs come next. It reads files, changes, pushes and messages. It does not judge an agent's tool calls yet.
+
+```sh
+git clone https://github.com/Level5Factory/agent-verifier
+pip install ./agent-verifier
+cp -r agent-verifier/templates/pack/agent_verifier_my_pack your-repository/my_pack
+```
+
+```toml
+# verifier.toml, at the top of your repository
+[pack.my-pack]
+path = "my_pack"
+
+[suite.reply]
+all = ["my-pack"]
+```
+
+```sh
+echo "Dear NAME," | verify run reply --message -      # the template's one check looks for placeholders
+```
+
+| Read | For |
+| --- | --- |
+| [`docs/PACKS.md`](docs/PACKS.md) | how to use a pack, and how to write one |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | the design |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | the work ahead |
 
 For a short way in, start with the wiki: [`openwiki/quickstart.md`](openwiki/quickstart.md).
 

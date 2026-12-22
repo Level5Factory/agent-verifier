@@ -1,0 +1,193 @@
+"""The laws of the combinators, on suites and inputs made at random from fixed seeds."""
+import random
+import time
+
+import pytest
+
+from agent_verifier import ASK, ENFORCE, SHADOW, WARN, Check, Finding, Input, Part, all_, at, compile_plan, each, empty, first, gate, when
+from agent_verifier.compose import All, as_written, normal
+
+CHANGE = frozenset({'change'})
+
+
+def word(name, level):
+    def run(i):
+        return [Finding('t.' + name, p.name, 'has ' + name, level=level) for p in i.parts if name in p.text]
+    return Check('t.' + name, run, CHANGE)
+
+
+def broken(i):
+    raise RuntimeError('broken')
+
+
+LEAVES = [word('a', SHADOW), word('b', WARN), word('c', ASK), word('d', ENFORCE), word('e', ENFORCE),
+          Check('t.broken', broken, CHANGE), Check('t.other', lambda i: [], frozenset({'message'}))]
+
+
+def has(letter):
+    return lambda i: any(letter in p.text for p in i.parts)
+
+
+GUARDS = [has('a'), has('d'), has('e'), lambda i: None]                  # a guard may answer as re.search does
+
+
+def parts(i):
+    return [Input(i.surface, (p,)) for p in i.parts]
+
+
+def suite(r, depth=3):
+    kind = r.choice(['leaf'] * 3 + ['all', 'gate', 'when', 'each', 'first', 'at', 'empty']) if depth else 'leaf'
+    if kind == 'leaf':
+        return r.choice(LEAVES)
+    if kind == 'empty':
+        return empty
+    if kind == 'when':
+        return when(r.choice(GUARDS), suite(r, depth - 1))
+    if kind == 'each':
+        return each(parts, suite(r, depth - 1))
+    if kind == 'at':
+        return at(r.randrange(4), suite(r, depth - 1))
+    make = {'all': all_, 'gate': gate, 'first': first}[kind]
+    return make(*[suite(r, depth - 1) for _ in range(r.randrange(1, 4))])
+
+
+def change(r):
+    return Input('change', tuple(Part('f%d' % n, ''.join(r.sample('abcdexyz', r.randrange(0, 4)))) for n in range(r.randrange(0, 4))))
+
+
+def seen(c, i):
+    """What a suite does as it is written. compile_plan would use the laws that are tested here."""
+    report = as_written(c)(i)
+    return report.findings, report.errors, report.outcome()
+
+
+def same(left, right, trials=400):
+    """The first input and suites on which two ways to build a suite differ, or None."""
+    r = random.Random(7)
+    for _ in range(trials):
+        a, b, c = (suite(r) for _ in range(3))
+        i = change(r)
+        if seen(left(a, b, c), i) != seen(right(a, b, c), i):
+            return a, b, c, i
+    return None
+
+
+P, Q = GUARDS[:2]
+LAWS = {
+    'all is associative': (lambda a, b, c: all_(a, all_(b, c)), lambda a, b, c: all_(all_(a, b), c)),
+    'all is commutative': (lambda a, b, c: all_(a, b, c), lambda a, b, c: all_(c, a, b)),
+    'the empty check is the unit of all': (lambda a, b, c: all_(a, empty), lambda a, b, c: all_(a)),
+    'the empty check is the unit of gate': (lambda a, b, c: gate(empty, a, empty), lambda a, b, c: gate(a)),
+    'gate is associative': (lambda a, b, c: gate(a, gate(b, c)), lambda a, b, c: gate(gate(a, b), c)),
+    'first is associative': (lambda a, b, c: first(a, first(b, c)), lambda a, b, c: first(first(a, b), c)),
+    'a lone item is itself': (lambda a, b, c: all_(first(a), gate(b)), lambda a, b, c: all_(a, b)),
+    'a guard distributes over all': (lambda a, b, c: when(P, all_(a, b)), lambda a, b, c: all_(when(P, a), when(P, b))),
+    'guards fuse': (lambda a, b, c: when(P, when(Q, a)), lambda a, b, c: when(lambda i: P(i) and Q(i), a)),
+    'each distributes over all': (lambda a, b, c: each(parts, all_(a, b)), lambda a, b, c: all_(each(parts, a), each(parts, b))),
+    'the outer level wins': (lambda a, b, c: at(ENFORCE, at(WARN, a)), lambda a, b, c: at(ENFORCE, a)),
+    'the normal form changes nothing': (lambda a, b, c: all_(a, b), lambda a, b, c: normal(all_(a, b))),
+}
+
+
+@pytest.mark.parametrize('law', LAWS)
+def test_law(law):
+    assert same(*LAWS[law]) is None
+
+
+def test_a_combinator_that_breaks_associativity_is_caught():
+    def follow(a, b):                               # planted: b runs only when a found something
+        plan = compile_plan(a)
+        return all_(a, when(lambda i: bool(plan(i).findings), b))
+    assert same(lambda a, b, c: follow(a, follow(b, c)), lambda a, b, c: follow(follow(a, b), c)) is not None
+
+
+def test_a_nested_suite_compiles_to_the_flat_one():
+    a, b, c, d = LEAVES[:4]
+    assert normal(all_(all_(a, empty), all_(b, all_(c, d)))) == All((a, b, c, d))
+    assert normal(gate(gate(a, b), gate(c, d))) == gate(a, b, c, d)
+    assert normal(first(first(a, b), first(c, d))) == first(a, b, c, d)
+    assert normal(when(P, when(Q, all_(a)))) == normal(when(P, when(Q, a)))
+
+
+def nested(make, items, r):
+    """The items in their order, grouped at random, and each group in groups again."""
+    items = list(items)
+    while len(items) > 2:
+        at_, size = r.randrange(len(items) - 1), r.randrange(2, 4)
+        items[at_:at_ + size] = [make(empty, *items[at_:at_ + size])]
+    return make(*items)
+
+
+@pytest.mark.parametrize('make', [all_, gate, first])
+def test_any_nesting_has_the_plan_of_the_flat_suite(make):
+    r = random.Random(7)
+    for _ in range(100):
+        items = [when(r.choice(GUARDS), r.choice(LEAVES)) for _ in range(9)]
+        assert normal(nested(make, items, r)) == normal(make(*items))
+
+
+def test_a_nested_suite_costs_what_the_flat_one_costs():
+    items = [when(has('x'), LEAVES[n % 5]) for n in range(30)]
+    plans = compile_plan(nested(all_, items, random.Random(7))), compile_plan(all_(*items))
+    i, least = Input('change', (Part('f', 'x' * 2000),)), [float('inf')] * 2
+    for _ in range(300):                                # by turns, and the least time, which other work can only add to
+        for k, plan in enumerate(plans):
+            start = time.perf_counter()
+            plan(i)
+            least[k] = min(least[k], time.perf_counter() - start)
+    assert least[0] < 1.25 * least[1]
+
+
+def test_gate_stops_at_what_blocks_and_only_there():
+    i = Input('change', (Part('f', 'bd'),))
+    b, d, e = LEAVES[1], LEAVES[3], word('d', WARN)
+    assert [f.rule for f in compile_plan(gate(b, d))(i).findings] == ['t.b', 't.d']
+    assert compile_plan(gate(d, b))(i).ran == 1
+    assert compile_plan(gate(e, b))(i).ran == 2
+    assert compile_plan(gate(LEAVES[5], b))(i).ran == 1     # what could not be checked does not open the gate
+
+
+def test_first_takes_the_first_in_which_a_check_runs():
+    i = Input('change', (Part('f', 'bd'),))
+    out = compile_plan(first(when(has('z'), LEAVES[1]), LEAVES[3], LEAVES[5]))(i)
+    assert [f.rule for f in out.findings] == ['t.d'] and (out.ran, out.errors) == (1, [])
+    assert compile_plan(first(when(broken, LEAVES[1]), LEAVES[3]))(i).ran == 0      # nobody knows whether it was the one
+    assert [f.rule for f in compile_plan(first(LEAVES[6], LEAVES[1], LEAVES[3]))(i).findings] == ['t.b']
+
+
+@pytest.mark.parametrize('c, outcome', [
+    (LEAVES[1], 'pass'), (LEAVES[3], 'fail'), (LEAVES[5], 'unchecked'), (LEAVES[6], 'unchecked'), (empty, 'unchecked'),
+    (when(has('z'), LEAVES[3]), 'pass'), (all_(LEAVES[3], LEAVES[5]), 'fail'), (all_(LEAVES[1], LEAVES[5]), 'unchecked'),
+    (when(broken, LEAVES[1]), 'unchecked'), (each(broken, LEAVES[1]), 'unchecked'), (first(when(broken, LEAVES[1])), 'unchecked'),
+    (first(when(broken, LEAVES[1]), LEAVES[1]), 'unchecked'), (first(LEAVES[6], LEAVES[6]), 'unchecked'),
+    (first(when(has('y'), LEAVES[3]), when(has('z'), LEAVES[3])), 'pass'), (when(lambda i: None, LEAVES[3]), 'pass'),
+    (when(has('z'), LEAVES[6]), 'unchecked'), (first(when(has('z'), LEAVES[6]), LEAVES[6]), 'unchecked'),
+    (each(lambda i: [], LEAVES[1]), 'pass'), (each(lambda i: [], LEAVES[6]), 'unchecked'),
+    (when(has('z'), empty), 'unchecked'), (each(parts, empty), 'unchecked'),
+])
+def test_outcome(c, outcome):
+    assert compile_plan(c)(Input('change', (Part('f', 'bd'),))).outcome() == outcome
+
+
+def test_every_check_is_counted_once():
+    i = Input('change', (Part('f', 'bd'),))
+    b, d, other = LEAVES[1], LEAVES[3], LEAVES[6]
+    for c, counts in ((all_(b, other, when(has('z'), all_(b, d, other))), (1, 2, 2)), (gate(b, d, b, other), (2, 1, 1)),
+                      (gate(when(broken, b), d), (0, 1, 0)), (each(lambda i: [], all_(b, other)), (0, 1, 1))):
+        out = compile_plan(c)(i)
+        assert (out.ran, out.skipped, out.other) == counts
+
+
+def test_what_is_no_check_is_refused():
+    with pytest.raises(TypeError):
+        compile_plan(all_('licences'))
+    with pytest.raises(ValueError):
+        at(9, LEAVES[0])
+    with pytest.raises(ValueError):
+        Check('t.x', broken, 'change')
+    with pytest.raises(ValueError):
+        Check('t.x', broken, frozenset({'change', 'mesage'}))
+    with pytest.raises(ValueError):
+        Check('t.x', broken, CHANGE, cost='free')
+    with pytest.raises(ValueError):
+        Check('t.x', broken, CHANGE, needs='AGENTS.md')
