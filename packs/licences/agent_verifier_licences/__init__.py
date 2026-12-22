@@ -7,7 +7,8 @@
 A package's licence is an SPDX expression that someone read at its source and wrote under `packages`. Nothing is
 looked up on the network, so an unknown package is a finding, not a guess. Manifests read: pyproject.toml,
 requirements files (*requirements*.txt, or a .txt in a folder `requirements`), package.json and Cargo.toml. Packages outside
-Python are named `npm:NAME` and `cargo:NAME`. A dependency given by its address alone is named by that address."""
+Python are named `npm:NAME` and `cargo:NAME`. A package that a manifest takes from an address is named by that address, up to a
+`#`, because the licence of another package of its name says nothing about it."""
 import ast
 import json
 import posixpath
@@ -40,8 +41,11 @@ NOTICES = [(ids, re.compile(GAP.join(words.split()), re.I)) for ids, words in (
 TAG = 'SPDX-License-Identifier' + ':'
 TAGGED = re.compile(r'[ \t]*["\'`]?([A-Za-z0-9(].*)', re.S)
 CLOSES = re.compile(r'\*/|\*\)|-->|--%>|\}|\]\]|=#|["\'`\\<]')       # what ends a comment or a string
-EXCEPTION = re.compile(r'(?i)linux-syscall-note|gpl-cc-1\.0|shl-2\.[01]|additionref-.+|(?=.*exception).+')    # as SPDX names them
-NAME = re.compile(r'\s*([A-Za-z0-9][A-Za-z0-9._-]*)')
+EXCEPTION = re.compile(r'(?i)linux-syscall-note|gpl-cc-1\.0|shl-2\.[01]|(?=.*exception).+')   # as SPDX names them
+NAME = re.compile(r'([A-Za-z0-9][A-Za-z0-9._-]*)')
+# git+https://..., file:..., git@host:..., each also after a name: soup @ https://...
+ADDRESS = re.compile(r'(?:[\w.-]+\s*(?:\[[^\]]*\]\s*)?@\s*)?((?:[\w+.-]+://|file:)\S+|[\w-]+@[^@\s/:]+:(?!//)\S+)')
+ARCHIVE = re.compile(r'\.(?:whl|zip|tgz|tar\.\w+)$')
 MODULE = re.compile(r'(?:^|[;:])[ \t]*(?:from[ \t]+([A-Za-z_]\w*)(?:\.[\w.]*)?[ \t]+import\b|import[ \t]+((?:[^\n;#\\]|\\\n)+))', re.M)
 FIX = 'read the licence at the package\'s own source, and add the package under [pack.licences] settings.packages'
 
@@ -95,10 +99,9 @@ def allows(expression, allowed):
 
 
 def _python(specs):
-    for s in specs:
-        m = NAME.match(s)
-        address = re.match(r'[^@\s]*://|[\w-]+@[^@\s/:]+:(?!//)', s)   # git+https://..., git@host:..., and not name@https://...
-        yield plain(m.group(1)) if m and not address else s.split('#egg=')[0].strip()
+    for s in map(str.strip, specs):
+        address, name = ADDRESS.match(s), NAME.match(s)
+        yield address.group(1).split('#')[0] if address else plain(name.group(1)) if name else s
 
 
 def _from(name, given):
@@ -125,7 +128,7 @@ def _pyproject(text):
     tool = d.get('tool', {})
     poetry = tool.get('poetry', {})
     groups = [*project.get('optional-dependencies', {}).values(), *d.get('dependency-groups', {}).values(),
-              *tool.get('pdm', {}).get('dev-dependencies', {}).values(), tool.get('uv', {}).get('dev-dependencies', []),
+              *tool.get('pdm', {}).get('dev-dependencies', {}).values(), *(tool.get('uv', {}).get(k, []) for k in ('dev-dependencies', 'override-dependencies')),
               *(e.get(k, []) for e in tool.get('hatch', {}).get('envs', {}).values() for k in ('dependencies', 'extra-dependencies')),
               *(t.get('dependencies', {}) for t in [poetry, *poetry.get('group', {}).values()]), poetry.get('dev-dependencies', {})]
     for group in groups:                                # a list of requirements, or poetry's table from names to versions
@@ -136,29 +139,43 @@ def _pyproject(text):
 
 
 def _lines(text):
-    """The lines of a requirements file, joined where one goes on and without their comments."""
-    return [re.sub(r'(^|\s)#.*', '', line).strip() for line in text.replace('\\\n', ' ').splitlines()]
+    """The lines of a requirements file, joined where one goes on and without their comments. As in pip, a line that is all
+    comment never goes on."""
+    out, begun = [], ''
+    for line in [*text.splitlines(), '']:
+        comment = line.lstrip().startswith('#')
+        if line.endswith('\\') and not comment:
+            begun += line.rstrip('\\')
+        else:
+            out.append(re.sub(r'(^|\s)#.*', '', begun + ' ' * comment + line).strip())
+            begun = ''
+    return out
 
 
 def _requirements(text):
     specs = []
     for line in _lines(text):
         line = re.sub(r'^(?:-e|--editable)[\s=]*', '', line)
-        if line and not line.startswith(('-', '.', '/', 'file:')):       # an option, or a folder of the project's own
-            specs.append(line)
+        if line and not line.startswith('-') and (ARCHIVE.search(line) or not re.match(r'\.\.?(?:[/\[]|$)', line)):
+            specs.append('file:' * line.startswith(('.', '/')) + line)      # and not an option, or a folder of the project's own
     return list(_python(specs))
 
 
 def _npm(text):
-    out, d = [], json.loads(text)
-    for kind in ('dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'):
-        for name, spec in d.get(kind, {}).items():
-            if re.match(r'(?:workspace|catalog|file|link|portal):', spec) or not re.search('[:/]', spec):
-                out.append('npm:' + name)
-            elif spec.startswith('npm:'):               # the registry's package of another name
-                out.append('npm:' + re.sub(r'(?<=.)@.*', '', spec[4:]))
-            else:                                       # an address, or the short form of one on GitHub
-                out.append(spec if ':' in spec else 'github:' + spec)
+    def judged(name, spec):
+        if spec.startswith('npm:'):                     # the registry's package of another name
+            return 'npm:' + re.sub(r'(?<=.)@.*', '', spec[4:])
+        if not re.search('[:/]', spec) or re.match('(?:workspace|catalog|file|link|portal):', spec) and not ARCHIVE.search(spec):
+            return 'npm:' + name
+        return (spec if ':' in spec else 'github:' + spec).split('#')[0]     # an address, or the short form of one on GitHub
+
+    d = json.loads(text)
+    out = [judged(*x) for kind in ('dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies') for x in d.get(kind, {}).items()]
+    swaps = [d.get('overrides', {}), d.get('resolutions', {}), d.get('pnpm', {}).get('overrides', {})]
+    while swaps:                                        # a table in a table is for the packages below one package
+        given = list(swaps.pop().values())
+        swaps += [x for x in given if isinstance(x, dict)]
+        out += [x for x in (judged('', x) for x in given if isinstance(x, str)) if x != 'npm:']
     return out
 
 
@@ -170,7 +187,8 @@ def _cargo(text):
         for kind in ('dependencies', 'dev-dependencies', 'build-dependencies'):
             for name, spec in t.get(kind, {}).items():
                 out.append(_from('cargo:' + (spec.get('package', name) if isinstance(spec, dict) else name), spec))
-    return out
+    swaps = [*d.get('patch', {}).values(), d.get('replace', {})]
+    return out + [x for x in (_from('', spec) for t in swaps for spec in t.values()) if x]
 
 
 def reader(path):
@@ -374,8 +392,11 @@ FIXTURES = [
                                                     'requirements/base.txt'), KNOWN),
     Fixture('licences.dependencies', False, _change('pyproject.toml', '[project]\ndynamic = ["version", "dependencies"]\n[tool.setuptools'
                                                     '.dynamic]\ndependencies = {file = "requirements.txt"}\n', 'requirements.txt'), KNOWN),
-    *[Fixture('licences.dependencies', False, _change('requirements.txt', 'left_pad.py%shttps://files.example/x.whl\n' % x), KNOWN)
-      for x in (' @ ', '@')],
+    *[Fixture('licences.dependencies', True, _change('requirements.txt', x), KNOWN) for x in (
+        'left_pad.py @ https://files.example/x.whl\n', 'left_pad.py@git+https://git.example/soup\n', '# for tests \\\ncopyleaf\n',
+        'left_pad.py \\\n# old\ncopyleaf\n', 'copy\\\nleaf\n', './wheels/left_pad_py-1-py3-none-any.whl\n')],
+    Fixture('licences.dependencies', False, _change('requirements.txt', 'soup[hot] @ https://files.example/x.whl#sha256=1 ; python_version > "3"\n'
+                                                    './soup\n-e .[dev]\n..\n'), {'packages': {'https://files.example/x.whl': 'MIT'}}),
     Fixture('licences.dependencies', False, _change('pyproject.toml', '[tool.poetry.dependencies]\npython = "^3.11"\n'), KNOWN),
     Fixture('licences.dependencies', False, _change('package.json', '{"dependencies": {"x": "npm:tidy@1"}}'), KNOWN),
     *[Fixture('licences.dependencies', True, _change('requirements.txt', x), {**KNOWN, 'own': ['git']}) for x in (

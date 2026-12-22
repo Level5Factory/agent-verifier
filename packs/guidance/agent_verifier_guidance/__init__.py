@@ -18,7 +18,7 @@ from agent_verifier.match import idle, matches
 
 FENCE = re.compile(r'[ \t]*(`{3,}+(?!.*`)|~{3,})(.*)')          # words after ``` that hold a ` make it code in a line of text
 # In the text, or as a definition: [words]: path. Bounded, so that a long line of signs is still read in one go.
-LINK = re.compile(r'(?:\]\(|^ {0,3}\[[^\]]{1,200}\]:)\s{0,9}(?:<([^<>]{1,1000})>|((?:[^()\s<>]|\([^()\s]{0,200}\)){1,1000}))')
+LINK = re.compile(r'(?:\]\(|^ {0,3}\[(?!\^)[^\]]{1,200}\]:)\s{0,9}(?:<([^<>]{1,1000})>|((?:[^()\s<>]|\([^()\s]{0,200}\)){1,1000}))')
 CODE = re.compile(r'`([^`\s]{1,1000})`')
 PATH = re.compile(r'(?:\.{0,2}/)?[\w.@-]+(?:/[\w.@-]+)*/?')
 WORD = re.compile(r'\w')
@@ -186,6 +186,7 @@ FIXTURES = [
     Fixture('guidance.references', False, _guide('````\n```\n[x](docs/plan.md)\n```\n[y](docs/plan.md)\n````\n')),
     Fixture('guidance.references', False, _guide('```\n```sow\n[x](docs/plan.md)\n```\n')),
     Fixture('guidance.references', False, _guide('Rake `beds/north`, `npm run a/b.js`, `plan.md` and `x/y.z(1)`. [Here](./) and [below](#beds).')),
+    Fixture('guidance.references', False, _guide('Rake the beds.[^1]\n\n[^1]: See the manual.')),
     Fixture('guidance.references', True, _guide('Rake `beds/north/`.')),
     Fixture('guidance.references', True, _guide('`docs/plan.md` was removed.'), {'past': []}),
     Fixture('guidance.references', False, _guide('', None, Part('menu.md', '[x](docs/plan.md)'))),

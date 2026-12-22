@@ -150,7 +150,7 @@ def test_the_checks_that_only_warn():
     ('MIT', True), ('GPL-3.0-only', False), ('GPL-3.0-only OR MIT', True), ('MIT or GPL-3.0-only', True), ('MIT AND GPL-3.0-only', False),
     ('GPL-3.0-only AND MIT', False), ('(MIT OR GPL-3.0-only) AND ISC', True), ('(GPL-3.0-only AND MIT) OR ISC', True), ('(GPL-3.0-only)', False),
     ('GPL-2.0-only WITH Classpath-exception-2.0', True), ('GPL-3.0-only WITH Classpath-exception-2.0', False), ('MIT WITH LLVM-exception', True),
-    *[(x, None) for x in ('', 'MIT AND', 'OR MIT', '(MIT', '(MIT ISC)', 'MIT)', 'MIT ISC', 'MIT, ISC', 'MIT WITH', 'MIT WITH GPL-3.0-only', 'WITH')]])
+    *[(x, None) for x in ('', 'MIT AND', 'OR MIT', '(MIT', '(MIT ISC)', 'MIT)', 'MIT ISC', 'MIT, ISC', 'MIT WITH', 'MIT WITH GPL-3.0-only', 'MIT WITH AdditionRef-No-Sale', 'WITH')]])
 def test_an_expression_of_licences(expression, answer):
     allows, allowed = ext.find('licences', folder('licences')).checks.__globals__['allows'], {'MIT', 'ISC', 'GPL-2.0-only WITH Classpath-exception-2.0'}
     if answer is None:
@@ -160,11 +160,19 @@ def test_an_expression_of_licences(expression, answer):
         assert allows(expression, allowed) is answer
 
 
-def test_what_a_dependency_is_judged_as():
-    reader = ext.find('licences', folder('licences')).checks.__globals__['reader']
-    assert reader('package.json')('{"dependencies": {"a": "npm:@b/c@1", "d": "e/f", "g": "git+ssh://h/i", "j": "1", "k": "file:k"}}') == [
-        'npm:@b/c', 'github:e/f', 'git+ssh://h/i', 'npm:j', 'npm:k']
-    assert reader('Cargo.toml')('[dependencies]\na = "1"\nb = {package = "c"}\nd = {git = "https://e/f"}\n') == ['cargo:a', 'cargo:c', 'https://e/f']
+@pytest.mark.parametrize(('name', 'text', 'names'), [
+    ('package.json', '{"dependencies": {"a": "npm:@b/c@1", "d": "e/f#v1", "g": "git+ssh://h/i", "j": "1", "k": "file:k", "l": "file:l.tgz"}}',
+     ['npm:@b/c', 'github:e/f', 'git+ssh://h/i', 'npm:j', 'npm:k', 'file:l.tgz']),
+    ('package.json', '{"overrides": {"a": "1", "b": {"c": "npm:d@1", "e": "$e"}}, "resolutions": {"f": "g/h"}, "pnpm": {"overrides": {"i": "git://j"}}}',
+     ['git://j', 'github:g/h', 'npm:d']),
+    ('Cargo.toml', '[dependencies]\na = "1"\nb = {package = "c"}\nd = {git = "https://e/f"}\n[patch.crates-io]\na = {git = "https://g"}\n'
+     'h = {path = "h"}\n[replace]\n"i:1" = {git = "https://j"}\n', ['cargo:a', 'cargo:c', 'https://e/f', 'https://g', 'https://j']),
+    ('requirements.txt', 'A_b[c]>=1\nd@https://e/f#sha256=1\ngit@g:h/i\n-e git+https://j/k@v1#egg=l\nfile:///m\n/n\n../o\n-i https://p\nq\\\nr\\\n  >=1\n',
+     ['a-b', 'https://e/f', 'git@g:h/i', 'git+https://j/k@v1', 'file:///m', 'file:/n', 'qr']),
+    ('pyproject.toml', '[tool.uv]\noverride-dependencies = ["a @ https://b/c"]\n[tool.uv.sources]\nd = [{git = "https://e"}, {path = "f"}]\n'
+     'g = {workspace = true}\n[tool.poetry.dependencies]\npython = "3"\nh = {url = "https://i"}\n', ['https://b/c', 'https://i', 'https://e'])])
+def test_what_a_dependency_is_judged_as(name, text, names):
+    assert ext.find('licences', folder('licences')).checks.__globals__['reader'](name)(text) == names
 
 
 def test_the_terms_come_from_every_file_that_the_variable_names(tmp_path, monkeypatch):
