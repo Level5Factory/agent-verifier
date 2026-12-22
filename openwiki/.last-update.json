@@ -1,7 +1,7 @@
 {
-  "updatedAt": "2026-12-22T14:37:09.537Z",
+  "updatedAt": "2026-12-22T14:40:32.589Z",
   "command": "update",
-  "gitHead": "8f3b70eea8c287744be272a62779f1020addef3c",
+  "gitHead": "d396b4c17b4ef1a0338d1f1e7d902f7cf260715e",
   "model": "host-agent/coding-agent",
   "status": "complete",
   "layoutFingerprint": "87a2a92d69f5ef7fb372f8f4f7603f416f67e0d00bdb19f1d3437cc420a40e8d",

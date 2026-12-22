@@ -10,7 +10,7 @@ links:
     note: The core is the first part of the design that is built.
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T14:36:41.751Z
+    at: 2026-12-22T14:40:10.510Z
 sources:
   - id: openwiki-source-166c0c6fda4d3d72d7054613
     resource: repo://src/agent_verifier/cli.py
@@ -32,7 +32,9 @@ sources:
     resource: repo://tests/test_config.py
   - id: openwiki-source-a691d7f599a83ed4d6313a85
     resource: repo://tests/test_layers.py
-generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T14:36:41.751Z" }
+  - id: openwiki-source-0831987e736d358e6861b580
+    resource: repo://tests/test_repository.py
+generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T14:40:10.510Z" }
 ---
 
 # The core and its command
@@ -45,7 +47,7 @@ This page describes what is in use today. The core is the first part of [the des
 
 1. **Configuration.** `config.py` reads `verifier.toml`, and refuses an unknown key at the top level, under `[pack.NAME]` and directly under `[suite.NAME]`. The top of the module describes all the keys.
 2. **Suite.** It takes the suite whose name is the event. Only the packs that this suite names are imported. `ext.py` finds a pack by its path or as an installed one, and refuses it if it does not fit this version of the interface. The items inside a suite, and the settings of its packs, are checked only here. So a mistake in another suite does not show. `verify test` without the name of a pack builds every suite.
-3. **Input.** `edge/repository.py` turns a change, a repository, a push or a message into one record.
+3. **Input.** `edge/repository.py` turns a change, a repository, a push or a message into one record. See [what a run reads](inputs.md).
 4. **Plan.** `compose.py` turns the suite into one function and runs it on the input. The findings come out in a fixed order, each of them once.
 5. **Result.** `output.py` writes the report as text or JSON, and gives the exit code.
 
@@ -63,7 +65,7 @@ Much of the care in this code goes into one rule: if nobody could look, it is no
 
 A pass can still leave something out:
 
-- Checks that a `when` or a `gate` kept from the input. The output counts them as skipped.
+- Checks that a `when` or a `gate` kept from the input. The output counts them as skipped. Even a run in which every check was skipped is a pass, because the configuration asked for that.
 - Checks that read another kind of input, if another check of the suite could look. The output counts them too.
 - Checks that a `first` left out, because an earlier one ran. The output does not count these.
 - Files that could not be read. The output names them.
