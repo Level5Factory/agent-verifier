@@ -93,18 +93,21 @@ def _run(args, conf):
     suite = config.suite(conf, args.event)
     if suite is None:
         return _nothing('%s has no [suite.%s]' % (config.NAME, args.event), args.format)
+    notes = sorted({n for c in compose.checks_in(suite) for n in c.notes})
     theirs = []                                         # the branches where a push goes whose commits this clone lacks
     if args.message:
         inputs = [repository.message(args.message, args.event, sys.stdin)]
     elif args.push is not None:
         inputs = _pushed(args, suite, theirs)
     elif args.history:
-        inputs = repository.history(args.root, args.event)
+        inputs = repository.history(args.root, args.event, notes)
     elif args.all:
         inputs = [repository.repository(args.root, args.event)]
     else:
         needs = sorted({n for c in compose.checks_in(suite) for n in c.needs})
         inputs = [repository.change(args.root, args.base, args.event, needs, args.branch)]
+    if notes:
+        inputs = repository.noted(args.root, inputs, notes)
     unread, level = {}, level_number(args.fail_on)
 
     def noting():

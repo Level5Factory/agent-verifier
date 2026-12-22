@@ -1,10 +1,12 @@
 """Turn a git repository, or files and texts, into inputs."""
 import codecs
 import contextlib
+import hashlib
 import os
 import re
 import subprocess
 import time
+from dataclasses import replace
 
 from agent_verifier.match import matches
 from agent_verifier.model import Input, Part
@@ -32,6 +34,7 @@ def _bytewise(e):
 
 
 codecs.register_error(LOOSE, _bytewise)
+NOTES = 'refs/notes/'
 
 
 class RepositoryError(RuntimeError):
@@ -102,7 +105,10 @@ def _objects(root, ids):
     data, out, at = _git(root, 'cat-file', '--batch', text=False, stdin=_lines(ids)) if ids else b'', {}, 0
     for name in ids:                                    # each is a line that ends in the size, the bytes, and a newline
         start = data.index(b'\n', at) + 1
-        at = start + int(data[at:start].split(b' ')[2])
+        said = data[at:start].split(b' ')
+        if len(said) != 3:                              # "missing", as where a clone lacks some objects
+            raise RepositoryError('git has no object %s' % name)
+        at = start + int(said[2])
         out[name] = data[start:at]
         at += 1
     return out
@@ -498,14 +504,34 @@ def _destination(root, to, remote):
     return out
 
 
-def history(root, event=''):
-    """Every commit that a branch, a tag or HEAD leads to, as before a repository is made public."""
+def history(root, event='', notes=()):
+    """Every commit that a branch, a tag or HEAD leads to, as before a repository is made public. The `notes` that a check
+    looks at are left out."""
     if _git(root, 'rev-parse', '--is-shallow-repository').strip() != 'false':
         raise RepositoryError('this clone lacks older commits: get them with git fetch --unshallow')
     rows = _git(root, 'for-each-ref', '--format=%(refname) %(objectname)', text=False, strict=True).decode('utf-8', LOOSE)
-    refs = [tuple(row.split(' ', 1)) for row in rows.split('\n') if row]
+    refs = [(name, at) for name, _, at in (row.partition(' ') for row in rows.split('\n') if row) if name not in {NOTES + x for x in notes}]
     with contextlib.suppress(RepositoryError):          # there is none before the first commit
         refs.append(('', _git(root, 'rev-parse', '-q', '--verify', 'HEAD').strip()))        # a place, and no name to look at
     if not refs:
         raise Empty('the repository has no commit')
     yield from _sent(root, refs, (), '', event)
+
+
+def noted(root, inputs, names):
+    """The inputs with what the notes of these names say of the commits, tags and messages in them."""
+    form, notes = _git(root, 'rev-parse', '--show-object-format').strip(), {}
+    for name in names:
+        for row in _git(root, 'notes', '--ref=' + NOTES + name, 'list').splitlines():
+            note, about = row.split(' ')
+            notes.setdefault(about, []).append((name, note))
+    for i in inputs:
+        parts = tuple(replace(p, commit=_id(p.text.encode(), form)) if p.kind == 'message' else p for p in i.parts)
+        ids = sorted({p.commit for p in parts} & set(notes))
+        texts = _objects(root, sorted({note for at in ids for _, note in notes[at]}))
+        yield replace(i, parts=parts, notes={at: tuple((name, texts[note].decode('utf-8', 'replace')) for name, note in notes[at]) for at in ids})
+
+
+def _id(data, form):
+    """The id that `git hash-object` gives these bytes."""
+    return hashlib.new(form, b'blob %d\0' % len(data) + data, usedforsecurity=False).hexdigest()

@@ -15,7 +15,8 @@ class Check:
     `reads` names the surfaces it applies to. `needs` holds patterns of files it must see even where a change leaves
     them alone. They come to this check alone, as parts whose `before` equals their text. `provenance` says where the rule comes
     from. `alone` says that it judges each part by itself. Only then does it get a push that comes in pieces, because what it
-    compares could lie in another piece."""
+    compares could lie in another piece. `notes` names the notes of git that it looks at, such as `leaks/reader` for
+    refs/notes/leaks/reader."""
     name: str
     run: Callable[[Input], Iterable[Finding]]
     reads: frozenset[str]
@@ -24,6 +25,7 @@ class Check:
     needs: tuple[str, ...] = ()
     provenance: str = ''
     alone: bool = False
+    notes: tuple[str, ...] = ()
 
     def __post_init__(self):
         if self.cost not in COSTS:
@@ -34,6 +36,8 @@ class Check:
             raise ValueError('%s: %r is not a level' % (self.name, self.level))
         if isinstance(self.needs, str):
             raise ValueError('%s: needs must be a tuple of patterns' % self.name)
+        if isinstance(self.notes, str) or not all(self.notes):
+            raise ValueError('%s: notes must be a tuple of names' % self.name)
         if idle(self.needs):                            # the check would not be told that the file never comes
             raise ValueError('%s: needs %s, which matches no file (write AGENTS.md, or folder/**)' % (self.name, ', '.join(idle(self.needs))))
         odd = sorted(set(self.reads) - set(SURFACES))
