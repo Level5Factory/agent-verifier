@@ -14,4 +14,4 @@ agent-verifier adds verification and validation to any agent's workflow, in any 
   - `python3 -m pytest -q`;
   - each package's own tests;
   - from V2 on, the licence check and the benchmarks' gate.
-- **The merge.** Claude reviews each pull request that is not a draft, by [`REVIEW.md`](REVIEW.md), and it merges by itself when the review and every other check pass. Do not merge by hand to get past either one. A person merges changes to the rules, the workflows and the lock files, and anything from a fork. The label `hold` keeps a pull request open.
+- **The merge.** Mark a pull request ready when it is finished. Claude then reviews it by these rules and [`REVIEW.md`](REVIEW.md), and it merges by itself once the review and every check pass. A person merges what changes more than 300 lines, and changes to the workflows, `pyproject.toml`, the lock files and the rules for agents, this file included. Do not merge by hand to get past a failed review or check. The label `hold` keeps a pull request open.

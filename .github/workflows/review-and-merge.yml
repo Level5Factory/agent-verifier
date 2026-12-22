@@ -1,60 +1,33 @@
-# Claude reviews each pull request, and it merges when the review and every other check pass.
-# The guide: https://github.com/Level5Factory/common-agent-infrastructure-operations/blob/main/docs/review-and-merge.md
-name: Review and merge
+# Claude reviews each pull request, and it merges once the review and all checks pass.
+# Guide: https://github.com/Level5Factory/common-agent-infrastructure-operations/blob/main/docs/review-and-merge.md
+name: review and merge
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
-permissions:
-  contents: read
-
-concurrency:
-  group: review-and-merge-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+permissions: {}
 
 jobs:
-  review:
-    # a pull request from a fork gets no secrets, so a person reviews it
-    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      pull-requests: write
-    outputs:
-      verdict: ${{ steps.review.outputs.verdict }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - id: review
-        uses: Level5Factory/common-agent-infrastructure-operations/actions/review@f954088bfde79d40ea5aedf1c466ca0b641c2853
-        with:
-          claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
-
-  merge:
-    needs: review
-    if: needs.review.outputs.verdict == 'approve'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  call:
     permissions:
       contents: write
+      issues: write # so that the merge closes the issues that it names
       pull-requests: write
-      issues: write # a merge closes its issue
+      actions: read
       checks: read
       statuses: read
-    steps:
-      - uses: Level5Factory/common-agent-infrastructure-operations/actions/merge@f954088bfde79d40ea5aedf1c466ca0b641c2853
-        with:
-          # what could change the rules, the checks or the dependencies: a person merges it
-          by-hand: |
-            .github/*
-            .claude/*
-            .mcp.json
-            *AGENTS.md
-            *CLAUDE.md
-            REVIEW.md
-            *.lock
+    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/review-and-merge.yml@main
+    with:
+      checks: |
+        build: checks / build
+        types: checks / types
+        tests: roadmap
+        tests: checks / tests
+        lint: checks / lint
+        secrets: checks / secrets
+        security: checks / security
+      by-hand: pyproject.toml
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
