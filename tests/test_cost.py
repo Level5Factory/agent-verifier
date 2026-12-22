@@ -48,7 +48,7 @@ COST = {
     'a check that breaks on 1,000 files': 131,
     '1,000 pictures and one odd text': 182,
     '300 rules with a fix each, and 10 files unread': 8_671,
-    'the worst of everything': 8_593,
+    'the worst of everything': 8_580,
 }
 
 
@@ -57,6 +57,7 @@ def test_no_answer_costs_more_than_is_recorded():
     assert now == COST, 'an answer changed its length. If it grew, make it shorter, or say in the pull request what the ' \
         'agent gets for it. Then record the new length in COST'
     assert max(now.values()) < HARNESS
+    assert ': enforce: ' in ANSWERS['the worst of everything']     # the gravest finding is shown, whatever else there is
 
 
 def test_what_is_left_out_is_counted():
@@ -65,7 +66,7 @@ def test_what_is_left_out_is_counted():
         findings = [Finding('shop.%d' % pick.randrange(9), 'f%d' % n, '%dy' % n * pick.randrange(1, 99), 'fix %d' % pick.randrange(3),
                             level=pick.choice([WARN, ENFORCE])) for n in range(pick.randrange(90))]
         errors = [('shop.%d' % pick.randrange(30), 'e%d' % n * pick.randrange(1, 99)) for n in range(pick.randrange(60))]
-        unread = ['u%d.%d' % (n, pick.randrange(30)) for n in range(pick.randrange(60))]
+        unread = ['u%d.%d' % (n, pick.randrange(30)) + 'z' * pick.choice([0, 0, 300]) for n in range(pick.randrange(60))]
         report = Report(findings, errors, 1)
         text, full, data = as_text(report, unread), as_text(report, unread, full=True), json.loads(as_json(report, unread))
         shown = text.split('\n')
@@ -132,6 +133,14 @@ def test_an_agent_pays_nothing_while_all_is_well(home, capsys):
     (home / 'draft').write_text('salt')
     assert cli.main(['--root', str(home), 'run', 'reply', '--quiet', '--message', str(home / 'draft')]) == 0
     assert capsys.readouterr().out == ''
+
+
+def test_quiet_leaves_out_what_is_in_shadow_too(home, capsys):
+    (home / 'verifier.toml').write_text(CONFIG.replace('["kitchen"]', '[{ run = "kitchen", at = "shadow" }]'))
+    (home / 'draft').write_text('salt')
+    ask = ['--root', str(home), 'run', 'reply', '--message', str(home / 'draft')]
+    assert cli.main(ask) == 0 and capsys.readouterr().out.endswith('0 finding(s), 1 in shadow\n')
+    assert cli.main([*ask, '--quiet']) == 0 and capsys.readouterr().out == ''
 
 
 def test_the_same_input_gives_the_same_bytes(home, tmp_path_factory):

@@ -11,9 +11,10 @@ from itertools import groupby
 from agent_verifier.model import ENFORCE, LEVELS, SHADOW
 
 PASSED, FAILED, MISUSED, UNCHECKED, NOTHING = 0, 1, 2, 3, 4
-# What a short text holds: the findings of one rule, the characters of one name or message, and the characters after which
-# only counts follow. The whole stays under 10,000 characters, because a harness may cut off what is longer.
-MOST, LONGEST, ROOM = 10, 200, 8000
+# What a short text holds: the findings of one rule, the characters of one name or message, the characters after which only
+# counts follow, and how many of those the unread files leave to the findings, so that the gravest one is always shown.
+# The whole stays under 10,000 characters, because a harness may cut off what is longer.
+MOST, LONGEST, ROOM, KEPT = 10, 200, 8000, 1000
 COMPACT = (',', ':')
 FIX = '    fix%s: %s'
 CODES = {'pass': PASSED, 'fail': FAILED, 'unchecked': UNCHECKED}
@@ -106,15 +107,16 @@ def as_text(report, unread=(), level=ENFORCE, full=False, encoding='utf-8'):
     def say(text):
         return cut(text.encode(encoding, 'backslashreplace').decode(encoding))
 
-    def fits(line):
-        """Whether there is room for one more line, which it then takes."""
+    def fits(line, kept=0):
+        """Whether there is room for one more line beside what is `kept`. If so, the line takes its room."""
         nonlocal room
-        fit = full or room > 0
+        if not full and room <= kept:
+            return False
         room -= len(line) + 1
-        return fit
+        return True
 
     errors = _errors(report.errors, say, most, fits)    # the first to get room: nobody knows what is wrong there
-    unseen = _unread(unread, say, most, fits)
+    unseen = _unread(unread, say, most, lambda line: fits(line, KEPT))
     found = [f for f in report.findings if f.level > SHADOW]
     lines = _findings(found, say, most, fits) + errors + unseen
     shadow = len(report.findings) - len(found)
