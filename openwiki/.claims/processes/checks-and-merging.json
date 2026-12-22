@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:50aeff60cb3df5f592565c5da0ef42911953386cdf272e0e1333da767d227ac9",
+  "pageVersion": "sha256:62447e049a1a553c54d837045ef53c627ec45654731974e2ae6b11f41d3e536a",
   "claims": [
     {
       "id": "claim_82b04b978106493586e5ce6c5e7dfa19",
-      "statement": "AGENTS.md holds the rules for a pull request, and says which changes a person merges.",
+      "statement": "AGENTS.md holds the rules for a pull request, and says who reviews and merges it when the workflow does not.",
       "evidence": [
         {
           "resource": "repo://AGENTS.md#L7-L18",
-          "version": "repo-lines-v1:sha256:f11084d3048827e39c4f894bb4c304be7572e3b78475e839b2564fce8c336051:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRkNzc3NzM2NDhhMjZjOGU3MTljNGM1ODkzNTdkNzJjY2Q5YmQ3MDRkMzg2MjU5NTU4ZTk1ZDMwMGJhYThhZjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRjZDJlZjZhNDQ1M2Y4MjE1NGU4OWM1NjBhZWQ0Y2JiNjM5MzgxZTU1YzVlMzg3OGRjYmQxNjgwNTVhNjNhYjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMzNjRlYmUxNTc4OTY0ODIwZDQwMGY4MjI2OGJiM2IxMDQzNGNhNWE5YzY1ZjA4YTIzZmJjZjk5Y2QyYjY3ZWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImViMWJjNWJjNGEyMzdmNTc4ZTZhZjRhNDE1ZDA2NDdmOTkxMGIwM2IzNjRlMWUyN2MxZjFkYmFhNzQzZDAzYmEifQ"
+          "version": "repo-lines-v1:sha256:6348a5e6baf676ecd04c55afe03c0d5110c94265b8f334badc810a909b25620a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRkNzc3NzM2NDhhMjZjOGU3MTljNGM1ODkzNTdkNzJjY2Q5YmQ3MDRkMzg2MjU5NTU4ZTk1ZDMwMGJhYThhZjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRjZDJlZjZhNDQ1M2Y4MjE1NGU4OWM1NjBhZWQ0Y2JiNjM5MzgxZTU1YzVlMzg3OGRjYmQxNjgwNTVhNjNhYjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMzNjRlYmUxNTc4OTY0ODIwZDQwMGY4MjI2OGJiM2IxMDQzNGNhNWE5YzY1ZjA4YTIzZmJjZjk5Y2QyYjY3ZWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImViMWJjNWJjNGEyMzdmNTc4ZTZhZjRhNDE1ZDA2NDdmOTkxMGIwM2IzNjRlMWUyN2MxZjFkYmFhNzQzZDAzYmEifQ"
         }
       ]
     },
@@ -37,8 +37,8 @@
       "statement": "Under `checks`, the workflow tells the shared one which jobs cover the six kinds build, types, tests, lint, secrets and security, and names the job roadmap too. It does not name docs there.",
       "evidence": [
         {
-          "resource": "repo://.github/workflows/review-and-merge.yml#L20-L30",
-          "version": "repo-lines-v1:sha256:aef4203fda97ac09ac4f3a65d22c985a438a275e6890b26a61dbf19bc5128380:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkYjQwM2M4NjNkZGJiY2IwNzBlNTIwNjVhOGI1ZmJkOWQ0OTkwNzg1Y2VmMjk0YzNjNzMwOWNjNTYwNzFkYjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAwYzhhNGI5ZjRmZjQ2MTM3YmM4ZWMyOTkzZGJmODdhOGYyN2Q1ZTU2ZWZiMmFlOGI3YTNjNmExNzNlYmQxZTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcwYTFlMmJlMTI3YmU0ZDZhNzU3YmYxZDQzNjQ1MDU5YmVkODdkNzk1ZGViODZiMmU2MDBmYjc3YWY0YTM0MmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNmNDY5MGFlZTUyNjRhYzAxZDQ4NGE1ZmYzZWNlZWIwNTg3YmQxOGM4ZTUxM2I5NzQyYjVjY2MwNTQyMjdmNTgifQ"
+          "resource": "repo://.github/workflows/review-and-merge.yml#L20-L29",
+          "version": "repo-lines-v1:sha256:8a716be1652c4cf84e75f79f46c2701934eb549814647b49d540eed0e69b5784:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkYjQwM2M4NjNkZGJiY2IwNzBlNTIwNjVhOGI1ZmJkOWQ0OTkwNzg1Y2VmMjk0YzNjNzMwOWNjNTYwNzFkYjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNjODhmZjc4ODc0ODJiZTkxYTIxZGJjMmI0MzI0N2E5OWUwM2I3MWEwMjUxY2Y0ZTcwMTNlOGNmNGFhOWE5Y2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcwYTFlMmJlMTI3YmU0ZDZhNzU3YmYxZDQzNjQ1MDU5YmVkODdkNzk1ZGViODZiMmU2MDBmYjc3YWY0YTM0MmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNmNDY5MGFlZTUyNjRhYzAxZDQ4NGE1ZmYzZWNlZWIwNTg3YmQxOGM4ZTUxM2I5NzQyYjVjY2MwNTQyMjdmNTgifQ"
         }
       ]
     },
@@ -47,14 +47,24 @@
       "statement": "The review and merge workflow calls the organization's shared one, and passes it the secrets CLAUDE_CODE_OAUTH_TOKEN and ANTHROPIC_API_KEY.",
       "evidence": [
         {
-          "resource": "repo://.github/workflows/review-and-merge.yml#L20-L33",
-          "version": "repo-lines-v1:sha256:2b2fa1185a5910008299d4b854b8f0a56bf01550b916f2b2efb22720a58f64cd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkYjQwM2M4NjNkZGJiY2IwNzBlNTIwNjVhOGI1ZmJkOWQ0OTkwNzg1Y2VmMjk0YzNjNzMwOWNjNTYwNzFkYjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwZjdmNmY3MWRiZjk3ZDkzZjc3NDM0NmUxZWY2MmM1ZjUzMGRhOTA2YjMzZmE5NzIwNDU0MWM5MjhiZDc0MGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcwYTFlMmJlMTI3YmU0ZDZhNzU3YmYxZDQzNjQ1MDU5YmVkODdkNzk1ZGViODZiMmU2MDBmYjc3YWY0YTM0MmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://.github/workflows/review-and-merge.yml#L20-L32",
+          "version": "repo-lines-v1:sha256:64eaf9a630877cdf74821f0f5098f3cfbdeb20e328f1745c03585e25e2c4e53a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkYjQwM2M4NjNkZGJiY2IwNzBlNTIwNjVhOGI1ZmJkOWQ0OTkwNzg1Y2VmMjk0YzNjNzMwOWNjNTYwNzFkYjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwZjdmNmY3MWRiZjk3ZDkzZjc3NDM0NmUxZWY2MmM1ZjUzMGRhOTA2YjMzZmE5NzIwNDU0MWM5MjhiZDc0MGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcwYTFlMmJlMTI3YmU0ZDZhNzU3YmYxZDQzNjQ1MDU5YmVkODdkNzk1ZGViODZiMmU2MDBmYjc3YWY0YTM0MmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ea969371a51747bb802c3d18a5027d7e",
+      "statement": "The reading workflow has Claude read the whole repository for faults and for documentation that does not fit the code, and only starts when somebody starts it.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/reading.yml#L1-L15",
+          "version": "repo-lines-v1:sha256:4a1afbc79a367fde48ec0351dc16c871f0ce89a04405457a76d8b0e1ee004160:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg4Mzc5NDc0MDQ0MTNhOTM0NjMyMjg5YTRhODc2ODdmZjQ2NGI0ZDQ4M2NmYjQ5NDhiZTFmNGE3M2E1ODQ5NDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwZjdmNmY3MWRiZjk3ZDkzZjc3NDM0NmUxZWY2MmM1ZjUzMGRhOTA2YjMzZmE5NzIwNDU0MWM5MjhiZDc0MGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T14:36:41.751Z"
+    "at": "2026-12-22T17:25:34.115Z"
   }
 }
