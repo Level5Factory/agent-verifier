@@ -1,17 +1,20 @@
 """The edge, against real git repositories, and the command from end to end."""
+import contextlib
 import io
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 
 import pytest
 
-from agent_verifier import cli
+from agent_verifier import Check, Finding, cli, compose, config
+from agent_verifier import when as when_
 from agent_verifier.edge import repository
 
-ZERO = '0' * 40
+ZERO, GONE = '0' * 40, 'ab' * 20
 
 
 class Repo:
@@ -336,6 +339,8 @@ def test_a_push(repo):
     second = repo.commit('Two')
     repo.git('checkout', '-q', '-b', 'side', first)
     side = repo.commit('Side')
+    (repo.path / '.git' / 'info').mkdir(exist_ok=True)
+    (repo.path / '.git' / 'info' / 'grafts').write_text('%s %s\n' % (side, second))        # as if it came after the second
     lines = ['refs/heads/x %s refs/heads/%s %s' % x for x in (
         (second, 'new', ZERO), (second, 'on', first), (side, 'back', second), (ZERO, 'gone', first), (second, 'far', 'ab' * 20))]
     i = repository.push(str(repo.path), lines)
@@ -596,3 +601,403 @@ def test_packs(run, repo):
     assert code == 0 and out.endswith('configured in verifier.toml: kitchen\n')
     run('run', 'x')
     assert repo.git('status', '--short') == ''              # loading a pack leaves nothing behind
+
+
+# ---- what a push sends ----
+
+@pytest.fixture
+def shop(tmp_path):
+    r = Repo(tmp_path / 'kitchen')
+    r.git('init', '-q', '--bare', '-b', 'main', str(tmp_path / 'shop.git'))
+    r.git('remote', 'add', 'shop', str(tmp_path / 'shop.git'))
+    r.commit('Start', soup_md='Leek\n')
+    r.git('push', '-q', 'shop', 'main')
+    return r
+
+
+def sent(shop, *refs, to=None):
+    """The inputs of a push of these refs, as (local ref, remote ref)."""
+    lines = ['%s %s %s %s\n' % (ours, shop.git('rev-parse', ours) if ours else ZERO, there, ZERO) for ours, there in refs]
+    return list(repository.commits(str(shop.path), lines, to or shop.git('remote', 'get-url', 'shop'), 'x'))
+
+
+def versions(inputs):
+    return [(p.name, p.text, p.before) for i in inputs for p in i.parts if p.kind in ('file', 'data')]
+
+
+def texts(inputs, *kinds):
+    return [p.text for i in inputs for p in i.parts if p.kind in kinds]
+
+
+MAIN = ('main', 'refs/heads/main')
+
+
+def test_what_came_and_went_is_there(shop):
+    one = shop.commit('Add salt', soup_md='Leek\nSalt\n', new_md='')
+    two = shop.commit('No salt', soup_md='Leek\n')
+    shop.git('rm', '-q', 'new.md')
+    shop.commit('Tidy')
+    [i] = sent(shop, MAIN)
+    assert (i.surface, i.event, i.to) == ('commits', 'x', str(shop.path.parent / 'shop.git'))
+    assert {(p.name, p.text, p.before, p.commit) for p in i.parts if p.kind == 'file'} == {
+        ('soup.md', 'Leek\nSalt\n', 'Leek\n', one), ('new.md', '', None, one), ('soup.md', 'Leek\n', 'Leek\nSalt\n', two)}
+    assert i.tree == {'soup.md', 'new.md'}              # a file that is taken out sends nothing
+    assert texts([i], 'commit') == ['Tidy\n', 'No salt\n', 'Add salt\n']
+    assert [(p.name, p.text, p.commit) for p in i.parts if p.kind == 'branch'] == [('branch', 'main', shop.git('rev-parse', 'main'))]
+
+
+def test_a_first_push_sends_everything(shop, tmp_path):
+    first = shop.git('rev-parse', 'HEAD')
+    second = shop.commit('Add', **{'menu/deep/new_md': 'Rice\n'})
+    shop.git('tag', '-a', 'v1', '-m', 'One')
+    shop.git('init', '-q', '--bare', str(tmp_path / 'empty.git'))
+    [i] = sent(shop, ('v1', 'refs/tags/v1'), to=str(tmp_path / 'empty.git'))
+    assert versions([i]) == [('menu/deep/new.md', 'Rice\n', None), ('soup.md', 'Leek\n', None)]
+    tag = shop.git('rev-parse', 'v1')
+    assert {(p.kind, p.name, p.commit) for p in i.parts if p.kind != 'file'} == {
+        ('branch', 'tag', tag), *((kind, 'tag ' + tag[:9], tag) for kind in ('commit', 'person', 'header')),
+        *((kind, 'commit ' + at[:9], at) for at in (first, second) for kind in ('commit', 'person'))}
+
+
+def test_only_the_destination_says_what_it_has(shop, tmp_path):
+    shop.commit('Add salt')
+    shop.git('push', '-q', 'shop', 'main')
+    assert texts(sent(shop, MAIN), 'commit') == []
+    shop.git('init', '-q', '--bare', str(tmp_path / 'other.git'))       # this clone remembers what shop has, and not other
+    assert texts(sent(shop, MAIN, to=str(tmp_path / 'other.git')), 'commit') == ['Add salt\n', 'Start\n']
+    with pytest.raises(repository.RepositoryError) as e:
+        sent(shop, MAIN, to=str(tmp_path / 'pepper.git'))
+    assert 'pepper' not in str(e.value)                 # an address can hold a password
+
+
+def test_a_merge_answers_for_what_it_adds_itself(shop):
+    shop.git('checkout', '-q', '-b', 'side')
+    shop.commit('Side', soup_md='Leek\nside\n', b_md='b')
+    shop.git('checkout', '-q', 'main')
+    shop.commit('Main', soup_md='main\nLeek\n', c_md='c')
+    shop.git('push', '-q', 'shop', 'main', 'side')
+    shop.git('merge', '-q', '--no-commit', 'side')
+    merge = shop.commit('Merge', soup_md='main\nLeek\nSalt\nside\n')
+    assert {(p.name, p.text, p.before, p.commit) for i in sent(shop, MAIN) for p in i.parts if p.kind == 'file'} == {
+        ('soup.md', 'main\nLeek\nSalt\nside\n', 'main\nLeek\n\nLeek\nside\n', merge)}
+    shop.git('push', '-q', 'shop', 'main')
+    shop.git('checkout', '-q', '-b', 'other', 'main~1')
+    shop.commit('Other', d_md='d')
+    shop.git('merge', '-q', '--no-commit', 'main')
+    shop.commit('Merge', d_md='e')                      # only one of the two sides has this file
+    assert ('d.md', 'e', 'd') in versions(sent(shop, ('other', 'refs/heads/other')))
+
+
+def test_who_made_it_and_the_header(shop):
+    env = {**os.environ, 'GIT_AUTHOR_NAME': 'Ann', 'GIT_AUTHOR_EMAIL': 'ann@example.com', 'GIT_AUTHOR_DATE': '@1 +0900', 'GIT_COMMITTER_DATE': '@1 +0000'}
+    subprocess.run(['git', '-C', str(shop.path), 'commit', '-q', '--allow-empty', '-m', 'x'], env=env, check=True)
+    [i] = sent(shop, MAIN)
+    assert texts([i], 'person') == ['Ann <ann@example.com> +0900', 'A Cook <cook@example.com> +0000'] and texts([i], 'header') == []
+
+
+def write_commit(shop, header, message, parent='HEAD'):
+    """A commit written by hand, with these lines at the end of its header."""
+    data = shop.git('cat-file', 'commit', parent).partition('\n\n')[0].encode() + header + b'\n\n' + message
+    made = subprocess.run(['git', '-C', str(shop.path), 'hash-object', '-t', 'commit', '-w', '--stdin'], input=data, capture_output=True, check=True)
+    shop.git('update-ref', 'refs/heads/main', made.stdout.decode().strip())
+
+
+def test_a_signed_tag_that_was_merged_is_there(shop):
+    tag = 'object %s\ntype commit\ntag v1\ntagger Ann <ann@example.com> 1 +0900\n\nFirst\n\ntagger is mended\n' % shop.git('rev-parse', 'HEAD')
+    write_commit(shop, ('\nmergetag ' + tag.rstrip('\n').replace('\n', '\n ')).encode(), b'Merge\n')
+    inputs = sent(shop, MAIN)
+    assert 'Ann <ann@example.com> +0900' in texts(inputs, 'person') and texts(inputs, 'header') == ['tag v1']
+    assert texts(inputs, 'commit') == ['First\n\ntagger is mended', 'Merge\n']
+
+
+def test_what_an_encoding_leaves_out_does_not_pass_for_read(shop):
+    write_commit(shop, b'\nencoding cp1251', '\u0421\u043e\u043b\u044c \u0418'.encode('cp1251') + b'\x98')          # one sign that it lacks
+    assert any('\u0421\u043e\u043b\u044c' in text for text in texts(sent(shop, MAIN), 'commit'))
+    write_commit(shop, b'\nencoding KOI8-RU', b'\xf3\xcf\xcc\xd8', 'shop/main')
+    [i] = sent(shop, MAIN)
+    assert i.unread == ('commit %s' % shop.git('rev-parse', 'HEAD')[:9],)
+    write_commit(shop, b'\nencoding ISO-2022-CN', b'\x1b$)A\x0eQN\x0f', 'shop/main')        # all of it is ASCII
+    assert sent(shop, MAIN)[0].unread == ('commit %s' % shop.git('rev-parse', 'HEAD')[:9],)
+
+
+def test_no_line_of_a_header_is_left_out_by_its_name_alone(shop):
+    write_commit(shop, b'\ntype salt', b'x')
+    assert texts(sent(shop, MAIN), 'header') == ['type salt']
+
+
+@pytest.mark.parametrize(('named', 'real'), [*((x, 'latin-1') for x in ('utf-16', 'cp500', 'latin-1', 'no-such', 'rot13', 'zlib')), ('cp500', 'cp500')])
+def test_an_encoding_cannot_hide_a_message(shop, named, real):
+    write_commit(shop, b'\nencoding ' + named.encode(), 'With salt, caf\xe9'.encode(real))
+    assert 'With salt, caf\xe9' in texts(sent(shop, MAIN), 'commit')
+
+
+def test_the_names_and_the_messages_of_tags(shop):
+    shop.git('tag', '-a', 'v1', '-m', 'With salt')
+    shop.git('tag', '-a', 'v2', '-m', 'Of a tag', 'v1')
+    shop.git('tag', 'plain')
+    inputs = sent(shop, ('v2', 'refs/tags/v2'), ('plain', 'refs/tags/light'), ('main', 'refs/other/x'))
+    assert texts(inputs, 'branch') == ['v2', 'light', 'refs/other/x'] and texts(inputs, 'header') == ['tag v2', 'tag v1']
+    assert texts(inputs, 'commit') == ['Of a tag\n', 'With salt\n'] and len(texts(inputs, 'person')) == 2
+
+
+def test_a_tag_that_leads_to_no_commit_does_not_pass_for_read(shop):
+    shop.commit('Add salt')
+    shop.git('tag', 'file', 'HEAD:soup.md')
+    shop.git('tag', '-a', 'folder', '-m', 'Of a folder', 'HEAD^{tree}')
+    file, folder = 'blob ' + shop.git('rev-parse', 'file')[:9], 'tree ' + shop.git('rev-parse', 'HEAD^{tree}')[:9]
+    for tag, unread, said in (('file', file, []), ('folder', folder, ['Of a folder\n'])):
+        [i] = sent(shop, (tag, 'refs/tags/x'))
+        assert i.unread == (unread,) and texts([i], 'branch') == ['x'] and texts([i], 'commit') == said
+    [i] = repository.history(str(shop.path))
+    assert set(i.unread) == {file, folder} and {'Add salt\n', 'Of a folder\n'} <= set(texts([i], 'commit'))
+    (shop.path / '.git' / 'refs' / 'tags' / 'gone').write_text(GONE + '\n')
+    with pytest.raises(repository.RepositoryError):
+        list(repository.history(str(shop.path)))
+
+
+def test_what_is_no_plain_file(shop, monkeypatch):
+    monkeypatch.setattr(repository, 'SENT', 200)
+    shop.write('large.txt', 'x' * 201)
+    shop.write('lfs.psd', 'version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize 5\n' % ('a' * 64))
+    (shop.path / 'link').symlink_to('../salt/x')
+    shop.commit('Add')
+    shop.git('update-index', '--add', '--cacheinfo', '160000,%s,part' % GONE)
+    shop.git('commit', '-q', '--amend', '-m', 'Add')
+    shop.write('.gitmodules', '[submodule "part"]\npath = part\nurl = x\nignore = all\n')    # it asks git to keep quiet
+    inputs = sent(shop, MAIN)
+    assert sorted(versions(inputs)) == [('link', '../salt/x', None), ('part', '', None)]
+    assert sorted(x for i in inputs for x in i.unread) == ['large.txt', 'lfs.psd']
+    shop.git('rm', '-q', '--cached', 'part')
+    shop.commit('Change', large_txt='small', part='A file')
+    assert {('large.txt', 'small', ''), ('part', 'A file', '')} <= set(versions(sent(shop, MAIN)))
+
+
+@pytest.mark.parametrize(('data', 'kind', 'words'), [
+    ('Caf\xe9'.encode('utf-16'), 'file', ['Caf\xe9']), ('Caf\xe9'.encode('utf-8-sig'), 'file', ['Caf\xe9']), ('Caf\xe9'.encode('latin-1'), 'data', ['Caf\xe9']),
+    ('\ufeffcaf\xe9'.encode('utf-16-be'), 'file', ['caf\xe9']), ('\ufeffcaf\xe9'.encode('utf-32-be'), 'file', ['caf\xe9']),
+    (b'\0Salt \xff caf\xc3\xa9', 'data', ['Salt', 'caf\xe9']), (b'\xff\xfex', 'data', ['x']), ('\ufeffcaf\xe9\n'.encode('utf-32'), 'file', ['caf\xe9']),
+    ('caf\xe9\n'.encode('utf-16') + b'more\n', 'data', ['caf\xe9', 'more']), ('caf\xe9\n'.encode('utf-16') + b'more', 'data', ['caf\xe9', 'more']),
+    ('caf\xe9'.encode('utf-16') + '\u0421\u043e\u043b\u044c'.encode(), 'file', ['caf\xe9', '\u0421\u043e\u043b\u044c']), ('caf\xe9'.encode('utf-16') + b'ox', 'file', ['caf\xe9', 'ox']),
+    *(('Caf\xe9 \u0421\u043e\u043b\u044c'.encode(x), 'data', ['Caf\xe9 \u0421\u043e\u043b\u044c']) for x in ('utf-16-le', 'utf-16-be', 'utf-32-le', 'utf-32-be')),
+    *((b'x' * n + 'Salt \u0421\u043e\u043b\u044c'.encode(x), 'data', ['Salt \u0421\u043e\u043b\u044c']) for x in ('utf-16-le', 'utf-16-be') for n in (8192, 8193))])
+def test_a_word_is_there_in_one_reading_of_a_file(shop, data, kind, words):
+    shop.write('a', data)
+    shop.commit('Add')
+    shop.write('a', data + data)
+    shop.commit('Add more')
+    parts = [p for i in sent(shop, MAIN) for p in i.parts if p.name == 'a']
+    assert kind in {p.kind for p in parts} and all(any(word in p.text for p in parts if p.before is None) for word in words)
+    assert all(word in p.before for p in parts if p.before for word in words) and any(p.before for p in parts)
+
+
+@pytest.mark.parametrize('name', ['caf\xe9'.encode(), 'caf\xe9'.encode('latin-1')])
+def test_a_name_is_read_whatever_its_encoding(shop, name, monkeypatch):
+    with open(os.path.join(os.fsencode(shop.path), name), 'wb') as f:
+        f.write(b'x')
+    shop.commit('Add')
+    row = b'refs/heads/main %s refs/heads/%s %s\n' % (shop.git('rev-parse', 'HEAD').encode(), name, ZERO.encode())
+    lines = repository.given(io.TextIOWrapper(io.BytesIO(row), encoding='cp1252'))              # as on a computer that prefers another
+    [i] = repository.commits(str(shop.path), lines, shop.git('remote', 'get-url', 'shop'))
+    assert versions([i]) == [('caf\xe9', 'x', None)] and texts([i], 'branch') == ['caf\xe9'] and i.tree == {'caf\xe9'}
+    subprocess.run([b'git', b'-C', os.fsencode(shop.path), b'branch', name], check=True)
+    assert 'caf\xe9' in texts(repository.history(str(shop.path)), 'branch')
+
+
+@pytest.mark.parametrize('sign', ['\u2028', '\x85'])
+def test_a_branch_of_somebody_else_cannot_switch_the_check_off(shop, sign):
+    shop.git('push', '-q', 'shop', 'main:refs/heads/x%sHEAD' % sign)        # a line that ends there would leave a word that git knows
+    shop.git('branch', 'x%sHEAD' % sign)
+    shop.commit('Add salt')
+    assert texts(sent(shop, MAIN), 'commit') == ['Add salt\n']
+    assert 'Add salt\n' in texts(repository.history(str(shop.path)), 'commit')
+
+
+def test_the_address_of_the_push_is_the_one_that_is_asked(shop, tmp_path, monkeypatch):
+    inside, outside = str(tmp_path / 'shop.git'), str(tmp_path / 'out' / 'shop.git')
+    shop.git('clone', '-q', '--bare', inside, outside)
+    shop.commit('Add salt')
+    shop.git('push', '-q', 'shop', 'main')
+    shop.git('config', 'url.%s/.insteadOf' % tmp_path, '%s/out/' % tmp_path)                    # reads come from a mirror
+    assert texts(sent(shop, MAIN, to=outside), 'commit') == ['Add salt\n']
+    shop.git('config', 'url.%s.insteadOf' % inside, outside)                                    # as long as ours, so either may win
+    with contextlib.suppress(repository.RepositoryError):
+        assert texts(sent(shop, MAIN, to=outside), 'commit') == ['Add salt\n']
+    asked = []
+    monkeypatch.setattr(repository, '_git', lambda root, *args, git=repository._git, **more: asked.append(args) or git(root, *args, **more))
+    shop.git('config', 'remote.shop.uploadpack', 'exec git-upload-pack')
+    shop.git('config', '--unset-all', 'url.%s.insteadOf' % inside)
+    lines = ['x %s refs/heads/main %s' % (shop.git('rev-parse', 'HEAD'), ZERO)]
+    list(repository.commits(str(shop.path), lines, outside, remote='shop'))
+    assert ('ls-remote', '--upload-pack=exec git-upload-pack', '--', outside) in asked
+
+
+@pytest.mark.parametrize('size', [('HELD', 100), ('COMMITS', 1)])
+@pytest.mark.parametrize('when', [{'path': ['soup.md']}, {'path': ['*.png']}, {'kind': ['data']}, {'kind': ['file']}, {'kind': ['branch']}, {'kind': ['commit']}, {'path': ['rice.md']}])
+def test_a_guard_decides_for_the_whole_push(shop, monkeypatch, when, size):
+    shop.commit('Add salt', soup_md='Leek\n' * 15)
+    shop.commit('Add', bread_md='salt\n' * 15)
+    shop.commit('With salt', pie_png='\0')
+    salt = Check('salt', lambda i: [Finding('salt', p.name, 'x') for p in i.parts if 'salt' in p.text], frozenset({'commits'}), 3, alone=True)
+    leek = Check('leek', lambda i: [Finding('leek', p.name, 'x') for p in i.parts if 'Leek' in p.text], frozenset({'commits'}), 3, alone=True)
+    guarded = when_(config._condition(when, 'x', ()), salt)
+    suites = [guarded, compose.first(guarded, leek), compose.gate(guarded, leek), compose.gate(leek, guarded)]
+    whole = [compose.over(suite, sent(shop, MAIN)) for suite in suites]
+    monkeypatch.setattr(repository, *size)
+    pieces, held = sent(shop, MAIN), when != {'path': ['rice.md']}
+    assert len(pieces) > 1 and all(i.piece for i in pieces) and [compose.over(suite, pieces) for suite in suites] == whole
+    assert [len(x.findings) for x in whole] == ([3, 3, 3, 1] if held else [0, 1, 1, 1])
+
+
+def test_a_push_in_pieces_is_the_same_push(shop, monkeypatch):
+    for n in range(7):
+        shop.commit('Step %d' % n, soup_md='%d\n' % n * 50, **{'f%d_md' % n: 'x' * 90})
+    shop.commit('As before', soup_md='5\n' * 50)
+    shop.commit('As after', soup_md='6\n' * 50)         # the same change as in step 6
+    whole = sent(shop, MAIN)
+    monkeypatch.setattr(repository, 'HELD', 250)
+    monkeypatch.setattr(repository, 'COMMITS', 4)
+    pieces = sent(shop, MAIN)
+    assert len(whole) == 1 and not whole[0].piece and len(pieces) > 3 and all(i.piece for i in pieces)
+    for kinds in (('file', 'data'), ('commit',), ('person', 'header', 'branch')):               # each once, and in the same order
+        assert [p for p in whole[0].parts if p.kind in kinds] == [p for i in pieces for p in i.parts if p.kind in kinds]
+    assert len(versions(whole)) == 15 and all(sum(len(t) for _, t, _ in versions([i])) <= 250 for i in pieces)
+
+
+@pytest.mark.parametrize('settings', [
+    ('diff.noprefix=true', 'color.ui=always', 'log.showSignature=true'), ('log.showRoot=false', 'diff.renames=copies', 'diff.ignoreSubmodules=all'),
+    ('log.diffMerges=first-parent', 'core.quotePath=true', 'diff.orderFile=nowhere'), ('i18n.logOutputEncoding=utf-16', 'core.abbrev=5')])
+def test_no_setting_of_the_user_hides_anything(shop, settings, tmp_path):
+    shop.write('caf\xe9 "x"\n.md', 'Salt')
+    shop.commit('Add')
+    shop.git('init', '-q', '--bare', str(tmp_path / 'other.git'))
+    plain = sent(shop, MAIN, to=str(tmp_path / 'other.git'))
+    for one in settings:
+        shop.git('config', *one.split('='))
+    again = sent(shop, MAIN, to=str(tmp_path / 'other.git'))
+    assert plain[0].parts == again[0].parts and ('caf\xe9 "x"\n.md', 'Salt', None) in versions(again)
+
+
+def test_what_git_shows_in_the_place_of_an_object_is_not_what_it_sends(shop):
+    bad = shop.commit('With salt', soup_md='Salt\n')
+    shop.git('checkout', '-q', '--detach', 'HEAD~1')
+    shop.git('replace', bad, shop.commit('Fine', soup_md='Rice\n'))
+    inputs = sent(shop, MAIN)
+    assert texts(inputs, 'commit') == ['With salt\n'] and texts(inputs, 'file') == ['Salt\n']
+
+
+def test_all_that_there_is(shop, tmp_path):
+    shop.commit('Add salt')
+    shop.git('tag', '-a', 'v1', '-m', 'One')
+    shop.git('checkout', '-q', '--detach')
+    shop.commit('Apart')
+    inputs = list(repository.history(str(shop.path), 'x'))
+    assert set(texts(inputs, 'commit')) == {'Start\n', 'Add salt\n', 'Apart\n', 'One\n'}
+    assert set(texts(inputs, 'branch')) == {'main', 'v1', 'refs/remotes/shop/main'}
+    with pytest.raises(repository.Empty):
+        list(repository.history(str(Repo(tmp_path / 'bare').path)))
+    shop.git('push', '-q', 'shop', 'v1')
+    shop.git('clone', '-q', '--depth', '1', '-b', 'v1', 'file://' + str(tmp_path / 'shop.git'), str(tmp_path / 'shallow'))
+    with pytest.raises(repository.RepositoryError, match='--unshallow'):
+        list(repository.history(str(tmp_path / 'shallow')))
+
+
+def test_all_that_there_is_or_no_answer(shop):
+    shop.commit('Add salt')
+    shop.commit('Fine')
+    (shop.path / '.git' / 'info').mkdir(exist_ok=True)
+    (shop.path / '.git' / 'info' / 'grafts').write_text(shop.git('rev-parse', 'HEAD') + '\n')      # it cuts off what came before
+    assert 'Add salt\n' in texts(repository.history(str(shop.path)), 'commit')
+    (shop.path / '.git' / 'refs' / 'heads' / 'broken').write_text('')
+    with pytest.raises(repository.RepositoryError, match='broken'):
+        list(repository.history(str(shop.path)))
+
+
+SALT = '''
+from agent_verifier import Check, Finding, Pack
+def checks(s):
+    def salt(i):
+        return [Finding('kitchen.salt', p.name, 'has salt, in %s to %s' % (i.event, i.to)) for p in i.parts if 'salt' in p.text.lower()]
+    def refs(i):
+        return [Finding('kitchen.refs', p.name, p.text, level=1) for p in i.parts if p.kind == 'ref']
+    return [Check('kitchen.salt', salt, frozenset({'commits'}), 3, alone=True), Check('kitchen.refs', refs, frozenset({'push'}))]
+pack = Pack('kitchen', (1, 2), checks)
+'''
+
+
+@pytest.fixture
+def push(shop, tmp_path):
+    """A push through git itself, with the hook that docs/PACKS.md gives."""
+    (tmp_path / 'checks.py').write_text(SALT)
+    hook = shop.path / '.git' / 'hooks' / 'pre-push'
+    hook.write_text('#!/bin/sh\nPYTHONPATH="%s" exec "%s" -m agent_verifier --config "%s" run pre-push --push "$@" 2>"%s"\n' % (
+        os.path.dirname(os.path.dirname(cli.__file__)), sys.executable, tmp_path, tmp_path / 'hints'))
+    hook.chmod(hook.stat().st_mode | stat.S_IEXEC)
+
+    def suite(*items):
+        (tmp_path / 'verifier.toml').write_text('[pack.kitchen]\npath = "checks.py"\n[suite.pre-push]\nall = %s\n' % json.dumps(items))
+
+    def go(*refs):
+        r = subprocess.run(['git', '-C', str(shop.path), 'push', 'shop', *refs], capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr, (tmp_path / 'hints').read_text()
+    suite('kitchen.salt')
+    go.suite = suite
+    return go
+
+
+def test_git_itself_refuses_the_push(shop, push):
+    shop.commit('Add rice')
+    assert push('main')[0] == 0
+    shop.commit('Add', soup_md='Salt\n')
+    shop.commit('Take out', soup_md='Rice\n')
+    code, out, hints = push('main')
+    assert code == 1 and 'soup.md: enforce: has salt, in pre-push to %s' % shop.git('remote', 'get-url', 'shop') in out and hints == ''
+    assert push('main~2:refs/heads/fine')[0] == 0 and push('main~2:refs/heads/salt')[0] == 1
+    code, out, _ = push(':fine')                        # it sends nothing, so there is nothing to find
+    assert code == 0 and 'pass: checks ran 1 time(s)' in out
+    assert push('HEAD^{/Add rice}:refs/heads/typed')[0] == 0                    # git hands on what was typed, with its space
+
+
+@pytest.mark.parametrize(('items', 'ran', 'code'), [(['kitchen.salt'], 1, 1), (['kitchen.refs'], 1, 0), (['kitchen'], 2, 1)])
+def test_a_check_gets_the_side_of_a_push_that_it_reads(shop, push, items, ran, code):
+    push.suite(*items)
+    shop.commit('Add salt')
+    got, out, _ = push('main')
+    assert got == code and 'checks ran %d time(s)' % ran in out and ('refs/heads/main: warn: updated' in out) == ('kitchen.salt' not in items)
+    assert 'another kind' not in out
+
+
+def test_a_clone_that_is_behind_is_told_so(shop, push, tmp_path):
+    shop.commit('Add salt')
+    shop.git('push', '-q', '--no-verify', 'shop', 'main')
+    shop.git('clone', '-q', str(tmp_path / 'shop.git'), str(tmp_path / 'other'))
+    other = Repo(tmp_path / 'other')
+    other.commit('Theirs')
+    other.git('push', '-q', 'origin', 'main')
+    code, _, hints = push('main:refs/heads/x')
+    assert code == 1 and 'After git fetch, only yours count' in hints
+    assert push('main~1:refs/heads/x')[::2] == (0, '')
+    shop.git('fetch', '-q', 'shop')
+    assert push('main:refs/heads/y')[0] == 0
+    other.git('push', '-q', 'origin', '%s:refs/pull/1/head' % other.commit('Offered'))
+    shop.commit('More salt')
+    assert push('main')[::2] == (1, '')                 # no fetch brings that, and it is not needed
+
+
+@pytest.mark.parametrize('args', [(), ('shop',), ('shop', '')])
+def test_a_push_to_nobody_knows_where_is_not_a_pass(shop, push, tmp_path, monkeypatch, capsys, args):
+    monkeypatch.setattr('sys.stdin', ['refs/heads/a b %s refs/heads/x %s\n' % (shop.git('rev-parse', 'HEAD'), ZERO)])
+    assert cli.main(['--root', str(shop.path), '--config', str(tmp_path), 'run', 'pre-push', '--push', *args]) == 2
+    assert '--push "$@"' in capsys.readouterr().err
+
+
+def test_history_from_the_command(shop, push, tmp_path, capsys):
+    shop.commit('Add salt')
+    shop.commit('Fine')
+    assert cli.main(['--root', str(shop.path), '--config', str(tmp_path), 'run', 'pre-push', '--history']) == 1
+    assert 'has salt, in pre-push' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('line', ['one two', 'a b c d', 'refs/heads/x %s refs/heads/x --all' % ZERO, 'x %s refs/heads/x %s' % (GONE, ZERO)])
+def test_a_line_that_git_does_not_write_is_not_a_pass(shop, line):
+    with pytest.raises(repository.RepositoryError):
+        list(repository.commits(str(shop.path), [line], str(shop.path.parent / 'shop.git')))

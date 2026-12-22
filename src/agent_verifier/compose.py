@@ -17,7 +17,7 @@ from typing import Any
 
 from agent_verifier.check import Check, told
 from agent_verifier.match import matches
-from agent_verifier.model import ENFORCE, LEVELS, Report
+from agent_verifier.model import ENFORCE, LEVELS, Part, Report
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +51,13 @@ class Each:
 class At:
     level: int
     item: Any
+
+
+@dataclass(frozen=True, slots=True)
+class Known:
+    """A check or an `each` that has run already, with its report."""
+    item: Any
+    report: Report
 
 
 empty = All(())
@@ -151,11 +158,14 @@ def _told(e):
 
 
 def _leaf(c):
-    reads, run, level, name, needs = c.reads, c.run, c.level, c.name, c.needs
+    reads, run, level, name, needs, alone = c.reads, c.run, c.level, c.name, c.needs, c.alone
 
     def step(i, out):
         if i.surface not in reads:
             out.other += 1
+            return
+        if i.piece and not alone:
+            out.errors.append((name, 'it needs the whole push at once, and this one is too large for that: push fewer commits at a time'))
             return
         out.ran += 1
         try:
@@ -202,6 +212,8 @@ def _nothing(i, out):
 def _step(c):
     if isinstance(c, Check):
         return _leaf(c)
+    if isinstance(c, Known):
+        return lambda i, out: _join(out, c.report)
     if not checks_in(c):
         return _nothing
     if isinstance(c, All):
@@ -259,7 +271,7 @@ def _step(c):
             if not inputs:
                 skip(i, out)
             for x in inputs:
-                inner(x, out)
+                inner(replace(x, piece=True) if i.piece else x, out)
         return run_each
     level, inner = c.level, _step(c.item)
 
@@ -271,6 +283,13 @@ def _step(c):
     return run_at
 
 
+def _settled(out):
+    """The report with its findings and errors in a fixed order, and each once."""
+    out.findings = sorted(set(out.findings), key=lambda f: f.key())
+    out.errors = sorted(set(out.errors))
+    return out
+
+
 def as_written(suite):
     """The suite as one function, with none of the laws used. It is what the laws are tested on."""
     step = _step(suite)
@@ -278,10 +297,53 @@ def as_written(suite):
     def plan(i):
         out = Report()
         step(i, out)
-        out.findings = sorted(set(out.findings), key=lambda f: f.key())
-        out.errors = sorted(set(out.errors))
-        return out
+        return _settled(out)
     return plan
+
+
+def _ends(c):
+    """What `over` runs on each piece by itself: every check of a suite, and every `each`, in order."""
+    if isinstance(c, (Check, Each)):
+        return [c]
+    return [x for item in c.items for x in _ends(item)] if isinstance(c, (All, Gate, First)) else _ends(c.item)
+
+
+def _known(c, reports):
+    """The suite with the report of each of its ends in the place of that end."""
+    if isinstance(c, (Check, Each)):
+        return Known(c, next(reports))
+    if isinstance(c, (All, Gate, First)):
+        return type(c)(tuple(_known(x, reports) for x in c.items))
+    return replace(c, item=_known(c.item, reports))
+
+
+def over(suite, inputs):
+    """One report of a suite on several inputs. Those that are pieces of one whole get the report of that whole. For that,
+    every check runs on every piece, and only then `gate`, `first` and the guards decide which of them count. They see the
+    whole without its texts, because it is too large to hold."""
+    suite, out, first_piece, surfaces = normal(suite), Report(), None, set()
+    plan, ends = as_written(suite), _ends(suite)
+    steps, reports, parts, tree, unread = [_step(c) for c in ends], [Report() for _ in ends], [], set(), []
+    for i in inputs:
+        surfaces.add(i.surface)
+        if not i.piece:
+            _join(out, plan(i))
+            continue
+        first_piece = first_piece or replace(i, parts=())
+        for step, report in zip(steps, reports, strict=True):
+            step(i, report)
+        parts += [Part(p.name, None, p.kind, None, p.commit) for p in i.parts]      # so a guard that asks for a text fails
+        tree |= i.tree
+        unread += i.unread
+    if first_piece:
+        for c, report in zip(ends, reports, strict=True):
+            if isinstance(c, Check):                    # it ran once, on the whole
+                report.ran, report.other = min(report.ran, 1), min(report.other, 1)
+        whole = replace(first_piece, parts=tuple(parts), tree=frozenset(tree), unread=tuple(unread), piece=False)
+        _step(_known(suite, iter(reports)))(whole, out)
+    if len(surfaces) > 1:                               # one kind of input is for one check, the other for another
+        out.other = sum(not c.reads & surfaces for c in checks_in(suite))
+    return _settled(out)
 
 
 def compile_plan(suite):
