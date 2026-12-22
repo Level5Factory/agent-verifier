@@ -16,12 +16,13 @@ from urllib.parse import unquote
 from agent_verifier import WARN, Check, Finding, Fixture, Input, Pack, Part
 from agent_verifier.match import idle, matches
 
-FENCE = re.compile(r'[ \t]*(`{3,}|~{3,})(.*)')
+FENCE = re.compile(r'[ \t]*(`{3,}+(?!.*`)|~{3,})(.*)')          # words after ``` that hold a ` make it code in a line of text
 # In the text, or as a definition: [words]: path. Bounded, so that a long line of signs is still read in one go.
-LINK = re.compile(r'(?:\]\(|^ {0,3}\[[^\]]{1,200}\]:)\s{0,9}(?:<([^>]{1,1000})>|((?:[^()\s<>]|\([^()\s]{0,200}\)){1,1000}))')
-CODE = re.compile(r'`([^`\s]+)`')
+LINK = re.compile(r'(?:\]\(|^ {0,3}\[[^\]]{1,200}\]:)\s{0,9}(?:<([^<>]{1,1000})>|((?:[^()\s<>]|\([^()\s]{0,200}\)){1,1000}))')
+CODE = re.compile(r'`([^`\s]{1,1000})`')
 PATH = re.compile(r'(?:\.{0,2}/)?[\w.@-]+(?:/[\w.@-]+)*/?')
 WORD = re.compile(r'\w')
+MOST = 100                              # the lost statements that are named, for one file
 
 
 def without_code(text):
@@ -121,15 +122,20 @@ def checks(s):
                                       'correct the path, or say in the same line that it is gone', n)
 
     def losses(i):
-        now = ' '.join(' '.join(p.text.split()) for p in documents(i))
+        given = documents(i)
+        now, whole = ' '.join(' '.join(p.text.split()) for p in given), {x for p in given for x in statements(p.text, s['shortest'])}
         yield from unread(i, 'guidance.losses')
         for p in i.parts:
             if p.kind != 'file' or not p.before or p.before == p.text or not matches(p.name, s['documents']):
                 continue
-            for x in statements(p.before, s['shortest']):
-                if x not in now and not any(k in x for k in s['intended']):
-                    yield Finding('guidance.losses', p.name, 'this statement is gone: "%s"' % (x[:160] + '...' * (len(x) > 160)),
-                                  'bring it back, or name it under [pack.guidance] settings.intended')
+            gone = (x for x in statements(p.before, s['shortest'])
+                    if x not in whole and x not in now and not any(k in x for k in s['intended']))
+            for n, x in enumerate(gone):
+                if n == MOST:
+                    yield Finding('guidance.losses', p.name, 'more statements are gone than the %d named here' % MOST)
+                    break
+                yield Finding('guidance.losses', p.name, 'this statement is gone: "%s"' % (x[:160] + '...' * (len(x) > 160)),
+                              'bring it back, or name it under [pack.guidance] settings.intended')
 
     def prose(i):
         yield from unread(i, 'guidance.prose')
@@ -176,6 +182,7 @@ FIXTURES = [
                                                  tree=['my plan.md', 'plan_(new).md'])),
     Fixture('guidance.references', True, _guide('![The beds](docs/beds.png)')),
     Fixture('guidance.references', True, _guide('```\n[x](docs/plan.md)\n')),
+    Fixture('guidance.references', True, _guide('```npm test```\n[x](docs/plan.md)\n```\ncode\n```\n')),
     Fixture('guidance.references', False, _guide('````\n```\n[x](docs/plan.md)\n```\n[y](docs/plan.md)\n````\n')),
     Fixture('guidance.references', False, _guide('Read [the plan](docs/plan.md#beds) and `docs/plan.md`.', tree=['docs/plan.md'])),
     Fixture('guidance.references', False, _guide('`docs/plan.md` was removed.\n```\n[x](docs/plan.md)\n```\n[y](https://x.example/y)')),

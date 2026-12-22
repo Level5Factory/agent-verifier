@@ -14,6 +14,7 @@ import posixpath
 import re
 import sys
 import tomllib
+import warnings
 
 from agent_verifier import ENFORCE, Check, Finding, Fixture, Input, Pack, Part
 from agent_verifier.match import idle, matches
@@ -36,12 +37,12 @@ NOTICES = [(ids, re.compile(GAP.join(words.split()), re.I)) for ids, words in (
     ('Elastic', 'Elastic Licen[sc]e (?:2|v)'),
     ('CC-BY-NC', 'Creative Commons Attribution Non-?Commercial'),
 )]
-# A licence tag, up to the end of its line or to what closes the comment or the string. All of that is read as one SPDX
-# expression, so that "MIT, GPL-3.0-only" is not taken for MIT. What starts with another sign is code that writes a tag.
-IDENTIFIER = re.compile(r'SPDX-License-Identifier:[ \t]*["\'`]?(?=[A-Za-z0-9(])(.*?)\s*'
-                        r'(?:\*/|\*\)|-->|--%>|[-#]*\}|\]\]|=#|["\'`\\<]|[#*]*\s*$)', re.M)
+TAG = 'SPDX-License-Identifier' + ':'
+TAGGED = re.compile(r'[ \t]*["\'`]?([A-Za-z0-9(].*)', re.S)
+CLOSES = re.compile(r'\*/|\*\)|-->|--%>|\}|\]\]|=#|["\'`\\<]')       # what ends a comment or a string
+EXCEPTION = re.compile(r'(?i)linux-syscall-note|gpl-cc-1\.0|shl-2\.[01]|additionref-.+|(?=.*exception).+')    # as SPDX names them
 NAME = re.compile(r'\s*([A-Za-z0-9][A-Za-z0-9._-]*)')
-MODULE = re.compile(r'(?:^|[;:])[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[\w.]*[ \t]+import\b|import[ \t]+((?:[^\n;#\\]|\\\n)+))', re.M)
+MODULE = re.compile(r'(?:^|[;:])[ \t]*(?:from[ \t]+([A-Za-z_]\w*)(?:\.[\w.]*)?[ \t]+import\b|import[ \t]+((?:[^\n;#\\]|\\\n)+))', re.M)
 FIX = 'read the licence at the package\'s own source, and add the package under [pack.licences] settings.packages'
 
 
@@ -53,34 +54,38 @@ def plain(name):
 def allows(expression, allowed):
     """Whether an SPDX expression leaves a choice of licences that are all allowed. ValueError when it cannot be read.
     `X WITH exception` is allowed when it is listed so, or when X is: an exception only ever adds permission."""
-    tokens = re.findall(r'[()]|[^\s()]+', expression)
+    tokens = re.findall(r'[()]|[^\s()]+', expression)[::-1]           # the next one is the last
+
+    def follows(word):
+        return bool(tokens) and tokens[-1].upper() == word and bool(tokens.pop())
 
     def either():
         ok = both()
-        while tokens and tokens[0].upper() == 'OR':
-            tokens.pop(0)
+        while follows('OR'):
             ok = both() or ok
         return ok
 
     def both():
         ok = one()
-        while tokens and tokens[0].upper() == 'AND':
-            tokens.pop(0)
+        while follows('AND'):
             ok = one() and ok
         return ok
 
     def one():
-        t = tokens.pop(0) if tokens else ''
+        t = tokens.pop() if tokens else ''
         if t == '(':
             ok = either()
-            if not tokens or tokens.pop(0) != ')':
+            if not tokens or tokens.pop() != ')':
                 raise ValueError('%r has an open bracket' % expression)
             return ok
         if not re.fullmatch(r'[A-Za-z0-9.+:-]+', t) or t.upper() in ('AND', 'OR', 'WITH'):
             raise ValueError('%r is not an SPDX expression' % expression)
-        if tokens and tokens[0].upper() == 'WITH':
-            whole = ' '.join([t, tokens.pop(0), tokens.pop(0) if tokens else ''])
-            return t in allowed or whole in allowed
+        if follows('WITH'):
+            exception = tokens.pop() if tokens else ''
+            if '%s WITH %s' % (t, exception) in allowed:
+                return True
+            if not EXCEPTION.fullmatch(exception):
+                raise ValueError('%r names no exception after WITH' % expression)
         return t in allowed
 
     ok = either()
@@ -92,7 +97,7 @@ def allows(expression, allowed):
 def _python(specs):
     for s in specs:
         m = NAME.match(s)
-        address = re.match(r'[^@\s]*://|[\w-]+@[^@\s/:]+:', s)         # git+https://..., git@host:...
+        address = re.match(r'[^@\s]*://|[\w-]+@[^@\s/:]+:(?!//)', s)   # git+https://..., git@host:..., and not name@https://...
         yield plain(m.group(1)) if m and not address else s.split('#egg=')[0].strip()
 
 
@@ -179,10 +184,25 @@ def elsewhere(name, text, tree):
             yield x
 
 
-def _line(text, name):
-    """The first line that writes a package's name, in any spelling, or 0."""
-    word = re.compile(r'(?<![\w.-])%s(?![\w-])' % re.escape(name.split(':')[-1]).replace(r'\-', '[-_.]'), re.I)
-    return next((n for n, line in enumerate(text.splitlines(), 1) if word.search(line)), 0)
+def _lines_of(text):
+    """A function from a package's name, or from the file or address that a manifest names, to the first line that writes it in
+    any spelling, or 0."""
+    word, first = re.compile(r'@?[\w.-]+(?:/[\w.-]+)*'), {}
+    for n, line in enumerate(text.split('\n'), 1):
+        for x in word.findall(line):
+            first.setdefault(plain(x), n)
+    return lambda name: 0 if ' ' in name else first.get(plain((word.findall(name) or [''])[-1]), 0)
+
+
+def tags(text):
+    """(line, words) of each licence tag: what follows it, up to the end of its line or to what closes the comment or the
+    string. All of that has to be one SPDX expression, so that "MIT, GPL-3.0-only" is not taken for MIT. What starts with
+    another sign is code that writes a tag."""
+    for n, line in enumerate(text.split('\n'), 1):
+        for after in line.split(TAG)[1:]:
+            m = TAGGED.match(after)
+            if m:
+                yield n, CLOSES.split(m.group(1), maxsplit=1)[0].rstrip(' \t\r#*-')
 
 
 def homes(tree):
@@ -200,12 +220,17 @@ def homes(tree):
 
 def modules_of(text):
     """The top-level modules a Python file imports, with their lines. A file that does not parse is read by lines."""
-    try:
-        tree = ast.parse(text)
-    except (SyntaxError, ValueError):
-        return [(name, text.count('\n', 0, m.end()) + 1) for m in MODULE.finditer(text)
-                for name in ([m.group(1)] if m.group(1) else re.findall(r'(?:^|,)[\s\\]*([A-Za-z_]\w*)', m.group(2)))]
     out = []
+    try:
+        with warnings.catch_warnings():                 # Python would print its own about the file
+            warnings.simplefilter('ignore')
+            tree = ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        line, at = 1, 0
+        for m in MODULE.finditer(text):
+            line, at = line + text.count('\n', at, m.end()), m.end()
+            out += [(name, line) for name in ([m.group(1)] if m.group(1) else re.findall(r'(?:^|,)[\s\\]*([A-Za-z_]\w*)', m.group(2)))]
+        return out
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             out += [(a.name.split('.')[0], node.lineno) for a in node.names]
@@ -248,13 +273,14 @@ def checks(s):
             except (ValueError, AttributeError, TypeError) as e:
                 yield Finding('licences.dependencies', p.name, 'the manifest cannot be read: %s' % e)
                 continue
+            line = _lines_of(p.text)
             for x in others:
                 yield Finding('licences.dependencies', p.name, 'it takes in %s, which nothing here reads' % x,
-                              'keep what it names in the repository, in a file whose name says requirements', _line(p.text, x))
+                              'keep what it names in the repository, in a file whose name says requirements', line(x))
             for name in sorted(set(names) - own):
                 why = refused(name)
                 if why:
-                    yield Finding('licences.dependencies', p.name, 'the dependency ' + why, FIX, _line(p.text, name))
+                    yield Finding('licences.dependencies', p.name, 'the dependency ' + why, FIX, line(name))
 
     def imports(i):
         local = homes(i.tree)
@@ -278,19 +304,18 @@ def checks(s):
         for p in i.parts:
             if p.kind != 'file' or not matches(p.name, s['sources']) or matches(p.name, s['exclude']):
                 continue
-            found = [(m, m.group(0)) for ids, notice in NOTICES if not any(a.startswith(ids) for a in allowed)
-                     for m in [notice.search(p.text)] if m]
-            for m in IDENTIFIER.finditer(p.text):
+            found = [(p.text.count('\n', 0, m.start()) + 1, m.group(0)) for ids, notice in NOTICES
+                     if not any(a.startswith(ids) for a in allowed) for m in [notice.search(p.text)] if m]
+            for n, words in tags(p.text):
                 try:
-                    if not allows(m.group(1), allowed):
-                        found.append((m, m.group(1)))
-                except ValueError:
-                    yield Finding('licences.notices', p.name, 'the tag of a licence cannot be read: "%s"' % m.group(1),
-                                  'let the tag hold one SPDX expression and nothing else', p.text.count('\n', 0, m.start()) + 1)
-            for m, words in found:
+                    if not allows(words, allowed):
+                        found.append((n, words))
+                except (ValueError, RecursionError):
+                    yield Finding('licences.notices', p.name, 'the tag of a licence cannot be read: "%s"' % words[:200],
+                                  'let the tag hold one SPDX expression and nothing else', n)
+            for n, words in found:
                 yield Finding('licences.notices', p.name, 'the file carries the notice of a licence that is not allowed: '
-                              '"%s"' % ' '.join(words.split()), 'remove what was copied, or allow its licence',
-                              p.text.count('\n', 0, m.start()) + 1)
+                              '"%s"' % ' '.join(words[:200].split()), 'remove what was copied, or allow its licence', n)
 
     reads = frozenset({'change'})
     made = [Check('licences.dependencies', dependencies, reads, ENFORCE), Check('licences.imports', imports, reads, ENFORCE)]
@@ -329,7 +354,8 @@ FIXTURES = [
                                                     'requirements/base.txt'), KNOWN),
     Fixture('licences.dependencies', False, _change('pyproject.toml', '[project]\ndynamic = ["version", "dependencies"]\n[tool.setuptools'
                                                     '.dynamic]\ndependencies = {file = "requirements.txt"}\n', 'requirements.txt'), KNOWN),
-    Fixture('licences.dependencies', False, _change('requirements.txt', 'left_pad.py @ https://files.example/x.whl\n'), KNOWN),
+    *[Fixture('licences.dependencies', False, _change('requirements.txt', 'left_pad.py%shttps://files.example/x.whl\n' % x), KNOWN)
+      for x in (' @ ', '@')],
     Fixture('licences.dependencies', False, _change('pyproject.toml', '[tool.poetry.dependencies]\npython = "^3.11"\n'), KNOWN),
     Fixture('licences.dependencies', False, _change('package.json', '{"dependencies": {"x": "npm:tidy@1"}}'), KNOWN),
     Fixture('licences.dependencies', False, _change('package.json', '{"dependencies": {"tidy": "1"}}'), KNOWN),
@@ -350,7 +376,9 @@ FIXTURES = [
     Fixture('licences.notices', True, _change('soup.c', '// SPDX-License-Identifier: ' + 'GPL-3.0-only (see COPYING)\n')),
     Fixture('licences.notices', True, _change('soup.py', '# SPDX-License-Identifier: ' + '"GPL-2.0-only" Copyright 2020 A. Cook\n')),
     *[Fixture('licences.notices', True, _change('soup.c', '// SPDX-License-Identifier: ' + 'MIT%sGPL-3.0-only\n' % x))
-      for x in (', ', ' / ', ' & ', ' ; ', ' | ', ' ', ' and/or ')],
+      for x in (', ', ' / ', ' & ', ' ; ', ' | ', ' ', ' and/or ', ' WITH ', ' */ // ' + TAG + ' ')],
+    Fixture('licences.notices', True, _change('soup.c', '// SPDX-License-Identifier: ' + 'MIT WITH\n')),
+    Fixture('licences.notices', False, _change('soup.c', '// SPDX-License-Identifier: ' + 'Apache-2.0 WITH LLVM-exception\n')),
     Fixture('licences.notices', False, _change('soup.c', '/* SPDX-License-Identifier: MIT */\n')),
     Fixture('licences.notices', False, _change('soup.html', '<!-- SPDX-License-Identifier: MIT -->\n'), {'sources': ['*.html']}),
     *[Fixture('licences.notices', False, _change('soup.py', '%sSPDX-License-Identifier: ' % x[0] + 'MIT%s\n' % x[1])) for x in (

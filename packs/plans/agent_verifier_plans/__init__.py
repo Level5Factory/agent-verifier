@@ -9,13 +9,20 @@ ids) and an `issue`. `goals` is a table from an id to what it means. `standing`,
 every package serves. Goals may also be the rows of the tables in Markdown documents: rows whose first cell is an id.
 
 A plan that cannot be read is a finding. Where a pattern of `files` or `documents` matches nothing, or no row of the
-documents is a goal, a check says that it could not look."""
+documents is a goal, a check says that it could not look.
+
+Each plan stands alone, and `needs`, `goals` and issues are not looked for in another one. So keep a plan in one file: two that
+divide the goals of one document between them would each be told of the goals that the other covers."""
+import collections
 import json
 import re
 import tomllib
 
 from agent_verifier import ENFORCE, Check, Finding, Fixture, Input, Pack, Part
 from agent_verifier.match import matches
+
+
+FENCE = re.compile(r'(`{3,}+(?!.*`)|~{3,})(.*)')
 
 
 def read(part):
@@ -39,11 +46,15 @@ def read(part):
 
 def rows(text, goal):
     """The ids that open the rows of a document's tables, outside its code blocks, with their lines."""
-    out, code = {}, False
-    for n, line in enumerate(text.splitlines(), 1):
+    out, fence = {}, ''
+    for n, line in enumerate(text.split('\n'), 1):
         line = line.strip()
-        code ^= line.startswith('```')
-        if not code and line.startswith('|'):
+        m = FENCE.match(line)
+        if fence:
+            fence = '' if m and m.group(1).startswith(fence) and not m.group(2).strip() else fence
+        elif m:
+            fence = m.group(1)
+        elif line.startswith('|'):
             first = line.strip('|').split('|')[0].strip().strip('*`')
             if goal.fullmatch(first):
                 out.setdefault(first, n)
@@ -54,25 +65,27 @@ def circle(needs):
     """One circle of needs, as the ids along it, or None."""
     done = set()
     for start in needs:
-        path, stack = [], [(start, iter(needs[start]))]
+        path, stack = {start: 0}, [iter(needs[start])]          # a dict keeps the order, and knows at once what is in it
         while stack:
-            node, rest = stack[-1]
-            if len(path) < len(stack):
-                path.append(node)
-            following = next((x for x in rest if x in needs and x not in done), None)
+            following = next((x for x in stack[-1] if x in needs and x not in done), None)
             if following is None:
-                done.add(node)
+                done.add(path.popitem()[0])
                 stack.pop()
-                path.pop()
             elif following in path:
-                return path[path.index(following):] + [following]
+                return list(path)[path[following]:] + [following]
             else:
-                stack.append((following, iter(needs[following])))
+                path[following] = len(path)
+                stack.append(iter(needs[following]))
     return None
 
 
-def _line(text, word):
-    return next((n for n, line in enumerate(text.splitlines(), 1) if '"%s"' % word in line), 0)
+def _lines_of(text):
+    """A function from an id to the first line that writes it between quotes, or 0."""
+    first = {}
+    for n, line in enumerate(text.split('\n'), 1):
+        for x in re.findall(r'"([^"]*)"', line):
+            first.setdefault(x, n)
+    return lambda word: first.get(word, 0)
 
 
 def checks(s):
@@ -104,19 +117,18 @@ def checks(s):
             if broken:
                 yield broken
                 continue
-            ids = [x['id'] for x in d['packages']]
-            for x in sorted({x for x in ids if ids.count(x) > 1}):
-                yield Finding(rule, p.name, 'two packages have the id %s' % x, line=_line(p.text, x))
+            ids, line = collections.Counter(x['id'] for x in d['packages']), _lines_of(p.text)
+            for x in sorted(x for x, n in ids.items() if n > 1):
+                yield Finding(rule, p.name, 'two packages have the id %s' % x, line=line(x))
             outside = set(s['outside'])
             for x in d['packages']:
                 for n in x.get('needs', []):
                     if n not in ids and n not in outside:
-                        yield Finding(rule, p.name, '%s needs %s, which is no package' % (x['id'], n),
-                                      line=_line(p.text, x['id']))
+                        yield Finding(rule, p.name, '%s needs %s, which is no package' % (x['id'], n), line=line(x['id']))
             found = circle({x['id']: x.get('needs', []) for x in d['packages']})
             if found:
                 yield Finding(rule, p.name, 'the needs go round in a circle: %s' % ' -> '.join(found),
-                              'none of these packages can start: take one need out', _line(p.text, found[0]))
+                              'none of these packages can start: take one need out', line(found[0]))
 
     def goals(i):
         rule, written = 'plans.goals', {}
@@ -131,18 +143,19 @@ def checks(s):
             if broken:
                 yield broken
                 continue
-            known = {**written, **{g: (p.name, _line(p.text, g)) for g in d.get('goals', {})}}
+            line = _lines_of(p.text)
+            known = {**written, **{g: (p.name, line(g)) for g in d.get('goals', {})}}
             covered = set(d.get('standing', {}))
             for x in d['packages']:
                 covered |= set(x.get('goals', []))
                 for g in sorted(set(x.get('goals', [])) - set(known)):
-                    yield Finding(rule, p.name, '%s covers %s, which is no goal' % (x['id'], g), line=_line(p.text, x['id']))
+                    yield Finding(rule, p.name, '%s covers %s, which is no goal' % (x['id'], g), line=line(x['id']))
             for g in sorted(set(d.get('standing', {})) - set(known)):
-                yield Finding(rule, p.name, '%s stands for every package, and is no goal' % g, line=_line(p.text, g))
+                yield Finding(rule, p.name, '%s stands for every package, and is no goal' % g, line=line(g))
             for g in sorted(set(known) - covered):
-                where, line = known[g]
+                where, at = known[g]
                 yield Finding(rule, where, 'no package covers the goal %s' % g,
-                              'give it to a package, or take the goal out', line)
+                              'give it to a package, or take the goal out', at)
 
     def issues(i):
         rule = 'plans.issues'
@@ -150,12 +163,12 @@ def checks(s):
             if broken:
                 yield broken
                 continue
-            seen = {}
+            seen, line = {}, _lines_of(p.text)
             for x in d['packages']:
                 key = json.dumps(x['issue'], sort_keys=True, default=str) if x.get('issue') else None
                 if key and seen.setdefault(key, x['id']) != x['id']:
                     yield Finding(rule, p.name, '%s and %s have the same issue, %s' % (seen[key], x['id'], x['issue']),
-                                  'give each package its own', _line(p.text, x['id']))
+                                  'give each package its own', line(x['id']))
 
     reads, files = frozenset({'change'}), tuple(s['files'])
     return [Check('plans.needs', needs, reads, ENFORCE, 'structural', files),
@@ -173,6 +186,8 @@ GOAL = _plan([{**BED, 'goals': ['G1']}], goals={'G1': 'Tomatoes'})
 FIXTURES = [
     Fixture('plans.goals', False, _plan([{**BED, 'goals': ['G1']}], TABLE), WITH),
     Fixture('plans.goals', True, _plan([BED], TABLE), WITH),
+    *[Fixture('plans.goals', finds, _plan([{**BED, 'goals': ['G1']}], Part('garden.md', TABLE.text + x + '| G2 | No peat |\n')), WITH)
+      for x, finds in (('```sow```\n', True), ('```\ncode\n```\n', True), ('````\n```\n', False), ('~~~\n', False))],
     Fixture('plans.goals', True, GOAL, {**HERE, 'documents': ['garden.md']}),
     Fixture('plans.goals', True, Input('change', GOAL.parts, unread=('garden.md',)), WITH),
     Fixture('plans.goals', True, Input('change', (*GOAL.parts, Part('garden.md', '')), tree=frozenset(['garden.md'])), WITH),

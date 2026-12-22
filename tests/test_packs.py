@@ -1,4 +1,5 @@
 """Every pack of this repository: its fixtures, its metadata, and this repository's own configuration."""
+import json
 import os
 import random
 import time
@@ -73,18 +74,51 @@ def test_a_repository_without_the_named_files_is_not_passed(name):
     assert plan(Input('change', (Part('soup.py', ''),), tree=frozenset(['soup.py', 'AGENTS.md']))).outcome() == 'pass'
 
 
+TAG = 'SPDX-License-Identifier' + ':'
 UNITS = ['1,', '(', '[a', '](<', '](a(', '[a]: ', '9', '[', '](', '](x', '```a\n', '~~~\n', '\n', ' ', '\t\n', '# ', '"', '| ', '- ', 'a. ', '1 tests ', '1 tests: 1 passed, ', '`a/',
-         '../', '/* ', 'GNU ', 'SPDX-License-Identifier: ', 'SPDX-License-Identifier: ' + '(', 'import a, ', 'import \\\n', 'from a ', ':', ';import ']
+         '../', '/* ', 'GNU ', TAG + ' ', TAG + ' (', 'import a, ', 'import \\\n', 'from a ', ':', ';import ']
+# Signs that go on for long after a beginning that some check looks for: what is before them, the sign, what is after them.
+LONG = [(before, sign, after) for before, after in (
+            (TAG + ' MIT', 'x'), (TAG + ' (', ')'), ('from ', ''), ('from a.', 'x'), ('import a', ''), ('print "x"\nimport ', '('),
+            ('12 tests: 9 passed', 'x'), ('[a](', 'x'), ('[a](<', 'x'), ('[a]: ', 'x'), ('`', ''), ('```', '`'), ('- ', 'x'), ('-r ', 'x'))
+        for sign in (' ', 'a', '1', '(', '*', '-', '`', '\\')]
 
 
 @pytest.mark.parametrize('name', ['AGENTS.md', 'a.py', 'requirements.txt'])
 def test_no_text_takes_long(name):
     given = {'disclosure': {'terms': ['blue heron']}, 'records': {'documents': ['**']}, 'guidance': {}, 'licences': {}}
     plan = compile_plan(all_(*(c for pack, s in given.items() for c in ext.checks_of(ext.find(pack, folder(pack)), s))))
-    for unit in UNITS:
+    for before, unit, after in [('', x, '') for x in UNITS] + LONG:
         start = time.perf_counter()
-        plan(Input('change', (Part(name, unit * (40_000 // len(unit))),), tree=frozenset([name])))
-        assert time.perf_counter() - start < 1, unit            # most take a few milliseconds
+        plan(Input('change', (Part(name, before + unit * (40_000 // len(unit)) + after),), tree=frozenset([name])))
+        assert time.perf_counter() - start < 1, (before, unit, after)           # most take a few milliseconds
+
+
+def test_many_findings_take_no_long_time():
+    n = 4000
+    plan = {'packages': [{'id': 'V%d' % i, 'needs': ['V%d' % (i + 1), 'W'], 'goals': ['G%d' % i], 'issue': i // 2} for i in range(n)],
+            'goals': {'H%d' % i: '' for i in range(n)}}
+    text = '\n'.join('%d tests: 1 passed, 1 failed' % i for i in range(3, n))
+    before = '\n'.join('- Water the tomatoes in bed %d before the sun is on them.' % i for i in range(n))
+    for name, settings, part, found in (
+            ('plans', {'files': ['plan.json']}, Part('plan.json', json.dumps(plan, indent=1)), 3 * n + n // 2),
+            ('records', {'documents': ['a.md']}, Part('a.md', text), n - 3),
+            ('licences', {}, Part('requirements.txt', '\n'.join('soup-%d' % i for i in range(n))), n),
+            ('guidance', {}, Part('AGENTS.md', 'Water them.', before=before), 101)):
+        start = time.perf_counter()
+        report = compile_plan(all_(*ext.checks_of(ext.find(name, folder(name)), settings)))(
+            Input('change', (part,), tree=frozenset([part.name])))
+        assert time.perf_counter() - start < 2 and len(report.findings) == found, (name, len(report.findings))
+
+
+def test_what_a_manifest_names_is_reported_on_its_own_line():
+    checks = ext.checks_of(ext.find('licences', folder('licences')))
+    for name, text, lines in (
+            ('requirements.txt', 'a_b\nA.b.C\ngit+https://git.example/soup\n-r ../more.txt\n', {1, 2, 3, 4}),
+            ('package.json', '{"dependencies": {\n"b": "1",\n"@a/b": "1",\n"x": "npm:@c/b@2"}}', {2, 3, 4}),
+            ('pyproject.toml', '# work it out\n[project]\ndynamic = ["dependencies"]\n', {0})):
+        report = compile_plan(all_(*checks))(Input('change', (Part(name, text),), tree=frozenset([name])))
+        assert {f.line for f in report.findings} == lines, report.findings
 
 
 @pytest.mark.parametrize('text', [None, 'blue heron', 'terms = ["(blue heron"]', 'terms = ["(?P=blue_heron)"]', 'blue_heron = []'])

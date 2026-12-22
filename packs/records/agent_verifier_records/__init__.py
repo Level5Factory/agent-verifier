@@ -50,25 +50,27 @@ def checks(s):
         yield from unread(i, 'records.totals')
         for p in documents(i):
             for pattern in totals_:
+                line, at = 1, 0
                 for m in pattern.finditer(p.text):
+                    line, at = line + p.text.count('\n', at, m.start()), m.start()
                     total = m.start('total')
                     parts = [number(x) for n, x in enumerate(m.groups(), 1) if x and m.start(n) != total]
                     if sum(parts) != number(m.group('total')):
                         yield Finding('records.totals', p.name, '%s is not the sum of its parts, which is %d: "%s"' % (
                             m.group('total'), sum(parts), m.group(0)), 'count again, and record what was counted',
-                            p.text.count('\n', 0, m.start()) + 1)
+                            line)
 
     def numbering(i):
         yield from unread(i, 'records.numbering')
         for p in documents(i):
             for pattern in series:
-                last = 0
+                last, line, at = 0, 1, 0
                 for m in pattern.finditer(p.text):
-                    n = number(m.group(1))
+                    n, line, at = number(m.group(1)), line + p.text.count('\n', at, m.start()), m.start()
                     if n != last + 1:
                         yield Finding('records.numbering', p.name, '%s comes after %s' % (
                             m.group(0).strip(), last or 'nothing, so the series does not start at 1'),
-                            'number the series without a gap', p.text.count('\n', 0, m.start()) + 1)
+                            'number the series without a gap', line)
                     last = n
 
     def copies(i):
