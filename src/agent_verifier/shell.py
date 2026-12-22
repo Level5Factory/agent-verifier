@@ -952,7 +952,7 @@ def _shell(words, sure=True):
     known = 'abefhiklmnprstuvxBCDEHPco' + ('OT' if name in ('sh', 'bash', 'rbash') else '')
 
     def unknown():
-        if sure or script:
+        if sure or any(re.match('[-+][^-]*c', w) for w in words):
             raise _Unclear('%s: the option %s is not known here' % (words[0], word))
 
     while n < len(words) and words[n][:1] in ('-', '+') and len(words[n]) > 1:
