@@ -18,6 +18,7 @@ import re
 from collections import Counter
 from collections.abc import Hashable
 from functools import lru_cache
+from itertools import islice
 
 import yaml
 
@@ -40,8 +41,15 @@ CORE_RULES = {f"CR-{number:02}" for number in range(1, 9)}
 STEP_REFERENCE = re.compile(r"(?<![\w.])[0-4](?:\.[1-9]){2,3}(?!\w|\.\d)")
 COMMIT = re.compile(r"[0-9a-fA-F]{7,40}")
 NO_CHECK = {"", ":", "true", "/bin/true", "exit 0"}
+SHAPE = (AttributeError, IndexError, KeyError, TypeError, ValueError)          # what a file with another layout leads to
+NUMBERS = {"tag:yaml.org,2002:int", "tag:yaml.org,2002:float"}
 ROOT_FILES = "./*"
-DEEPEST, LARGEST = 50, 500_000           # levels, and signs with every alias written out
+# What a file may hold, so that a hostile one can neither crash a run nor stall it. agentic-lifecycle itself has 28 steps.
+DEEPEST, LARGEST = 50, 250_000           # levels, and signs with every alias written out
+WIDEST, LONGEST_NAME = 500, 200          # names in one mapping, and signs in a name
+LONGEST_NUMBER = 20                      # signs
+STEPS, TRANSITIONS, PROFILES = 200, 1_000, 20
+MOST = 100                               # problems that one check names in one file
 
 
 def steps_in_order(doc):
@@ -51,7 +59,10 @@ def steps_in_order(doc):
 
 
 def all_steps(doc):
-    return {step["id"]: step for step in steps_in_order(doc)}
+    steps = list(islice(steps_in_order(doc), STEPS + 1))
+    if len(steps) > STEPS:
+        raise ValueError(f"it has more than {STEPS} steps")
+    return {step["id"]: step for step in steps}
 
 
 def phase_of(step_id):
@@ -95,14 +106,14 @@ def true_flags_in(node, path=""):
         yield path
 
 
-def reachable(start, edges):
-    seen, queue = set(), [start]
+def reachable(start, edges, without=()):
+    seen, queue = set(without), [start]
     while queue:
         node = queue.pop()
         if node not in seen:
             seen.add(node)
             queue.extend(edges.get(node, []))
-    return seen
+    return seen.difference(without)
 
 
 def check_steps(doc, steps):
@@ -154,13 +165,17 @@ def next_steps(step, inside, end):
 
 
 def check_flow(doc, steps):
+    if sum(len(step.get("transitions", [])) for step in steps.values()) > TRANSITIONS:
+        raise ValueError(f"it has more than {TRANSITIONS} transitions")
+    if len(doc["adoption"]["profiles"]) > PROFILES:
+        raise ValueError(f"it has more than {PROFILES} profiles")
     end, resume = doc["flow_rules"]["end"], doc["flow_rules"]["resume"]
-    order = list(steps)
+    order, targets = list(steps), {end, resume, *steps}
     for step_id, step in steps.items():
         if not step.get("transitions"):
             yield f"{step_id}: has no transitions"
         for transition in step.get("transitions", []):
-            if transition["to"] not in {end, resume, *steps}:
+            if transition["to"] not in targets:
                 yield f"{step_id}: transition to unknown step {transition['to']}"
             gate = transition.get("gate")
             if gate not in {None, "failed", "any"}:
@@ -175,7 +190,7 @@ def check_flow(doc, steps):
 
     known_phases = {phase["phase_id"] for phase in doc["lifecycle"]}
     start = doc["flow_rules"]["start"]
-    producers = {name: set(steps) for name in doc["flow_rules"]["written_at_every_step"]}
+    producers = dict.fromkeys(doc["flow_rules"]["written_at_every_step"], set(steps))      # one set for all: no step is new to it
     for step_id, step in steps.items():
         for name in step["outputs"] + step.get("optional_outputs", []):
             producers.setdefault(name, set()).add(step_id)
@@ -188,15 +203,19 @@ def check_flow(doc, steps):
             yield f"profile {name}: must include phases {sorted(REQUIRED_PHASES)}"
         inside = {s: step for s, step in steps.items() if phase_of(s) in phases}
         edges = {s: next_steps(step, inside, end) for s, step in inside.items()}
-        seen = reachable(start, edges)
+        sources = {}
+        for step_id, leads_to in edges.items():
+            for target in leads_to:
+                sources.setdefault(target, []).append(step_id)
+        seen, ending = reachable(start, edges), reachable(end, sources)
         for step_id in sorted(set(inside) - seen):
             yield f"profile {name}: step {step_id} can never be reached"
         for step_id in sorted(inside):
-            if end not in reachable(step_id, edges):
+            if step_id not in ending:
                 yield f"profile {name}: step {step_id} can never lead to {end}"
-            before = reachable(start, {s: to for s, to in edges.items() if s != step_id}) - {step_id}
-            for item in inside[step_id]["inputs"]:
-                if item in producers and not producers[item] & before:
+            before = reachable(start, edges, without=[step_id])
+            for item in dict.fromkeys(inside[step_id]["inputs"]):
+                if item in producers and producers[item].isdisjoint(before):
                     yield f"profile {name}: {step_id} needs {item}, which no earlier step produces"
 
 
@@ -263,9 +282,10 @@ def check_artifacts(doc, steps):
         yield f"{name} has no directory in artifact_layout"
     for name in sorted(set(owners) - known):
         yield f"artifact_layout holds {name}, which no step produces"
+    taking_part = {step_id: participants(step) for step_id, step in steps.items()}
     for name, step_ids in produced.items():
         for step_id in step_ids:
-            if name in owners and owners[name] not in participants(steps[step_id]):
+            if name in owners and owners[name] not in taking_part[step_id]:
                 yield f"{step_id}: produces {name}, but its owner {owners[name]} takes no part"
 
     described = {t["file"]: t["owner"] for t in doc["artifact_templates"].values()}
@@ -293,8 +313,12 @@ def check_permissions(doc, steps):
     agents = set(doc["roles"]) - {"Human_Operator"}
     if set(permissions) != agents:
         yield f"role_permissions covers {sorted(permissions)}, expected {sorted(agents)}"
+    writers_of = {}
+    for role, permission in permissions.items():
+        for path in permission["write_paths"]:
+            writers_of.setdefault(path, set()).add(role)
     for directory, entry in doc["artifact_layout"].items():
-        writers = {role for role, p in permissions.items() if directory in p["write_paths"]}
+        writers = writers_of.get(directory, set())
         expected = set() if entry.get("append_only") else {entry["owner"]}
         if writers != expected:
             yield f"{directory} should be writable by {sorted(expected)}, not {sorted(writers)}"
@@ -398,8 +422,9 @@ def check_adoption(doc, record):
     profile = doc["adoption"]["profiles"].get(str(record.get("profile")))
     if profile is None:
         yield f"profile '{record.get('profile')}' is not one of {sorted(doc['adoption']['profiles'])}"
+    phases = set(profile["phases"]) if profile else ()
     for step_id, step in all_steps(doc).items():
-        needed = profile and phase_of(step_id) in profile["phases"] and AUTOMATED in step["gate_decided_by"]
+        needed = phase_of(step_id) in phases and AUTOMATED in step["gate_decided_by"]
         command = text_in(record.get("automated_checks"), step_id)
         if needed and (command in NO_CHECK or command.startswith("#")):
             yield f"automated_checks has no command for step {step_id}"
@@ -416,11 +441,22 @@ def check_adoption(doc, record):
 
 
 class UniqueKeyLoader(SafeLoader):
-    """YAML silently keeps the last of two equal keys. Refuse them instead."""
+    """YAML silently keeps the last of two equal keys. Refuse them instead, and what would take too long."""
+
+    def construct_scalar(self, node):
+        """A number such as 1:30 is in base 60, and PyYAML takes very long over a long one. Python does over many whose hash is the same."""
+        value = super().construct_scalar(node)
+        if node.tag in NUMBERS and len(value) > LONGEST_NUMBER:
+            raise yaml.YAMLError(f"a number has more than {LONGEST_NUMBER} signs{node.start_mark}")
+        return value
 
     def construct_mapping(self, node, deep=False):
         seen = set()
+        if len(node.value) > WIDEST:
+            raise yaml.YAMLError(f"a mapping has more than {WIDEST} names{node.start_mark}")
         for key_node, _ in node.value:
+            if len(key_node.value) > LONGEST_NAME:
+                raise yaml.YAMLError(f"a name has more than {LONGEST_NAME} signs{key_node.start_mark}")
             key = self.construct_object(key_node, deep=True)
             if not isinstance(key, Hashable):
                 raise yaml.YAMLError(f"found unhashable key{key_node.start_mark}")
@@ -451,29 +487,36 @@ def hold_to_bounds(events):
         if size and anchor:
             known[anchor] = size
         sizes[-1] += size
-        if len(sizes) > DEEPEST or sizes[-1] > LARGEST:
+        if len(sizes) - 1 > DEEPEST or sizes[-1] > LARGEST:              # the first entry is the whole text
             raise ValueError(f"it is nested more than {DEEPEST} deep, or longer than {LARGEST} signs with its aliases written out")
 
 
 @lru_cache(maxsize=2)                   # a life cycle and a record: every check here reads the same, and changes nothing in it
-def read(text):
-    """The YAML in a text. ValueError when it cannot be read."""
+def read_once(text):
+    """The YAML in a text, and why it cannot be read. A failure is remembered too: it can take as long as a success."""
     try:
         hold_to_bounds(yaml.parse(text, SafeLoader))
         loader = UniqueKeyLoader(text)
         try:
-            return loader.get_single_data()
+            return loader.get_single_data(), None
         finally:
             loader.dispose()
-    except yaml.YAMLError as e:
-        raise ValueError(" ".join(str(e).split())) from e
+    except (yaml.YAMLError, *SHAPE) as e:                   # PyYAML lets those of Python through, as for the month 13
+        return None, " ".join(str(e).split())
+
+
+def read(text):
+    """The YAML in a text. ValueError when it cannot be read."""
+    doc, why = read_once(text)
+    if why is not None:
+        raise ValueError(why)
+    return doc
 
 
 GROUPS = {
     "steps": check_steps, "flow": check_flow, "core-rules": check_core_rules, "artifacts": check_artifacts,
     "permissions": check_permissions, "policy": check_policy, "references": check_references,
 }
-SHAPE = (AttributeError, IndexError, KeyError, TypeError, ValueError)
 
 
 def checks(s):
@@ -482,7 +525,10 @@ def checks(s):
     def found(rule, part, problems):
         """The problems as findings. A file that is not laid out as the format says is one more finding."""
         try:
-            return [Finding(rule, part.name, why) for why in problems()]
+            whys = list(islice(problems(), MOST + 1))
+            if len(whys) > MOST:
+                whys[MOST] = f"there are more problems than these {MOST}"
+            return [Finding(rule, part.name, why) for why in whys]
         except SHAPE as e:
             return [Finding(rule, part.name, f"not laid out as expected ({type(e).__name__}: {e})")]
 
@@ -504,7 +550,7 @@ def checks(s):
             for p in definitions:
                 def problems(p=p):
                     doc = read(p.text)
-                    return list(look(doc, all_steps(doc)))
+                    return look(doc, all_steps(doc))
                 yield from found(rule, p, problems)
         return Check(rule, run, frozenset({"change"}), ENFORCE, "structural", files)
 
@@ -516,7 +562,7 @@ def checks(s):
             if len(definitions) != 1:
                 yield Finding(rule, p.name, f"there must be one readable life cycle to hold the record against, not {len(definitions)}")
                 continue
-            yield from found(rule, p, lambda p=p: list(check_adoption(read(definitions[0].text), read(p.text))))
+            yield from found(rule, p, lambda p=p: check_adoption(read(definitions[0].text), read(p.text)))
 
     made = [group(name, look) for name, look in GROUPS.items()]
     if records:                         # without a name there is no record to look for

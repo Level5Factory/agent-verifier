@@ -16,7 +16,8 @@ from agent_verifier import Input, Part, all_, compile_plan, ext
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLAN = compile_plan(all_(*ext.checks_of(ext.find(
     'lifecycle-definition', os.path.join(os.path.dirname(HERE), 'agent_verifier_lifecycle_definition')))))
-read = sys.modules['agent_verifier_pack_at_lifecycle_definition'].read
+MODULE = sys.modules['agent_verifier_pack_at_lifecycle_definition']
+read, read_once = MODULE.read, MODULE.read_once
 
 
 def load(name):
@@ -248,10 +249,15 @@ def test_a_file_that_cannot_be_read_is_a_finding(text):
 
 def test_what_the_checks_share_is_read_once_and_left_alone(doc, record):
     texts = [dump(doc), dump(record)]
-    read.cache_clear()
+    read_once.cache_clear()
     found(texts[0], record)
     kept = [read(x) for x in texts]
-    assert read.cache_info().misses == 2 and kept == [doc, record]
+    assert read_once.cache_info().misses == 2 and kept == [doc, record]
+
+
+def test_a_file_that_cannot_be_read_is_tried_once():
+    read_once.cache_clear()
+    assert len(found('a: [')) == 7 and read_once.cache_info().misses == 1
 
 
 def bomb(levels):
@@ -266,6 +272,74 @@ def test_a_hostile_file_is_a_finding_and_takes_no_long_time(text):
     start = time.perf_counter()                 # one that is nested so deep crashes Python in PyYAML's own parser
     assert all('nested' in why or 'alias' in why for why in found(text)) and found(text)
     assert time.perf_counter() - start < 1
+
+
+ONES = ':1' * 100_000                           # 1:1:1 is a number in base 60
+
+
+@pytest.mark.parametrize('text', [
+    'a: 1' + ONES, 'a: 1%s.5' % ONES, 'a: !!int "1%s"' % ONES, 'a: !!int {? !!str x : 1, = : "1%s"}' % ONES,
+    'a: 1%s\nb: {c: 1, c: 1}\n' % ONES,
+    'a: {%s}\n' % ', '.join('%d: 0' % (n * (2 ** 61 - 1)) for n in range(1, 9_000)),        # Python gives them all one hash
+    'a: {%s}\n' % ', '.join('n%d: 0' % n for n in range(20_000)), 'k' * 201 + ': 0\n'], ids=range(8))
+def test_what_python_reads_slowly_is_refused(text):
+    start = time.perf_counter()
+    assert all(' has more than ' in why for why in found(text)) and found(text)
+    assert time.perf_counter() - start < 1
+
+
+@pytest.mark.parametrize('fits, does_not', [
+    ('[' * 50 + ']' * 50, '[' * 51 + ']' * 51), ('x' * 249_999, 'x' * 250_000), ('1' * 20, '1' * 21), ('0.' + '1' * 18, '0.' + '1' * 19),
+    ('k' * 200 + ': 0', 'k' * 201 + ': 0'), *[('\n'.join('n%d: 0' % n for n in range(500)), '\n'.join('n%d: 0' % n for n in range(501)))]], ids=range(6))
+def test_the_limits_of_a_text(fits, does_not):
+    assert read(fits) is not None
+    with pytest.raises(ValueError, match='more than|longer than'):
+        read(does_not)
+
+
+@pytest.mark.parametrize('text', ['a: 2001-01-01 00:00:00 +99:00\n', 'a: 2001-13-01\n', 'a: !!int ""\n', 'a: !!timestamp x\n', 'a: !!map x\n'])
+def test_what_pyyaml_trips_over_is_a_finding(text):
+    assert found(text) and all('not laid out as expected (ValueError' in why for why in found(text))
+
+
+def grow(doc, steps, transitions, profiles):
+    """The life cycle with a chain of more steps before its last one, up to so many of each. It stays consistent."""
+    last = step(doc, '4.2')
+    group = next(g for phase in doc['lifecycle'] for g in [phase] + phase.get('sub_phases', []) if last in g.get('steps', []))
+    group['steps'].remove(last)
+    added = [{**last, 'id': '4.1.%d' % n, 'inputs': [], 'optional_inputs': [], 'outputs': [], 'optional_outputs': []}
+             for n in range(steps - len(steps_of(doc)) - 1)]
+    for this, following in zip(added, [*added[1:], last]):
+        this['transitions'] = [{'when': 'gate_passed', 'to': following['id']}]
+    for transition in (t for s in steps_of(doc) for t in s['transitions'] if t['to'] == '4.2'):
+        transition['to'] = added[0]['id']
+    group['steps'] += [*added, last]
+    more = transitions - sum(len(s['transitions']) for s in steps_of(doc))
+    added[0]['transitions'][:0] = [{'when': 'x', 'gate': 'failed', 'to': '4.1'}] * more
+    known = doc['adoption']['profiles']
+    known.update({'more-%d' % n: known['full'] for n in range(profiles - len(known))})
+    return doc
+
+
+def test_the_largest_life_cycle_takes_no_long_time(doc):
+    text = dump(grow(doc, 200, 1_000, 20))
+    start = time.perf_counter()
+    assert found(text) == []
+    assert time.perf_counter() - start < 2
+
+
+@pytest.mark.parametrize('size, why', [
+    ((201, 1_000, 20), '200 steps'), ((200, 1_001, 20), '1000 transitions'), ((200, 1_000, 21), '20 profiles')])
+def test_a_larger_life_cycle_is_refused(doc, size, why):
+    assert any('it has more than ' + why in x for x in found(grow(doc, *size)))
+
+
+def test_a_long_list_of_problems_is_cut_short(doc):
+    doc['external_inputs'].update({'spare-%d' % n: {} for n in range(100)})
+    assert len(found(doc)) == 100
+    doc['external_inputs'].update({'spare-%d' % n: {} for n in range(300)})
+    problems = found(doc)
+    assert len(problems) == 101 and problems[-1] == 'there are more problems than these 100'
 
 
 def test_aliases_are_read_like_what_they_stand_for(doc):
