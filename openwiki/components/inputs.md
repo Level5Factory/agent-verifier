@@ -9,7 +9,7 @@ links:
     to: components-core
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T17:43:51.017Z
+    at: 2026-12-22T17:49:54.989Z
 sources:
   - id: openwiki-source-c100f9ad337946bf23753331
     resource: repo://docs/PACKS.md
@@ -76,7 +76,7 @@ A branch brings its own `.gitattributes` and `.gitmodules`, and git obeys them. 
 
 ## The commits of a push
 
-What one commit adds and a later one takes out is still sent, and git keeps it. So a check that reads the surface `commits` gets what each commit brings: files, messages, people with their time zone but not the time, what else its header says beside the ids of the tree and the parents, and the names of the branches and tags. `model.py` lists them. [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) says how to run it. If you change this part, keep these rules:
+What one commit adds and a later one takes out is still sent, and git keeps it. So a check that reads the surface `commits` gets what each commit brings: files, messages, people with their time zone but not the time, what else its header says beside the ids of the tree and the parents, and the names of the branches and tags. `model.py` lists them. A push that only deletes sends no commit. Such a check still runs then, on an input that holds none, and a check of the surface `push` sees each deletion. [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) says how to run it. If you change this part, keep these rules:
 
 - **Only the destination knows what it has.** So the run asks it. The remote branches that the clone remembers may be those of another repository.
 - **What is no plain text is not passed over.** It comes as the kind `data`, once for each way to read it. What cannot be read at all is named.

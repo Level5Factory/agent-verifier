@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:f76698f0210c801f05ca059ca5cf9372f2c16d69b88fff32e8b519667eaf88d2",
+  "pageVersion": "sha256:72c9ec6640aee0b413873a50b4641370fba2cc8065331f71f3bfef6a55ccd4b9",
   "claims": [
     {
       "id": "claim_79584463c2c64ce993616f0550fad9a7",
@@ -112,15 +112,39 @@
     },
     {
       "id": "claim_0bd1095df1164e8985a1bd279dfc152f",
-      "statement": "Without a configuration, without a suite for the event, or with an empty input, nothing was checked.",
+      "statement": "Without a configuration or a suite for the event, nothing was checked. The same goes for a repository without a text, a branch that adds no file and no commit, an empty message, a push for which git names no ref, and a repository without a commit.",
       "evidence": [
         {
           "resource": "repo://src/agent_verifier/cli.py#L189-L196",
           "version": "repo-lines-v1:sha256:7be4d30e0a25e67b5ba81f3fafe336280a457d1fc48a0f35b7b3e8071c6571ee:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTgxOWUxMWZhOTYyNWNiYjQwYTllM2IzYTQ5ZjllODE5ZTk3NmM2MWFkMWQyMzUwODhmMjVlZGM4ZjBiZjBkNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzBmMmVlNWFhZmVjMjQxNWEzNGMwZWQ0MTY3ZDMwYzAyOWIzMmQzYjUzNWMwNGRiMzkyMWNhNTY0MWNlNDc3NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYThiYTdlMjAyMTFjZDc5Y2NmNjc4MGRlYThmZmJiZTkwMTRiM2UxNTM0N2U3ZmQ2OWRjODc3YTJhMjAyNjg0YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjUzNjY3M2E0Yjk0NTYzMjI1MDAzMTFhYjU0MDg3MmI5NWRhMGFiMDY5OGNlMDE5NzlmNDI2ODBiYjFlOTkyNSJ9"
         },
         {
+          "resource": "repo://src/agent_verifier/cli.py#L195-L196",
+          "version": "repo-lines-v1:sha256:b2de3297b7459b21e89c6ac2e3be9c03107a7652f27243ba5bf37eb4583ef08a:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMmZmZGNjZmNlYTQ0MmM2NDJlOWQ3YmY3MmRiOTMwOGRmNTY3ODVmNDk4ZTgxM2NjNGVjYjk3NzdkNDFlODcwZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzBmMmVlNWFhZmVjMjQxNWEzNGMwZWQ0MTY3ZDMwYzAyOWIzMmQzYjUzNWMwNGRiMzkyMWNhNTY0MWNlNDc3NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjExMTY5ODQwNDAxN2FlM2VkY2UwYWRkMjQ3YjEzZDI4ZWMwM2ZjN2U5MWQ1MDhiMTk5NjhlMmJhZTNlYjAzMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjUzNjY3M2E0Yjk0NTYzMjI1MDAzMTFhYjU0MDg3MmI5NWRhMGFiMDY5OGNlMDE5NzlmNDI2ODBiYjFlOTkyNSJ9"
+        },
+        {
           "resource": "repo://src/agent_verifier/cli.py#L92-L95",
           "version": "repo-lines-v1:sha256:a338a6579c6ec43465686d6880c32f0aa02eeb7690dd4d62f4caa229e22ac0f6:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODI1MTc1NGY4NDYxMWE3NTAxZDViODZlNTA5ZTQ2Mzk2YmM3M2Y5YzBmZTdmOGJlODIxZTllODQ0NWRmY2Y5MyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDlkMzk3ODFiM2IyY2NkOWQwNDZlMjA5NmYwNGFmYTBiMWY2ODY3NDNjOGE0ZWMwODBjZDg0OWJhNWRmNTFmMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTFjOTRjY2Q4Zjg5MTVhNzYxNWNkYWY0ZGE0NTc4NTZjZGJkODJhOGYyMTgxNzAzNzQ0ZGNmODdlODkxNDE2OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzljNzQwMGJlZTNlMzIzOTZiYmIzZWVmYTYxYjZiZmY1OGNhZWViZDk2ODljZDA3NzA2NjY0ZGE2YTJiYjdmOCJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L241-L242",
+          "version": "repo-lines-v1:sha256:548694d4cd9696e35f3335ebb5cff2963517353a488fa8e2903f6027f59b47a4:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTFiMjZkODNiOWVhMDcyZmQ4ZGU3OWE2MTE1NjY5NDI0MWYzYThjY2M4NDJiZDI4OGU4NGZhOTQwZGEzZDYzYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYmNhN2Y0OWVkNTc1ODE1MDEzNWI2YjJhYjBkMTQ2MTFlZGJhNGJiMzc5ZTk4MjliMDg3MThiZDYwOWM4YjJhZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGY0NjFhZDAyODkwM2Y4MWJjNzUwMjY1OGFlYWMwMWVmM2U1MjIwYjdmOTNmZDUwNzNjNWM3NzBlOTM5NGMxOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmRiNDJhMmNmZjkzMmFjMGNlZDcxNjY3MDBjNmRjNGJjNjY2MGUzNTBkOGVkYTE5MGJlZGZiOWMwYWZjYzU3OCJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L273-L274",
+          "version": "repo-lines-v1:sha256:2a7a14fc4da7d650afa8352dc6ddaf350d5969d016a66560895ed114c1d3c87c:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjdiZmUwZTEwYjU5OGFkZDQwY2FmZjcwMGU1NjNiYTk4OTkwZTIyZDI5ZmFmYTY5NzdlMDg4ZTc0NzY1ODI2ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOThiODkzNmY3ODU2MWVmNTA3MGZmODZmNWZmYWRmNWM2YzhmN2EzZmE3ZGIyNDZhMzA1ZWM5MDQ4ZWY4MmNlMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTQ5MGE2MTgwNmUzN2Y0YzRlYTE5Njg0MmI5YTM4M2VhMWIwYzkyMWY5ZmIyZmYxY2IwMzg5ZWI0ZGUwODgxNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzZkZWU3YThkYzM1ZWQ3NGYwZGU0ZmYyOGNjZjUzOGIwMDA2ZDZhOWNmMTZjNDM4Zjk5ZjRiMjRiYTNmNGI5MCJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L297-L298",
+          "version": "repo-lines-v1:sha256:24544b7ec41ec037bda162e2198d828747ca64cf2b13265902eb397e0ed0174e:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWY2Zjg1YzRkOTIzMDUwMDQ5OTg2ZGMyZDdhOGU5NzU4MDY2NWM5MGZmYzMwN2E4YWJmNDdiNzM0YWI1MTQwMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjBmMTg1Y2JkYTQ2ZmFkN2QwYTI4MTAzODc3NjMxY2QxODZiNzNmMjNlNjBkODVhYjgyNmQ2YWU2ZmViNzRjNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDVlMjlhZGFlODc2N2I2Y2Q5NDc4ZDNlNmU0NjhkYzdlYTQxODMzYzk2MTY5NGY5MDUxMWE5NTYzOTA5Njc1OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTRkM2NhNTk2NTU4Yjk1OGZkMGYwYTg0NTAxODY2OGYyODE0ZTBjMmIyYjhjM2FmMTE5ZDMwYjY2Y2IzYjAyNyJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L311-L312",
+          "version": "repo-lines-v1:sha256:3b801da61edc4c21b96732d806985918cb2aba9f78bb9ff95644a1f624991432:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDE3OWI4MTU1ZjY1M2FhMmQ0MDcyZTQwZWY3ZjcwM2VhNWJlMTA4YzVmYWQxMDg3MGUyZGI2Y2U2MTY1Y2EwMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjQ4YWEwODliN2U1NTUzODczNzk0MjE0YTE3Yzc4M2E5NGRmODkyZDU0ZjBlMWQ0NTk0ZTViNTIxMjEzNmI0MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTZiNmZlNDhjYmQ2NzJmNGRhMDAyMmY0MmNlMzJkYmNjZDg2MzVmYThmOGFjOGZiMTc0ZTU3YjdhMWVlMTlhNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjRiMmE0NGE2NjI5OTkxNjc0NjE2NmEyNjk5MDU5MmZkZmZiZjdhM2EzMDEzNDRkNjE0OTIyMGUzNzhjMGQxOCJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L516-L517",
+          "version": "repo-lines-v1:sha256:49e15c6f0b9b904e8b13b061ea849ffc6cbc67956bb5bc7d61430e58e5ca4205:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiN2RhNWE4MWFkYzY2MjYzMTY0MDJjZDE1YmNkOGY1OTY3ZmVlYmVjYjY4NDExMDcwMGQ1OWFkMTA1NWY4YTg2MyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjNjODZlMTcxMjY3OTY2MjBmMDkwYWJjZTI4NjViYzBhNzY1MThkOGQ0NzhmMmExZmU2ZDJhMGI2ZjY3NDY4ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDQ0NzhkMmNmY2Y1ZGY0YTVmMmZmYWIzMTBlMzJhYjlhYWM4YjM5NDZiMjUxNGZkODZmZTg4NDkyZWM2Y2IyYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmFhNzlkMzBkOTcxNzA2YjZiMjAxNTA5NmVjNzQwNjBmZjI4ODM2ODlmODkxMWZmNGQxNWYyNzM5NGRiMTM5YyJ9"
         }
       ]
     },
@@ -351,24 +375,6 @@
       ]
     },
     {
-      "id": "claim_0460a8fcea7c43b5abd09ef4c36b5170",
-      "statement": "A push that only deletes gives one input without a commit and without a file, so a check of the commits runs, finds nothing and passes. A check of the surface push gets each deletion as a part.",
-      "evidence": [
-        {
-          "resource": "repo://src/agent_verifier/edge/repository.py#L318-L324",
-          "version": "repo-lines-v1:sha256:c4ae3d976f100ae49fe049e4ac8d44831a76f2db8b1ed237be3c857a090143a0:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTU3ZDdlNjZiMzRmOGViNTU5NzhmZTBkYmUyMmUzYzhkZjgzZTQ2NDc3MGNlZDQxZmRlMTRiZGI5YTE4ZjQ0OCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZhZDA1MmM0NGI5NTNmMGQ4MzI4NmEyZGRkZWMyMTg1ZTdmMTg5ZGIwZTRmNTAyYzZmMDZmMzQ3NTg0NTRhNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjg3NjNkMTY3OGI2NzMyZTg2ZmI2NWJmY2Y3Y2ZkMDk0YzQ4ZWFhZjlhZTg1YTllZGZjZDVmOWYzNTE4OGYwNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjM0YjQ4MTI5MDI5YjU5ZjBmODkxZDg5YTI5N2FhMDEwNDJlYjE3ODhiMTliYzI4MzQyYjA5YTBhODdmNWQ5OSJ9"
-        },
-        {
-          "resource": "repo://src/agent_verifier/edge/repository.py#L475-L484",
-          "version": "repo-lines-v1:sha256:dc69c1c12830ec846b899be65f74543fa78e134031e2f7f7ef43b1503ed7a4fe:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkN2RkZTFjOWIwYjlhY2U0MzU0Yjg0ZmMwYjdjZGYzZDVmN2EwZmNhZDc4ZjBhMmI1ZjhkOWM1MTcxMTAwOGYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjNzE3NzRmZmJlMmNkYjMzYTI4NDA1ZDNiYWViZDRlYTlkMTRhNTRiNTc2Y2FmNzQ1MzA0Zjg4NWQzZGVjYzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE4YTM1N2M4OGNkODQ1OTE5ZTlmNTliMTliY2NhNzdjNDlmNmQ2NWZlYTU2NjRiNGNjM2U3MTEzODU4MTNiMzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM0MjEyNGZmMTkzOWVkNDM4OTAxNWVjM2Q0ODA4ZGIyMzI1ZWVlN2Y1Nzc0NjU3M2VlNWI3ZTJhZjM3OTQ3YWUifQ"
-        },
-        {
-          "resource": "repo://tests/test_repository.py#L961-L962",
-          "version": "repo-lines-v1:sha256:1f2e2d5e1b773cee9aa47afa9e6f0ae98d8e05f4adbe8beebba8f8646207bab8:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2UxOWNiMzhkYjBkM2MyYmRkZjAzNGYwZTExMzZhOWVlNWQwNGJkNjc1NTBkYmUzZjdiODUwNDljNGVlYjk2MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTA1ZTg1N2IyMjEyMTU5MTVhNWE0YTNhODc4YzVlNGJlYmRmNGFkN2I2ODVkNDI2MGNiOWZhOTlmNmU2N2M1MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDc4MzE0MWRlNjlmZmM0NDAxMTVkNGE0MTc5YjNhZWEwYWFkZDVkYzY5Yzk4OGY1NDgzZGNmMGQ2NWMyNmEzNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWYxNTBkYzAwMjg1MzEzNTE2NTcyZmM2MDU0ZGMzNDUzYjE4OGY5MmY5YzIwNjA4MjNjMjQ4NjI5YTdjNTQ1YyJ9"
-        }
-      ]
-    },
-    {
       "id": "claim_78494bb1521d4082b49cfb652fbe5193",
       "statement": "When the commits come in pieces, each check that says alone and each `each` runs on every piece, and only then gate, first and the guards around them decide which results count.",
       "evidence": [
@@ -403,6 +409,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T17:43:51.017Z"
+    "at": "2026-12-22T17:49:54.989Z"
   }
 }

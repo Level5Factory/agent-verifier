@@ -10,7 +10,7 @@ links:
     note: The core is the first part of the design that is built.
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T17:43:51.017Z
+    at: 2026-12-22T17:49:54.989Z
 sources:
   - id: openwiki-source-166c0c6fda4d3d72d7054613
     resource: repo://src/agent_verifier/cli.py
@@ -71,9 +71,7 @@ Much of the care in this code goes into one rule: if nobody could look, it is no
 | --- | --- |
 | A check broke | `unchecked`, or `fail` if any check, the broken one included, found something that fails the run |
 | No check in the suite reads this kind of input | `unchecked` |
-| No configuration, no suite for the event, or nothing in the input | `nothing was checked` |
-
-The last row is about runs in which no check ran. A push that only deletes is another case. A check of the commits still runs then, on an input that holds no commit. If it finds nothing, that is a pass, because it is certain that no commit is sent. If it breaks, as `disclosure` does without a list of private terms, the run is `unchecked`, as in the first row. A check of the surface `push` sees each deletion.
+| No configuration, no suite for the event, or nothing to look at: a branch that changes nothing, a repository without a text or without a commit, an empty message, or a push for which git names no ref | `nothing was checked` |
 
 A pass can still leave something out:
 

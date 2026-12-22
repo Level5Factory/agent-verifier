@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:4a2922da6c8cc70a51e22e3e9f1a5bda507b6c5e73529e6c8e798a5dd1eb839c",
+  "pageVersion": "sha256:dfadb6a37e76b3eb5103d0caba87fe68bdb9749022d8824f55ff36b48f5951c1",
   "claims": [
     {
       "id": "claim_97977258280946fb852af420b4596ca1",
@@ -373,10 +373,28 @@
           "version": "repo-lines-v1:sha256:581c37a945ac93879fb0785bdfb1a485a68b129b5717e524ae12bfb40f11b9d6:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGFjM2ZiMzg0ODU0YmY5MjEyMjJhMWU5MDlhZjY2OTZkMjkxZmNjODM5YzEzNDAxYWY0Zjk0N2Y2MTIyMDE2NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjdlZThjZTFlNTZhZTJmODUxMDA3NjE3ZDFhOTliNjZhODkwMDI1MDE4ZjYwZTdjY2JmZGJjYzkyMzIzNmJhNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzU4Yzk2MjQ2MzFlNjFhYjRkZWViMDU2ODZkOTU3ZTEzZjAwNmY5YTMxNjE4YWM2MWZjZjMzZGU2NDQxNGUwNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODBhM2VlZmU4Y2MxZjQ5YTI5YmIxNzAzMTk1MzhlNDg4Y2FhNzc3NTVhOGY5ZGFiY2RlOTRlNDM2ZGNkZDBiOSJ9"
         }
       ]
+    },
+    {
+      "id": "claim_4bc8fb8007124afcaa24cbabe8b7aa88",
+      "statement": "A push that only deletes gives a check of the commits one input without a commit and without a file, and a check of the surface push one part for each deletion.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L318-L324",
+          "version": "repo-lines-v1:sha256:c4ae3d976f100ae49fe049e4ac8d44831a76f2db8b1ed237be3c857a090143a0:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTU3ZDdlNjZiMzRmOGViNTU5NzhmZTBkYmUyMmUzYzhkZjgzZTQ2NDc3MGNlZDQxZmRlMTRiZGI5YTE4ZjQ0OCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZhZDA1MmM0NGI5NTNmMGQ4MzI4NmEyZGRkZWMyMTg1ZTdmMTg5ZGIwZTRmNTAyYzZmMDZmMzQ3NTg0NTRhNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjg3NjNkMTY3OGI2NzMyZTg2ZmI2NWJmY2Y3Y2ZkMDk0YzQ4ZWFhZjlhZTg1YTllZGZjZDVmOWYzNTE4OGYwNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjM0YjQ4MTI5MDI5YjU5ZjBmODkxZDg5YTI5N2FhMDEwNDJlYjE3ODhiMTliYzI4MzQyYjA5YTBhODdmNWQ5OSJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L475-L484",
+          "version": "repo-lines-v1:sha256:dc69c1c12830ec846b899be65f74543fa78e134031e2f7f7ef43b1503ed7a4fe:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkN2RkZTFjOWIwYjlhY2U0MzU0Yjg0ZmMwYjdjZGYzZDVmN2EwZmNhZDc4ZjBhMmI1ZjhkOWM1MTcxMTAwOGYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjNzE3NzRmZmJlMmNkYjMzYTI4NDA1ZDNiYWViZDRlYTlkMTRhNTRiNTc2Y2FmNzQ1MzA0Zjg4NWQzZGVjYzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE4YTM1N2M4OGNkODQ1OTE5ZTlmNTliMTliY2NhNzdjNDlmNmQ2NWZlYTU2NjRiNGNjM2U3MTEzODU4MTNiMzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM0MjEyNGZmMTkzOWVkNDM4OTAxNWVjM2Q0ODA4ZGIyMzI1ZWVlN2Y1Nzc0NjU3M2VlNWI3ZTJhZjM3OTQ3YWUifQ"
+        },
+        {
+          "resource": "repo://tests/test_repository.py#L961-L962",
+          "version": "repo-lines-v1:sha256:1f2e2d5e1b773cee9aa47afa9e6f0ae98d8e05f4adbe8beebba8f8646207bab8:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2UxOWNiMzhkYjBkM2MyYmRkZjAzNGYwZTExMzZhOWVlNWQwNGJkNjc1NTBkYmUzZjdiODUwNDljNGVlYjk2MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTA1ZTg1N2IyMjEyMTU5MTVhNWE0YTNhODc4YzVlNGJlYmRmNGFkN2I2ODVkNDI2MGNiOWZhOTlmNmU2N2M1MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDc4MzE0MWRlNjlmZmM0NDAxMTVkNGE0MTc5YjNhZWEwYWFkZDVkYzY5Yzk4OGY1NDgzZGNmMGQ2NWMyNmEzNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWYxNTBkYzAwMjg1MzEzNTE2NTcyZmM2MDU0ZGMzNDUzYjE4OGY5MmY5YzIwNjA4MjNjMjQ4NjI5YTdjNTQ1YyJ9"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T17:43:51.017Z"
+    "at": "2026-12-22T17:49:54.989Z"
   }
 }
