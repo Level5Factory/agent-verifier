@@ -8,11 +8,12 @@ fills in its adoption record.
   lifecycle-definition.permissions   each folder is writable by its owner alone, and the budget shares fit
   lifecycle-definition.policy        every failure has a route
   lifecycle-definition.references    the steps that the text names exist
-  lifecycle-definition.adoption      a project's record fits the life cycle it copied
+  lifecycle-definition.adoption      a project's record fits the life cycle it copied, where `adoption` names the record
 
 The format is the one of Level5Factory/agentic-lifecycle, version 2. The checks are ported from its
-scripts/validate_lifecycle.py at a07e4d3, with the wording of its findings kept. They read structure: whether a rule is
-a good one is left to people."""
+scripts/validate_lifecycle.py at a07e4d3, with the wording of its findings kept. Two of its faults are put right here: it
+overlooked a failed gate written after a passed one, and took budget shares that make no sense. The checks read structure:
+whether a rule is a good one is left to people."""
 import posixpath
 import re
 from collections import Counter
@@ -154,13 +155,12 @@ def check_steps(doc, steps):
 
 
 def next_steps(step, inside, end):
-    """Where a step can lead within a profile. Nothing after a plain gate_passed can be taken."""
-    targets = []
+    """Where a step can lead within a profile. After a plain gate_passed, only what does not need a passed gate can be taken."""
+    targets, passed = [], False
     for transition in step.get("transitions", []):
-        if transition["to"] == end or transition["to"] in inside:
+        if (transition["to"] == end or transition["to"] in inside) and not (passed and transition.get("gate") is None):
             targets.append(transition["to"])
-            if transition["when"] == "gate_passed":
-                break
+            passed = passed or transition["when"] == "gate_passed"
     return targets
 
 
@@ -336,8 +336,12 @@ def check_permissions(doc, steps):
         for tool in sorted(RELEASE_TOOLS & set(permission["allowed_tools"])):
             if tool not in permission.get("needs_gate_log_approval", []):
                 yield f"{role} may use {tool} without an approval"
-    total = sum(p["budget_share"] for p in permissions.values())
-    total += matrix["global_budget"]["contingency_reserve"]
+    shares = [(f"budget share of {role}", permission["budget_share"]) for role, permission in permissions.items()]
+    shares.append(("contingency reserve", matrix["global_budget"]["contingency_reserve"]))
+    odd = [name for name, share in shares if type(share) not in (int, float) or not 0 <= share <= 1]
+    for name in odd:
+        yield f"the {name} must be a number from 0 to 1"
+    total = 0 if odd else sum(share for _, share in shares)
     if total > 1 + 1e-9:
         yield f"budget shares and reserve add up to {total:.3f}, more than 1"
 
@@ -455,6 +459,8 @@ class UniqueKeyLoader(SafeLoader):
         if len(node.value) > WIDEST:
             raise yaml.YAMLError(f"a mapping has more than {WIDEST} names{node.start_mark}")
         for key_node, _ in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                raise yaml.YAMLError(f"a mapping takes in another with <<, which is not read here: write out its names{key_node.start_mark}")
             if len(key_node.value) > LONGEST_NAME:
                 raise yaml.YAMLError(f"a name has more than {LONGEST_NAME} signs{key_node.start_mark}")
             key = self.construct_object(key_node, deep=True)
@@ -559,16 +565,18 @@ def checks(s):
 
     def adoption(i):
         rule = "lifecycle-definition.adoption"
-        definitions = named(i, files)
-        yield from unread(i, rule, records)
-        for p in named(i, records):
+        definitions, filled, broken = named(i, files), named(i, records), unread(i, rule, records)
+        if not filled and not broken:
+            raise LookupError(f"no file is named {' or '.join(records)} (see [pack.lifecycle-definition] settings.adoption)")
+        yield from broken
+        for p in filled:
             if len(definitions) != 1:
                 yield Finding(rule, p.name, f"there must be one readable life cycle to hold the record against, not {len(definitions)}")
                 continue
             yield from found(rule, p, lambda p=p: check_adoption(read(definitions[0].text), read(p.text)))
 
     made = [group(name, look) for name, look in GROUPS.items()]
-    if records:                         # without a name there is no record to look for
+    if records:                         # a project that only defines a life cycle has no record
         made.append(Check("lifecycle-definition.adoption", adoption, frozenset({"change"}), ENFORCE, "structural", files + records))
     return made
 
@@ -670,19 +678,21 @@ FIXTURES = [
         ("core-rules", 'to: "2.4.1"', 'to: "2.4.2"'),
         ("artifacts", "inputs: [tasting.yaml]", "inputs: [wish.yaml]"),
         ("permissions", "write_paths: [tastings/]", "write_paths: [tastings/, menus/]"),
+        ("permissions", "budget_share: 0.3", "budget_share: .nan"),
         ("policy", '"3": stop, "4": stop}', '"3": stop}'),
         ("references", "Start at 2.4.1.", "Start at 2.4.9."),
     )],
-    Fixture("lifecycle-definition.adoption", False, _bakery(record=RECORD)),
-    Fixture("lifecycle-definition.adoption", True, _bakery(record=RECORD.replace("ref: v1.0.0", "ref: main"))),
-    Fixture("lifecycle-definition.adoption", True, _bakery(record=RECORD.replace("The baker", '""'))),
-    Fixture("lifecycle-definition.adoption", True, Input("change", (Part("lifecycle-adoption.yaml", RECORD),))),
-    Fixture("lifecycle-definition.adoption", True, Input("change", _bakery().parts, unread=("lifecycle-adoption.yaml",))),
-    Fixture("lifecycle-definition.adoption", False, _bakery(record="")),                        # the record was deleted
+    *[Fixture("lifecycle-definition.adoption", finds, given, {"adoption": ["lifecycle-adoption.yaml"]}) for finds, given in (
+        (False, _bakery(record=RECORD)),
+        (True, _bakery(record=RECORD.replace("ref: v1.0.0", "ref: main"))),
+        (True, _bakery(record=RECORD.replace("The baker", '""'))),
+        (True, Input("change", (Part("lifecycle-adoption.yaml", RECORD),))),
+        (True, Input("change", _bakery().parts, unread=("lifecycle-adoption.yaml",))),
+    )],
     Fixture("lifecycle-definition.steps", True, Input("change", (), unread=("lifecycle.yaml",))),
 ]
 
 pack = Pack("lifecycle-definition", (1, 0), checks, {
     "files": ["lifecycle.yaml"],
-    "adoption": ["lifecycle-adoption.yaml"],
+    "adoption": [],
 }, FIXTURES)

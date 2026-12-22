@@ -64,7 +64,7 @@ def workloads():
                                                      tree=frozenset(['src/a.py', 'AGENTS.md'])), CALL_MS),
         'one plan of 2 KB written': (plan, Input('change', (Part('plan.json', json.dumps({'packages': packages, 'goals': goals})),
                                                             Part('notes.md', rows)), tree=frozenset(['plan.json', 'notes.md'])), CALL_MS),
-        'one life cycle of 4 KB written': (all_(*checks('lifecycle-definition')), cycle, CALL_MS),
+        'one life cycle of 4 KB written': (all_(*checks('lifecycle-definition', adoption=['lifecycle-adoption.yaml'])), cycle, CALL_MS),
         'a push of 20 branches': (push, Input('push', refs), CALL_MS),
     }
 

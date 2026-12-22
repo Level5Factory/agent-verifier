@@ -14,8 +14,9 @@ import yaml
 from agent_verifier import Input, Part, all_, compile_plan, ext
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLAN = compile_plan(all_(*ext.checks_of(ext.find(
-    'lifecycle-definition', os.path.join(os.path.dirname(HERE), 'agent_verifier_lifecycle_definition')))))
+PACK = ext.find('lifecycle-definition', os.path.join(os.path.dirname(HERE), 'agent_verifier_lifecycle_definition'))
+RECORDED = {'adoption': ['lifecycle-adoption.yaml']}
+ALONE, WITH_RECORD = (compile_plan(all_(*ext.checks_of(PACK, given))) for given in ({}, RECORDED))
 MODULE = sys.modules['agent_verifier_pack_at_lifecycle_definition']
 read, read_once = MODULE.read, MODULE.read_once
 
@@ -36,7 +37,8 @@ def found(doc, record=None):
     parts = [Part('lifecycle.yaml', doc if isinstance(doc, str) else dump(doc))]
     if record is not None:
         parts.append(Part('lifecycle-adoption.yaml', dump(record)))
-    report = PLAN(Input('change', tuple(parts), tree=frozenset(p.name for p in parts)))
+    plan = ALONE if record is None else WITH_RECORD
+    report = plan(Input('change', tuple(parts), tree=frozenset(p.name for p in parts)))
     assert report.errors == []
     return [f.why for f in report.findings]
 
@@ -103,6 +105,8 @@ LIFECYCLE_FAULTS = {
     "profile full: 0.1 needs alignment_audit_report.md": lambda d: step(d, "0.1")["inputs"].append("alignment_audit_report.md"),
     "profile full: 2.2.2 needs execution_dag.yaml": lambda d: step(d, "2.2.2")["inputs"].append("execution_dag.yaml"),
     "2.4.1: a failed gate leads forward to 2.4.2": lambda d: step(d, "2.4.1")["transitions"].insert(0, {"gate": "failed", "when": "x", "to": "2.4.2"}),
+    "3.1.2 can be reached without passing 2.4.1 (CR-03) ": lambda d: put(
+        step(d, "3.2.2"), "transitions", [{**GO_ON, "to": "4.1"}, {"gate": "failed", "when": "x", "to": "3.1.2"}]),
     "2.2.2: has no transition for a passed gate": lambda d: put(step(d, "2.2.2"), "transitions", [{"gate": "failed", "when": "x", "to": "2.2.1"}]),
     # Core rules
     "core_rules must be exactly": lambda d: d["adoption"]["core_rules"].pop("CR-03"),
@@ -147,6 +151,11 @@ LIFECYCLE_FAULTS = {
     "Builder may use retire_service without an approval": lambda d: permissions(d, "Builder")["needs_gate_log_approval"].remove("retire_service"),
     "2.2.1: Builder decides the gate but is not": lambda d: put(step(d, "2.2.1"), "gate_decided_by", ["Builder"]),
     "add up to 1.050, more than 1": lambda d: put(d["artifact_templates"]["autonomy_matrix"]["global_budget"], "contingency_reserve", 0.15),
+    "the contingency reserve must be a number from 0 to 1": lambda d: put(
+        d["artifact_templates"]["autonomy_matrix"]["global_budget"], "contingency_reserve", float("nan")),
+    "the budget share of Builder must be a number from 0 to 1": lambda d: put(permissions(d, "Builder"), "budget_share", -0.1),
+    "the budget share of Planner must be a number from 0 to 1": lambda d: put(permissions(d, "Planner"), "budget_share", 1.1),
+    "the budget share of Verifier must be a number from 0 to 1": lambda d: put(permissions(d, "Verifier"), "budget_share", "0.1"),
     "more than 1": lambda d: put(permissions(d, "Builder"), "budget_share", 0.5),
     # Policy and references
     "Class B routing has no route for step 3.1.1": lambda d: failures(d, "Class_B_Gate_Failure")["recovery_ladder"]["tier_3_exhausted"]["routing"].pop("3.1.1"),
@@ -206,6 +215,11 @@ def test_record_fault_is_named(doc, record, expected):
 
 def test_the_real_life_cycle_and_a_filled_record_pass(doc, record):
     assert found(doc, record) == []
+
+
+def test_nothing_may_be_held_in_reserve(doc):
+    doc["artifact_templates"]["autonomy_matrix"]["global_budget"]["contingency_reserve"] = 0
+    assert found(doc) == []
 
 
 def test_ordinary_numbers_are_not_step_references(doc):
@@ -303,6 +317,10 @@ def test_what_pyyaml_trips_over_is_a_finding(text):
     assert found(text) and all('not laid out as expected (ValueError' in why for why in found(text))
 
 
+def test_a_mapping_that_takes_in_another_is_refused():
+    assert all('takes in another with <<' in why for why in found('a: &a {b: 1}\nc: {<<: *a}\n'))
+
+
 def test_a_second_document_is_refused_at_once():
     start = time.perf_counter()
     problems = found('---\n' * 1_000_000)
@@ -357,17 +375,27 @@ def test_aliases_are_read_like_what_they_stand_for(doc):
 
 def test_a_run_without_a_life_cycle_could_not_check(doc):
     other = Input("change", (Part("menu.md", "Soup"),), tree=frozenset(["menu.md"]), unread=("photo.png",))
-    report = PLAN(other)
+    report = ALONE(other)
     assert report.outcome() == "unchecked" and len(report.errors) == 7 and report.findings == []
-    assert PLAN(Input("change", (Part("lifecycle.yaml", dump(doc)),), unread=("photo.png",))).outcome() == "pass"
+    assert ALONE(Input("change", (Part("lifecycle.yaml", dump(doc)),), unread=("photo.png",))).outcome() == "pass"
+
+
+@pytest.mark.parametrize("name", [None, "lifecycle-adoption.yaml", "governance/lifecycle-adoption.yaml"])
+def test_a_run_without_the_record_could_not_check_it(doc, record, name):
+    parts = [Part("lifecycle.yaml", dump(doc))]
+    if name:                                            # deleted, which leaves no text and no place in the tree, or in another folder
+        parts.append(Part(name, dump(record) if "/" in name else ""))
+    given = Input("change", tuple(parts), tree=frozenset(p.name for p in parts if p.text))
+    report = WITH_RECORD(given)
+    assert report.outcome() == "unchecked" and [x for x, _ in report.errors] == ["lifecycle-definition.adoption"]
+    assert ALONE(given).outcome() == "pass"
 
 
 def test_a_record_is_held_against_one_life_cycle(doc, record):
-    pack = ext.find("lifecycle-definition", os.path.join(os.path.dirname(HERE), "agent_verifier_lifecycle_definition"))
     parts = [Part(name, dump(doc)) for name in ("a/lifecycle.yaml", "b/lifecycle.yaml")] + [Part("lifecycle-adoption.yaml", dump(record))]
-    report = compile_plan(all_(*ext.checks_of(pack, {"files": ["*/lifecycle.yaml"]})))(Input("change", tuple(parts)))
+    report = compile_plan(all_(*ext.checks_of(PACK, {"files": ["*/lifecycle.yaml"], **RECORDED})))(Input("change", tuple(parts)))
     assert [f.why for f in report.findings] == ["there must be one readable life cycle to hold the record against, not 2"]
-    assert len(ext.checks_of(pack)) == 8 and len(ext.checks_of(pack, {"adoption": []})) == 7
+    assert len(ext.checks_of(PACK, RECORDED)) == 8 and len(ext.checks_of(PACK)) == 7
 
 
 def test_a_badly_laid_out_record_is_a_finding(doc, record):
