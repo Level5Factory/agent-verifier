@@ -2,6 +2,7 @@ r"""The pack `disclosure`: terms that a team keeps to itself stay out of what it
 
   disclosure.terms    no term is in a file, its name, a message of a commit or a tag, what else they say, the name of a branch or
                       a tag, a text about to be sent, or what an agent gives to a tool
+  disclosure.keys     the same places hold no key, token or password of the usual services (keys.py has a row for each)
   disclosure.people   each commit and tag is made under an allowed name and address, and in an allowed time zone; it exists only
                       where a list says which
 
@@ -10,97 +11,36 @@ AGENT_VERIFIER_DISCLOSURE (several are separated like the entries of PATH), with
 is a list too, for terms that anybody may see:
 
     # a comment, on a line of its own
-    Blue Heron                          also blue-heron and BlueHeron, but not a part of a longer word
+    Blue Heron                          in any spelling (terms.py), but not as a part of a longer word
     re:\bhx-\d+                          a regular expression
     zone:+0000                          commits carry only the time zones that are named so
     author:.* <.*@kitchen\.example>      and only such authors and committers
     private:kitchen/recipes             a repository for which this list does not hold; git.example/kitchen/recipes, only there
 
-Capitals never matter. A public log would publish what the check protects, so a finding gives the place of the term in the
-list and not its text, unless `show` is set. A term that was there before the change is left to a run over everything
-(`--all`, `--history`)."""
+Each text is also read with what is encoded in it (reading.py), and a push with what is in its archives. A push with a file that
+nobody could read is refused until somebody has looked at it, and `seen` names it.
+
+A public log would publish what the check protects, so a finding gives the place of the term in the list and not its text, unless
+`show` is set. A term that was there before the change is left to a run over everything (`--all`, `--history`)."""
 import os
 import re
-import unicodedata
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 
-from agent_verifier import ENFORCE, WARN, Check, Finding, Fixture, Input, Pack, Part, ToolCall
+from agent_verifier import ENFORCE, Check, Finding, Fixture, Input, Pack, Part, ToolCall
 from agent_verifier.match import idle, matches
 
+from .keys import keys
+from .terms import even, hits, read, read_as
+
 VARIABLE = 'AGENT_VERIFIER_DISCLOSURE'
-PLAIN = re.compile(r'[\w \-/@#%&=~:;,<>!"\']+', re.A)     # a pattern that means just what it says, which is looked for much faster
-SOME = 'a place whose name holds a listed term'
+TERMS, KEYS = 'disclosure.terms', 'disclosure.keys'
+SOME = 'a place whose name holds a listed term or a key'
 SAY = 'say it in words that point at nothing private'
+UNSEEN = ('nobody could look for listed terms in all of it: it is a picture or other data, very large, in Git LFS, in an unknown encoding, '
+          'or a tag that leads to no commit')
+SEALED = 'it holds a picture, an archive or other data as text, and nobody could look for listed terms in that'
 LOOK = 'look at it yourself, and name it under settings.seen'
-
-
-@dataclass
-class List:
-    """What one list asks: its terms as (which, pattern, what any text with the term holds in lower case), and the rest."""
-    name: str
-    terms: list = field(default_factory=list)
-    zones: list = field(default_factory=list)
-    authors: list = field(default_factory=list)
-    homes: list = field(default_factory=list)
-
-    def add(self, which, pattern, needs=()):
-        try:
-            made = re.compile(pattern, re.I | re.M)
-        except re.error as e:           # its message can quote the term
-            raise ValueError('%s is not a regular expression, from its sign %d on' % (which, (e.pos or 0) + 1)) from None
-        if made.search(''):
-            raise ValueError('%s matches an empty text, so it would match everything' % which)
-        self.terms.append((which, made, needs or ((pattern.lower(),) if PLAIN.fullmatch(pattern) else ())))
-
-    def holds(self, to):
-        """Whether the list holds for a push to this address: not where it names it as private, with the host or without."""
-        parts = address(to)
-        return not any(home == parts or home == parts[1:] and '.' not in home[0] for home in self.homes)
-
-
-def address(url):
-    """The parts of a repository's address, the same for https://me@git.example/a/b.git and git@git.example:a/b."""
-    return [p for p in re.split(r'[/:]+', re.sub(r'^(\w+://)?([^/@]*@)?|(\.git)?/*$', '', url.strip().lower())) if p]
-
-
-def read(name, lines):
-    """The list of these lines. ValueError when one cannot be used. It names the line and does not give its text."""
-    out = List(name)
-    for n, line in enumerate(lines, 1):
-        line, which = unicodedata.normalize('NFC', line.strip()), '%s, line %d' % (name, n)
-        if not line or line.startswith('#'):
-            continue
-        if re.match(r'\w+\s*=\s*\[', line):          # it would be a term that is never found
-            raise ValueError('%s is TOML, and a list is a plain text with one term on each line' % which)
-        word, colon, rest = line.partition(':')
-        if not colon or word.lower() not in ('re', 'zone', 'author', 'private'):
-            word, rest = '', line
-        word, rest = word.lower(), rest.strip()
-        if not rest:
-            raise ValueError('%s is empty after %s:' % (which, word))
-        if re.search(r'\s#', rest):     # it would become a part of the term, which then is never found
-            raise ValueError('%s has a comment at its end: give that a line of its own, and write [#] in a pattern' % which)
-        if word == 'zone':
-            out.zones.append(rest)
-        elif word == 'author':
-            try:
-                out.authors.append(re.compile(rest, re.I))
-            except re.error:
-                raise ValueError('%s is not a regular expression' % which) from None
-        elif word == 'private':
-            out.homes.append(address(rest))
-            if len(out.homes[-1]) < 2:
-                raise ValueError('%s needs an owner and a name, such as kitchen/recipes' % which)
-        elif word == 're':
-            out.add(which, rest)
-        else:
-            # each word at its first place after the one before it, for good: a long run of signs is then read only once
-            first, *more = map(re.escape, rest.split())
-            pattern = '(?<![^\\W_])' * rest[0].isalnum() + first + ''.join('(?>[\\W_]*?%s)' % word for word in more) + '(?![^\\W_])' * rest[-1].isalnum()
-            out.add(which, pattern, tuple(rest.lower().split()))
-    if lines and not (out.terms or out.zones or out.authors):
-        raise ValueError('%s asks for nothing' % name)
-    return out
+REVOKE = 'take it out, and have it revoked where it was made, as somebody may have seen it already'
 
 
 def listed(variable=VARIABLE):
@@ -121,39 +61,17 @@ def listed(variable=VARIABLE):
     return out
 
 
-def even(text):
-    """The text in one form, whatever editor wrote it: no mark at the start, plain line ends, and each letter as one sign."""
-    return unicodedata.normalize('NFC', re.sub('\r\n?', '\n', text.removeprefix('\ufeff')))
-
-
-def hits(text, lists):
-    """(line, which term, its text, the whole line or lines) for each place in an even text where a term is; once for a line."""
-    # a pattern takes these for an i and an s, and `lower` does not
-    low = text.replace('\u0130', 'i').replace('\u0131', 'i').replace('\u017f', 's').lower()
-    for which, pattern, needs in (term for x in lists for term in x.terms):
-        if not all(x in low for x in needs if x.isascii()):
-            continue
-        line, at, done = 1, 0, -1
-        for m in pattern.finditer(text):
-            if m.end() <= done:                         # the same line again
-                continue
-            first, last = text.rfind('\n', 0, m.start()) + 1, text.find('\n', m.end())
-            last = last if last >= 0 else len(text)
-            line, at, done = line + text.count('\n', at, first), first, -1 if '\n' in m.group(0) else last
-            yield line, which, m.group(0), text[first:last]
-
-
 class Before:
     """The text that a part had before, and whether it held some whole lines already, next to each other."""
 
     def __init__(self, text):
-        self.lines, self.sets = even(text).split('\n'), {}
+        self.text, self.lines, self.sets = text, [], {}
 
     def has(self, lines):
-        size = lines.count('\n') + 1
+        size, self.lines = len(lines), self.lines or even(self.text).split('\n')
         if size not in self.sets:
             self.sets[size] = {'\n'.join(self.lines[n:n + size]) for n in range(len(self.lines) - size + 1)}
-        return lines in self.sets[size]
+        return '\n'.join(lines) in self.sets[size]
 
 
 def names(i):
@@ -177,36 +95,51 @@ def checks(s):
     private = listed()
     lists = [read('settings.terms', s['terms']), *private]
 
-    def told(which, words):
-        return '"%s"' % words if s['show'] else which
+    def found(rule, name, why, fix, line=0, after=''):
+        """A finding at a part of this name, which nothing may print when it holds a term or a key itself."""
+        read = read_as(even(name))
+        hidden = name if any(hits(read, () if s['show'] else lists)) or any(keys(read, s['samples'])) else ''
+        return Finding(rule, (SOME if hidden else name) + after, why, fix, line, hides=hidden)
 
-    def found(name, why, fix, line=0, after=''):
-        """A finding at a part of this name, which nothing may print when it holds a term itself."""
-        hidden = '' if s['show'] or not any(hits(even(name), lists)) else name
-        return Finding('disclosure.terms', (SOME if hidden else name) + after, why, fix, line, hides=hidden)
-
-    def terms(i):
-        if s['required'] and not any(x.terms for x in private):
-            raise LookupError('there is no list of private terms: name one in %s' % VARIABLE)
-        here = [x for x in lists if x.terms and x.holds(i.to)]
-        for name, commit, fix in names(i):
-            for _, which, words, _ in hits(even(name), here):
-                yield found(name, 'a listed term is in the name: %s' % told(which, words), fix, 0, within(commit))
-        if i.surface == 'commits' and here:
-            for name in (x for x in i.unread if not matches(x, s['seen'])):
-                yield found(name, 'nobody looked for listed terms in it: it is very large, kept by Git LFS, in an unknown encoding, or a tag that leads to no commit', LOOK)
+    def look(i):
+        """(rule, finding) for what the two checks find in what goes out, but not in lines that were there before."""
+        here, last = [x for x in lists if x.terms and x.holds(i.to)], i.surface == 'commits'
+        if last and here:
             clean = {(p.name, p.commit) for p in i.parts if p.kind == 'file'}       # some text comes as more than one reading
-            for name in dict.fromkeys(p.name for p in i.parts if p.kind == 'data' and (p.name, p.commit) not in clean and not matches(p.name, s['seen'])):
-                yield replace(found(name, 'it is no plain text, so a listed term in it can be missed', LOOK), level=WARN)
+            for name in dict.fromkeys([*i.unread, *(p.name for p in i.parts if p.kind == 'data' and (p.name, p.commit) not in clean)]):
+                if not matches(name, s['seen']):
+                    yield found(TERMS, name, UNSEEN, LOOK)
+
+        def places(read):
+            for first, stop, which, words in hits(read, here):
+                yield TERMS, first, stop, 'a listed term is %s: ' + ('"%s"' % words.replace('%', '%%') if s['show'] else which)
+            for first, stop, what in keys(read, s['samples']):
+                yield KEYS, first, stop, 'what looks like a key is %s: ' + what
+
+        for name, commit, rename in names(i):
+            for rule, _, _, why in places(read_as(even(name))):
+                yield found(rule, name, why % 'in the name', REVOKE if rule == KEYS else rename, 0, within(commit))
         for p in (p for p in i.parts if p.kind != 'output'):            # what a tool gives comes in, and does not go out
-            for zero in ('', '\0') if '\0' in p.text else ('',):         # some write one beside each letter
-                (text, old), before = (x.replace(zero, '') if zero else x for x in (p.text, p.before or '')), None
-                for line, which, words, whole in hits(even(text), here):
-                    before = before or Before(old)
-                    if not before.has(whole):
-                        f = found(p.name, 'a listed term is %s: %s' % (PLACES.get(p.kind, 'here'), told(which, words)),
-                                  SAY, line, within(p.commit) if p.kind in ('file', 'data') else '')
-                        yield replace(f, hides=p.text) if p.kind == 'branch' and not s['show'] else f       # another check can name it
+            text, before = even(p.text), Before(p.before or '')
+            read, lines, after = read_as(text, p.kind == 'data'), text.split('\n'), within(p.commit) if p.kind in ('file', 'data') else ''
+            for rule, first, stop, why in places(read):
+                if not before.has(lines[first - 1:stop]):
+                    f = found(rule, p.name, why % PLACES.get(p.kind, 'here'), REVOKE if rule == KEYS else SAY, first, after)
+                    yield replace(f, hides=p.text) if p.kind == 'branch' and not s['show'] else f       # another check can name it
+            if last and here and not matches(p.name, s['seen']):
+                yield from [found(TERMS, p.name, SEALED, LOOK, first, after) for r in read for first, stop in r.sealed if not before.has(lines[first - 1:stop])][:1]
+
+    done = [(None, [])]
+
+    def of(rule):
+        """The check of a rule. Both rules read each text in the same way, so that is done once."""
+        def run(i):
+            if rule == TERMS and s['required'] and not any(x.terms for x in private):
+                raise LookupError('there is no list of private terms: name one in %s' % VARIABLE)
+            if done[0][0] is not i:
+                done[0] = (i, list(look(i)))
+            return [f for f in done[0][1] if f.rule == rule]
+        return Check(rule, run, frozenset({'change', 'message', 'tool', 'commits'}), ENFORCE, alone=True)
 
     def people(i):
         for x in (x for x in lists if x.holds(i.to)):
@@ -218,13 +151,34 @@ def checks(s):
                         yield Finding('disclosure.people', p.name, 'it carries %s that %s does not allow' % (what, x.name),
                                       'make it again with what the list allows')
 
-    made = [Check('disclosure.terms', terms, frozenset({'change', 'message', 'tool', 'commits'}), ENFORCE, alone=True)]
+    made = [of(TERMS), of(KEYS)]
     if any(x.zones or x.authors for x in lists):
         made.append(Check('disclosure.people', people, frozenset({'commits'}), ENFORCE, alone=True))
     return made
 
 
 HERON = {'terms': ['Blue Heron', 're:\\bhx-\\d+', 'zone:+0000', 'author:.* <.*@kitchen\\.example>', 'private:kitchen/recipes'], 'required': False}
+
+
+def _said(*parts):
+    return Input('message', tuple(Part('reply', text, 'message') for text in parts))
+
+
+# other ways to write Blue Heron: in other letters or signs, taken apart, as a program, a page or an address has it, and packed
+WAYS = ['Bl\u200bue Heron', 'Bl\xadue Heron', 'Blue\xa0Heron', '\u0412lue H\u0435r\u043en', '\uff22\uff4c\uff55\uff45 \U0001d5db\U0001d5f2\U0001d5ff\U0001d5fc\U0001d5fb', 'Bl\xfce H\xe9ron',
+        'BIue Her0n', 'getBlueHeronMenu', 'HTTPBlueHeron2', 'B l u e  H e r o n', 'b.l.u.e.h.e.r.o.n', 'Blue He-\n# ron', '"Blue He"\n  + "ron"',
+        'Blue%20Heron', '%42%6Cue Heron', '%2542lue Heron', 'Bl&#117;e&nbsp;H&eacute;ron', '&#x42;lue Heron', 'Blue <b>Heron</b>', 'Blue=20Heron', 'Blue He=\nron',
+        '"Blue\\nHeron"', '\\x42lue Heron', '\\102lue Heron', '\\u0042lue Heron', '\\u{42}lue Heron', '\x1b[31mBlue\x1b[0m Heron',
+        'Rm9yIEJsdWUgSGVyb24=', 'key_xRm9yIEJsdWUgSGVyb24', 'QgBsAHUAZQAgAEgAZQByAG8AbgA', 'Um05eUlFSnNkV1VnU0dWeWIyND0=', 'U291cCBhbmQgYnJlYWQgZm9yIEJsdWUg\n  SGVyb24=',
+        '426c7565204865726f6e', '42 6c 75 65 20 48 65 72 6f 6e', '0x42, 0x6c, 0x75, 0x65, 0x20, 0x48, 0x65, 0x72, 0x6f, 0x6e',
+        'H4sIAAAAAAAC/wvOLy1QSMsvUnDKKU1V8Egtys8DAPHPg4MTAAAA', 'eJwLzi8tUEjLL1JwyilNVfBILcrPAwBDxwbT',
+        '<a href="files/Blue%20Heron.pdf">', '<img alt="Blue&nbsp;H&eacute;ron">', '<img src="data:text/plain;base64,Rm9yIEJsdWUgSGVyb24=">',
+        'for(;i<n;){u="Blue%20Heron";if(x>2)y()}', '<td>soup</td><td>blue <b>heron</b></td><td>ready</td>', '<si><r><t>blue </t></r><r><t>heron</t></r></si><si><t>is</t></si>',
+        '\u3053\u308c\u306fBlue Heron\u3067\u3059', 'Blue\\s+Heron', 'Blue \\emph{Heron}', '{\\rtf1 Blue {\\b Heron}}', '[66, 108, 117, 101, 32, 72, 101, 114, 111, 110]',
+        'VW0wNWVVbEZTbk5rVjFWblUwZFdlV0l5TkQwPQ==', 'UzV2Tk7NyVE1MihLzClNVTV2UTUycgKxjAw8Uovy84BcVSM3VWNXAA==',
+        'H4sIAAAAAAAC/+3IsQnAIBAAwFV+Fqusofhd0KC4fyA7pLvuuD3PE3X0aCtr/7SVUkoppZRSSimllFJKKaWUUkr9X+U+GVeuOV55v01buh0AAA==', '[(Blue He) -20 (ron)] TJ']
+PICTURE = '<image href="data:image/png;base64,iVBORw0KGgo%s"/>' % ('AAECAwQF' * 30)
+KEY = 'gh' + 'p_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'                   # in two parts, or it would be taken for a real one
 
 
 def _commits(*parts, to='https://git.example/kitchen/menus', **more):
@@ -260,6 +214,37 @@ FIXTURES = [
         ('tool/output', 'For Blue Heron', 'output', False))],
     Fixture('disclosure.terms', True, _commits(unread=('film.mp4',)), HERON),
     Fixture('disclosure.terms', False, _commits(unread=('film.mp4',)), {**HERON, 'seen': ['*.mp4']}),
+    *[Fixture('disclosure.terms', True, _said(text), {'terms': ['Blue Heron'], 'required': False}) for text in WAYS],
+    *[Fixture('disclosure.terms', found, _said(text), {'terms': ['Wren', 'Osprey', 'Gr\xfcne \xc4pfel', '\u9752\u9dfa', '\u0447\u0430\u0439\u043a\u0430'], 'required': False}) for text, found in (
+        ('w-r-e-n', True), ('RsO8ciBHcsO8bmUgw4RwZmVs', True), ('U291cCBhbmQgYnJlYWQgZm9yIHRoZSBP\n  c3ByZXk=', True), ('Wr-\n  en', True), ('"Wr" "en"', True), ('getOspreyId', True), ('gr%C3%BCne+%C3%84pfel', True), ('grune apfel', True), ('\u6211\u7684\u9752\u9dfa\u8a08', True),
+        ('w, r\ne n', False), ('he saw\nrent', False), ('getWrenId', False), ('wrench', False), ('Ospreys', False),
+        ('<w:t>Osp</w:t></w:r><w:r><w:t>rey</w:t></w:r></w:p><w:p><w:r><w:t>is</w:t>', True), ('\u6211\u4eec\u7684Osprey\u9879\u76ee', True), ('Osprey\ub294', True),
+        ('"\\bosprey\\b"', True), ('"\\bWren\\b"', True), ('U291cMKgYW5kIEdyw7xuZSDDhHBmZWw=', True), ('77u/R3LDvG5lIMOEcGZlbA==', True),
+        ('RwByAPwAbgBlACAAxABwAGYAZQBsAA==', True), ('6Z2S6be644Gu6KiI55S7', True), ('0KHRg9C/INC4INCn0LDQudC60LA=', True), ('Gruene Aepfel', True),
+        ('gruene-aepfel.txt', True), ('Gr\\\'fcne \\\'c4pfel', True), ('\x1b$B@D:m\x1b(B', True), ('=?ISO-2022-JP?B?GyRCQEQ6bRsoQg==?=', True), ('<b>Wr</b>en', True),
+        ('user: T3NwcmV5\nnext: 1', True), ('user: V3Jlbg==\nnext: 1', True), ('YSBHcsO8bmUgw4RwZmVs\nbmV4dCBvbmUgaXMgdGhpcw==', True), ('YSBHcsO8bmUgw4RwZmVsIGI=\nnext: 1', True),
+        ('soup/bread/R3LDvG5lIMOEcGZlbCBhbmQgc291cCBhbmQgYnJlYWQ', True), ('{0x4f, 0x73,\n      0x70, 0x72,\n      0x65, 0x79}', True), ('4F+73+70+72+65+79', True), ('"Os=\\nprey"', True),
+        ('Os=3D\nprey', True), ('U291cCBhbmQgYnJlYWQsIGYgT3Nw\ncmV5', True), ('//4nBDAEOQQ6BDAEIAAxAA==', True), ('RwByAPwAbgBlACAAxABwAGYAZQBsAHg=', True), ('id4f7370726579', True), ('ida4f7370726579.', True), ('YSBHcsO8bmUgw4RwZmVsIGI=\nbread/and/soup/and/salt/too', True),
+        ('soup\\tWren', True), ('Wr\\-en', True), ('<w:t>Osp</w:t></w:r><w:proofErr w:type="spellEnd"/><w:r><w:t>rey</w:t>', True), ('"\\\\u004fsprey"', True), ('T3MtCnByZXkgc291cA==', True),
+        ('<p>Wr</p>en', False), ('Gruen Apfel', False), ('\u6211\u4eecOspreys', False))],
+    # in the words of a list, too, only the letters count
+    *[Fixture('disclosure.terms', found, _said(text), {'terms': [term], 'required': False}) for term, text, found in (
+        ('blue-heron', 'BlueHeron', True), ('kitchen.example', 'kitchen_example', True), ('Dr. Wren', 'Dr Wren', True), ('Dr Wren', 'Dr. Wren', True), ('"Blue Tit"', 'blue tit', True),
+        ('"Jay"', 'the jay', True), ('Blue Corp. Heron', 'Blue Corp. Heron', True),
+        ('- Blue Tit', 'blue tit', True), ('Blue Tit,', 'blue tit', True), ('BlueTit', 'blue tit', True), ("O'Heron", 'oheron', True), ('Heron, Inc.', 'Heron Inc', True), ('.env', 'an env', False),
+        ('@general', '@General', True), ('@general', 'in general', False), ('Blue Heron', 'The plates are blue. Heron is off.', False), ('Blue Heron', 'blue%sheron' % ('\n' * 70), False),
+        ('C++', 'a C', False), ('C++', 'c++', True), ('Blue Heron', 'Blue (Heron)', True), ('Blue Heron', '"Blue!" heron', False), ('\u201cBlue Tit\u201d', 'blue tit', True))],
+    # what nobody can look into: a picture in a page or an archive in a mail, but not a dot, nor what was there before
+    *[Fixture('disclosure.terms', found, _commits(Part('a.svg', text, before=before)), {**HERON, 'seen': seen}) for text, before, seen, found in (
+        (PICTURE, None, [], True), (PICTURE, None, ['a.svg'], False), ('x\n' + PICTURE, PICTURE, [], False), (PICTURE[:99] + '"/>', None, [], False), ('UEsDB' + 'BQAAAAI' * 30, None, [], True), ('lpeYmZqbnJ2en6Ch' * 20, None, [], False),
+        ('except FileNotFoundError:', None, [], False), ('H4sI' + 'lpeYmZqbnJ2en6Ch' * 20, None, [], True))],
+    Fixture('disclosure.terms', False, _said(PICTURE), HERON),
+    *[Fixture('disclosure.keys', found, given, {'samples': ['sk_li' + 've_made0up1for2this3guide']}) for given, found in (
+        (_said('token: %s' % KEY), True), (_said('postgres://cook:%s@git.example/menu' % 's0up4nd7bre8d'), True), (_said('sk_li' + 've_made0up1for2this3guide'), False),
+        (_said('-----BEGIN PRIVATE' + ' KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQ'), True), (_said('gh' + 'p_' + 'x' * 36), False), (_said('"-----BEGIN PRIVATE' + ' KEY-----", "which starts a private key"'), False), (_said('a' + KEY), False),
+        (_said('postgres://cook:$PASSWORD@git.example/menu', 'postgres://cook:postgres@localhost/menu'), False),
+        (Input('change', (Part(KEY + '.md', 'x'),)), True), (Input('change', (Part('a.md', KEY, before='Soup\n' + KEY),)), False),
+        (_commits(Part('commit 1', 'Add ' + KEY, 'commit')), True), (Input('tool', (Part('tool/input/text', KEY, 'input'),), tool=ToolCall('mail_send')), True))],
     *[Fixture('disclosure.people', found, _commits(Part('commit 1a2b3c4d5', who, 'person')), HERON) for who, found in (
         ('A Cook <cook@kitchen.example> +0000', False), ('A Cook <cook@kitchen.example> +0900', True), ('A Cook <cook@kitchen.example>', True),
         ('A Cook <cook@home.example> +0000', True))],
@@ -270,4 +255,5 @@ pack = Pack('disclosure', (1, 2), checks, {
     'required': True,                   # without a list of private terms the check says it could not look, whatever `terms` holds
     'seen': [],                         # files that a push may send though nobody here can look at them, such as assets/**
     'show': False,                      # write the matched text in a finding
+    'samples': [],                      # keys that are made up, such as one in a guide
 }, FIXTURES)

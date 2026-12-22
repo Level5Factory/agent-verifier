@@ -56,15 +56,17 @@ A change is read as it stands, with what is not committed yet. So commit or put 
 | 1 | a finding at the level `enforce`, or at the one that `--fail-on` gives |
 | 2 | wrong use, or a configuration that cannot be used |
 | 3 | could not check: a check or the verifier itself broke, or no check reads this kind of input |
-| 4 | nothing was checked, because nothing is configured or the input is empty |
+| 4 | nothing was checked, because nothing is configured or the input is empty. A hook in which git names nothing to push ends with 0 |
 
 `verify decide` ends with 0 whenever it gives a decision, and that may be `deny`. Read the decision, not the code.
 
 Whatever holds a merge or a push back must accept 0 alone. What an agent's harness does without a decision is in [`PROTOCOL.md`](PROTOCOL.md), section 3.
 
-An empty input is never a pass, because whatever was to write it may have failed: a text without a word, a branch that adds nothing, a push that names no ref. Git makes such a push when all is up to date, and with this hook it then says that the push failed, though there was nothing to push. It also does when a branch is behind and git refuses it anyway.
+An empty input is never a pass, because whatever was to write it may have failed: a text without a word, or a branch that adds nothing. A hook is the one exception. Git names no ref there when all is up to date, or when it refuses the push itself, and it takes any code but 0 for a failure. So the run ends with 0, and without `--quiet` it says that nothing was checked. `--push` without git's lines, as from a terminal, ends with 4.
 
-A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link and a submodule are not checked. The output counts them and names some, with `--full` it names each one, and the run can still pass. Among the commits of a push or of `--history`, only a file of Git LFS, one larger than 64 MB, a message in an encoding that Python does not know and a tag's file or folder that no commit holds are left out. A link counts as the path that it holds. A file that is no text comes as `data`, once for each way to read it. A word can be found in it, but not where it is compressed, as in an office document or an archive.
+A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link and a submodule are not checked. The output counts them and names some, with `--full` it names each one, and the run can still pass. Among the commits of a push or of `--history`, only a file of Git LFS, one larger than 64 MB, a message in an encoding that Python does not know and a tag's file or folder that no commit holds are left out. A link counts as the path that it holds.
+
+Among those commits, an archive is opened: zip, and so office documents, wheels and the like, tar, gzip, bzip2 and xz, and an archive in an archive four times over. Each file in it comes as a part of its own, such as `menu.zip/soup.md`. One that cannot be read to its end, or that holds more than it lists, comes as `data`, as does any other file that is no text: once for each way to read it, and once with the compressed pieces in it, such as a note in a picture. A word can be found there, though not every one.
 
 The output is short, because agents read it, and it says what it leaves out. [`COST.md`](COST.md) has the details, and `--quiet` for hooks.
 
@@ -95,7 +97,7 @@ Each is a distribution of its own under `packs/`. The top of its module says wha
 | Pack | Checks | Settings | Where it comes from |
 | --- | --- | --- | --- |
 | `licences` | `licences.dependencies`, `licences.imports`, `licences.notices`, `licences.versions` | `allowed`, `packages`, `versions`, `modules`, `own`, `roots`, `sources`, `exclude` | the maintainers' own check, rewritten |
-| `disclosure` | `disclosure.terms`, `disclosure.people` | `terms`, `required`, `seen`, `show`; the private terms come from lists that `AGENT_VERIFIER_DISCLOSURE` names | the maintainers' own check, rewritten; the form of the lists and how words are matched: [common-agent-infrastructure-operations](https://github.com/Level5Factory/common-agent-infrastructure-operations) at `d2ed3c3`, `tools/leaks.py` |
+| `disclosure` | `disclosure.terms`, `disclosure.keys`, `disclosure.people` | `terms`, `required`, `seen`, `samples`, `show`; the private terms come from lists that `AGENT_VERIFIER_DISCLOSURE` names | the maintainers' own check, rewritten; the form of the lists and how words are matched: [common-agent-infrastructure-operations](https://github.com/Level5Factory/common-agent-infrastructure-operations) at `d2ed3c3`, `tools/leaks.py` |
 | `git-safety` | `git-safety.branches`, `git-safety.history` | `protected`, `protected_tags`, `direct`, `roots` | the maintainers' own check, rewritten |
 | `readings` | `readings.done` | `by`, `says` | the maintainers' own rule, written new |
 | `plans` | `plans.needs`, `plans.goals`, `plans.issues` | `files`, `documents`, `goal`, `outside` | the maintainers' own check, rewritten |
@@ -131,7 +133,21 @@ author:.* <.*@kitchen\.example>
 private:kitchen/recipes
 ```
 
-The first term also stands for `blue-heron` and `BlueHeron`, and the second is a regular expression. `zone:` and `author:` say who may appear in commits and tags, and `private:` names a repository that may hold the terms. A finding says "list 1, line 2" and not the term, as a log may be public. In a suite of the event `before-tool`, the same check reads what an agent gives to a tool, such as a post: name the tools with a guard ([`PROTOCOL.md`](PROTOCOL.md)), or it also stops work that stays inside.
+The second term is a regular expression, and `zone:` and `author:` say who may appear in commits and tags, and `private:` names a repository that may hold the terms. A line can start as in a list, with `- `, and stand in quotes, but it holds one term only: a line with `; ` or a tab in it is refused. A finding says "list 1, line 2" and not the term, as a log may be public. In a suite of the event `before-tool`, the same check reads what an agent gives to a tool, such as a post: name the tools with a guard ([`PROTOCOL.md`](PROTOCOL.md)), or it also stops work that stays inside.
+
+A term stands for more than its own letters, and so does a text:
+
+- **Other spellings.** `Blue Heron` is also `blue-heron`, `getBlueHeron`, `B l u e  H e r o n`, a word that a hyphen or a quote divides at the end of a line, the same with accents, invisible signs or letters of another script that look alike, and `B1ue Her0n`. `Grüne Äpfel` is also `gruene aepfel`. Up to 60 signs that are no letters can stand between two of its words, but no end of a sentence. It is not found as a part of a longer word, so `Blue Herons` needs a line of its own.
+- **Short terms.** They get fewer spellings, because more would fit too much: digits for letters from eight letters on, a name such as `getOsprey` from five, a word spelled out from four. In a term of three letters or fewer, each sign counts.
+- **Encoded text.** Each text is read once more without the marks of pages, office documents, TeX and RTF, and with the escapes of addresses, pages, mails and code as what they stand for. What is written in it in base64 or as a row of bytes, on the base 16 or 10, is read too, also where gzip, zlib or deflate made it smaller. That goes three deep, as for a page in base64 in a JSON file.
+- **Every place that goes out.** That is a file and its name, also in an archive, the name of a branch or tag, a message, and who made a commit.
+- **Keys.** `disclosure.keys` needs no list. It finds keys and tokens by the form that well-known services give them, private keys, and addresses with a password in them. `keys.py` has a row for each. A password that says it is one, such as `my-secret-pw`, is left alone. Name any other invented one, as in a guide, under `samples`.
+- **What nobody could read.** A push is refused for a file that is neither text nor an archive that opens, such as a picture, and for a text that holds a picture, a PDF or an archive in base64. Look at it yourself, what it says of its place and author too, and name it under `seen`:
+
+```toml
+[pack.disclosure.settings]
+seen = ["assets/**", "report.docx/word/media/*"]        # the second is in an archive
+```
 
 **The proof that somebody read it.** A program finds the terms on a list, and only a reader sees that a text gives something away. `readings` holds a push until each reader that `by` names has left a note on each commit, in git itself:
 
@@ -171,7 +187,8 @@ salt = { licence = "MIT", version = "*" }
 ```
 
 - The version in use is the one in `uv.lock`, `poetry.lock`, `Cargo.lock`, `package-lock.json` or `npm-shrinkwrap.json`, or a pin in a Python manifest: `soup==1.2.0`, or in Poetry's own tables also `soup = "1.2.0"`. Without a lock file, a manifest that asks for the package more than once has to pin it each time.
-- A lock file counts for the manifests in its own folder and in those below it. One that covers a project outside its folder does not count for that one.
+- A lock file counts for the manifests in its own folder and in those below it, but not for a requirements file, because pip reads no lock file: pin the versions there. One that covers a project outside its folder does not count for that one.
+- Nothing here compares a lock file with its manifest. After a change of the manifest, have the tool write the lock file again.
 - These lock files are refused, as nothing here reads them: `pdm.lock`, `Pipfile.lock`, `pylock.toml`, `pylock.*.toml`, `*.py.lock`, `yarn.lock`, `pnpm-lock.yaml`, `bun.lock` and `bun.lockb`. No other kind is noticed.
 - A package that comes from a git repository or another address goes by the address in the lock file. The version of one from git is the commit. An address in a manifest that names its commit or its file is recorded with `version = "*"`, as another commit or file is another address.
 - A folder in the repository that is a package too is compared only if `packages` names it.
@@ -205,7 +222,7 @@ Known limits:
 - `plans` holds each plan on its own, so keep a plan in one file. Two that divide the goals of one document between them are each told of the goals that the other covers.
 - `records.totals` knows lines such as "12 tests: 9 passed, 1 failed, 2 skipped". It leaves a line alone that goes on with a part of a kind it does not know. Neither `totals` nor `series` tells you that its pattern fits no line.
 - `licences.notices` finds a notice by the full name of its licence, such as "GNU General Public License", and not by "GPL" alone. It reads a licence tag to the end of its line or its comment, as SPDX does, so the tag holds the expression and nothing else. For a source file that cannot be read, `licences.notices` and `licences.imports` leave it to the run to name it.
-- `disclosure` finds the terms it is given, and cannot see that a text resembles something private. On a change it leaves a file that is no text to the run, which names it. On a push it searches each one and warns that a term can be missed, as in a picture or an archive. It refuses the few that nobody could read. `seen` names those that somebody has looked at. It hides the name of a file or a branch in which it finds a term, in all that the command prints. A file that had such a name before the change is not found, so another check may name it. An issue or a comment that was edited keeps its old text where it is hosted. Nothing here looks there, so give such a text to `--message`.
+- `disclosure` finds the terms it is given, and cannot see that a text resembles something private. It does not read what a picture shows, a PDF whose fonts number their own letters, nor other ways to encode a text, such as base32, UTF-7, uuencode, a cipher or letters in reverse. In base64 it takes a text of six letters or more, and four with a `=` at the end, and else a row of at least six bytes. `disclosure.keys` knows a password only in an address, and no key without a form of its own. On a change it leaves a file that is no text to the run, which names it and opens no archive, so only a push looks at everything. `seen` tells you nothing when such a file changes later: name single files where you can. It hides the name of a file or a branch in which it finds a term, in all that the command prints. A file that had such a name before the change is not found, so another check may name it. An issue or a comment that was edited keeps its old text where it is hosted. Nothing here looks there, so give such a text to `--message`.
 - `lifecycle-definition` refuses a file that could crash the run or stall it. It can be nested 50 deep and hold 250,000 signs once its aliases are written out, with 500 names in a mapping, 200 signs in a name and 20 in a number. A life cycle can have 200 steps, 1,000 transitions and 20 profiles. That is more than twice what agentic-lifecycle itself needs. It also refuses a mapping that takes in another with `<<`, and a `%TAG` directive. Each check names the first 100 problems of a file, and says when there are more. It reads versions 2 and 3 of agentic-lifecycle's format. The core rules on merging, `CR-09` to `CR-11`, came with version 3, and a life cycle that has a part of them needs them all. It knows the sign-off (0.3), the review and the merge (2.3.2 and 2.3.3, since version 3), the verification (2.4.1), the steps of a release (2.4.2, 3.1.1 and 3.1.2) and the watch (3.2.1 and 3.2.2) by the ids that the format gives them. In a text it takes only an id of three parts or more for a step, because 4.2 can be any number. It does not know which step was interrupted, so it follows no way past `RESUME`.
 - `git-safety` runs in the clone that pushes, so whoever skips the hook skips the check. It does not read an agent's shell commands yet (V6).
 - `readings` sees that a note is there, and not who left it or how well they read. `verify decide` looks for no notes, so `readings` ends there as "could not check": leave it out of the suites for an agent's messages.

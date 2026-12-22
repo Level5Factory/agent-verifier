@@ -6,8 +6,10 @@ import os
 import re
 import subprocess
 import time
+from collections import Counter
 from dataclasses import replace
 
+from agent_verifier.edge import archives
 from agent_verifier.match import matches
 from agent_verifier.model import Input, Part
 
@@ -16,6 +18,7 @@ LARGEST = 4 * 1024 * 1024               # a larger file is named as unread, not 
 SENT = 64 * 1024 * 1024                 # the same for a file that a push sends
 HELD = 16 * 1024 * 1024                 # of such files, how much one input holds, unless one file alone is larger
 COMMITS = 5000                          # that one input holds
+DEEP = 4                                # an archive in an archive is opened so often
 SUBMODULE = '160000'                    # git's mode for one
 ENCODING = 'working-tree-encoding'      # the attribute that makes git show another text than it keeps
 POINTER = re.compile(rb'version https://git-lfs\.\w+\.com/spec/v1\n(ext-\d-\w+ sha256:[0-9a-f]{64}\n)*'
@@ -43,6 +46,10 @@ class RepositoryError(RuntimeError):
 
 class Empty(ValueError):
     """There is nothing to look at. A check would find nothing in it and pass, though whatever was to write it may have failed."""
+
+
+class NoPush(Empty):
+    """Git named nothing that it would push."""
 
 
 def _run(root, *args, stdin=None, env=()):
@@ -303,13 +310,15 @@ def _rows(lines):
     """(local id, remote ref, remote id) from each line that git gives a pre-push hook. What comes before them is the local
     ref as somebody typed it, which can hold spaces."""
     rows = []
-    for line in filter(str.strip, lines):
+    for n, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
         fields = line.rstrip('\n').rsplit(' ', 3)
         if len(fields) != 4 or not all(re.fullmatch('[0-9a-f]{40,64}', x) for x in fields[1::2]):
-            raise RepositoryError('%r is not a line of a pre-push hook' % line.strip())
+            raise RepositoryError('line %d of standard input is not one of a pre-push hook' % n)       # it can name a branch that is private
         rows.append(tuple(fields[1:]))
     if not rows:
-        raise Empty('git named no ref to push: all is up to date, or git itself refuses each, as when a branch is behind')
+        raise NoPush('git named no ref to push: all is up to date, or git itself refuses each, as when a branch is behind')
     return rows
 
 
@@ -392,7 +401,8 @@ def _readings(data):
     its mark says, if it has one, and also as UTF-8, byte by byte, as UTF-16 in both orders, from the first byte and from the
     second, because it can follow other text, and as UTF-32 where all of it can be that."""
     marked = next((coding for mark, coding in MARKS if data.startswith(mark)), None)
-    text, out = None if marked or b'\0' in data else _decode(data), []         # text in UTF-16 can be good UTF-8 with zeros
+    # text in UTF-16 can be good UTF-8 with zeros, and a PDF can be packed in plain letters
+    text, out = None if marked or b'\0' in data or data.startswith(b'%PDF') else _decode(data), []
     if text is not None:
         return [('file', text)]
     if marked:
@@ -405,6 +415,26 @@ def _readings(data):
     if data.count(0) * 4 >= len(data):                  # each sign has a zero there
         out += [('data', data.decode(x, 'replace')) for x in ('utf-32-le', 'utf-32-be')]
     return list(dict.fromkeys(out))
+
+
+def _all_readings(path, data, room=None, deep=DEEP):
+    """(path, kind, text) for each way to read a file, and each file in it where it is an archive. Of an archive that was read to
+    its end, what it says of its files comes as a plain text, as nothing in it was left out."""
+    room, read = room or archives.Room(SENT), _readings(data)
+    yield from ((path, kind, text) for kind, text in read)
+    if read[0][0] == 'file' and len(read) == 1:
+        return
+    opened = archives.inside(data, room) if deep else None
+    if opened is None:
+        more = archives.pieces(data, room)
+        yield from [(path, 'data', more.decode('utf-8', LOOSE))] if more else ()
+        return
+    yield path, 'file', b'\n'.join(opened[0]).decode('utf-8', LOOSE)
+    names = Counter()
+    for name, inner in opened[1]:                       # a name can come twice, and each file counts by itself
+        names[name] += 1
+        again = ' (%d)' % names[name] if names[name] > 1 else ''
+        yield from _all_readings('%s/%s%s' % (path, _shown(name), again), inner, room, deep - 1)
 
 
 def _groups(changed, sizes, seen):
@@ -458,8 +488,9 @@ def _sent(root, refs, there, to, event):
                 if new and (new not in data or POINTER.fullmatch(data[new])):
                     unread.append(path)
                     continue
-                before = None if old is None else '\n'.join(text for x in old if x in data for _, text in _readings(data[x]))
-                parts += [Part(path, text, kind, before, commit) for kind, text in (_readings(data[new]) if new else [('file', '')])]
+                before = None if old is None else '\n'.join(text for x in old if x in data for _, _, text in _all_readings(path, data[x]))
+                parts += [Part(name, text, kind, before if name == path else before or '', commit)
+                          for name, kind, text in (_all_readings(path, data[new]) if new else [(path, 'file', '')])]
             yield Input('commits', tuple(parts), event=event, source=root, to=to, time_ns=time.time_ns(),
                         tree=frozenset(path for _, path, _, _ in group), unread=tuple(dict.fromkeys(unread)),
                         piece=len(batches) > 1 or len(groups) > 1)

@@ -11,11 +11,13 @@
 
 Exit codes: 0 pass; 1 a finding at the level enforce (or at --fail-on); 2 wrong use, or a configuration that cannot be
 used; 3 a check or the verifier itself could not finish, or no check looked at the input; 4 nothing was checked,
-because nothing is configured or the input is empty. Whoever holds something back until a pass must accept 0 alone.
+because nothing is configured or the input is empty. A pre-push hook in which git names nothing to push ends with 0, as git
+takes any other code for a failure. Whoever holds something back until a pass must accept 0 alone.
 For `decide`, 0 means that there is a decision, which may be deny, and with 2, 3 and 4 there is none."""
 import argparse
 import contextlib
 import os
+import stat
 import sys
 import traceback
 
@@ -76,6 +78,14 @@ def _say(text):
 def _nothing(why, form='text'):
     _say(output.nothing_as_json(why) if form == 'json' else 'nothing was checked: %s' % output.plain(why))
     return output.NOTHING
+
+
+def _handed_over(stream):
+    """Whether somebody else wrote the input. From a terminal or /dev/null, no lines are no word from git."""
+    try:
+        return not stat.S_ISCHR(os.fstat(stream.fileno()).st_mode)
+    except (AttributeError, OSError, ValueError):
+        return True
 
 
 def _pushed(args, suite, theirs):
@@ -193,7 +203,10 @@ def main(argv=None):
             return _nothing('there is no %s in %s' % (config.NAME, home), getattr(args, 'format', 'text'))
         return _run(args, conf) if args.command == 'run' else _test(args, conf)
     except repository.Empty as e:
-        return _nothing(str(e), args.format)
+        sends = isinstance(e, repository.NoPush) and _handed_over(sys.stdin)
+        if not (sends and args.quiet):
+            _nothing(str(e), args.format)
+        return output.PASSED if sends else output.NOTHING           # git takes any other code for a refusal
     except (config.ConfigError, ext.PackError, repository.RepositoryError, OSError, UnicodeDecodeError) as e:
         print('verify: %s' % output.plain(str(e)), file=sys.stderr)
         return output.MISUSED

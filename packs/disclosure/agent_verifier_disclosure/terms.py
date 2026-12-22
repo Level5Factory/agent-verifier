@@ -1,0 +1,252 @@
+"""The lists of terms, and where a text holds one."""
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from functools import cached_property, lru_cache
+
+from .reading import fold, folded_letters, letters, readings, strings
+
+PLAIN = re.compile(r'[\w \-/@#%&=~:;,<>!"\']+', re.A)     # a pattern that means just what it says, which is looked for much faster
+# where a word ends inside a longer one: get|Blue, HTTP|Blue, blue|2
+CASES = '(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])'
+TURN = '|(?-i:%s)|(?<=[0-9])(?=[a-z])|(?<=[a-z])(?=[0-9])' % CASES
+# a letter or a digit that goes on with a word. A script without capitals can stand right beside it, as in a Japanese text
+WORD = r'(?-i:[^\W_\u0590-\u109f\u1100-\u139f\u1400-\u1bff\u2e80-\ua63f\ua800-\uaaff\uabc0-\ufaff\ufb1d-\ufefe\uff66-\uffdc\U00020000-\U0003ffff])'         # not in any case: that would be slow to make
+# what can stand between two words of a term, but not the end of a sentence
+GAP = r'(?:[^\w.!?;]|_|[.!?](?!["\')\]]{0,3}\s)){0,60}?'
+ANY = r'[\W_]{0,60}?'
+PAIRS = re.compile('(?:[^\0]\0){3,}|(?:\0[^\0]){3,}')      # text in UTF-16, read as something else
+# what can divide a short word: a sign that joins two lines, or the end of one quoted part and the start of the next
+BREAK = r'''(?:[-\\=][ \t]*[\n\v][ \t#*/>|]*|["'`][\s+.,&\\]*["'`])?'''
+LIKE = {'0': 'o', '1': 'l', 'i': 'l', '3': 'e', '4': 'a', '5': 's', '7': 't'}           # digits that look like letters, and an i like an l
+ALIKE = str.maketrans(LIKE)
+SPELT = {ord(x): y for x, y in zip('äöüÄÖÜøØåÅ', 'ae oe ue Ae Oe Ue oe Oe aa Aa'.split(), strict=True)}
+TURNS, SPELLED, SPLIT, SURE = 5, 4, 8, 6        # how many letters a term needs to be found in a name such as getBlue; as B-l-u-e; split
+                                                # anywhere, and with digits for letters; and in data that is no text, in any spelling
+
+
+class Pattern:
+    """A regular expression among the terms."""
+
+    def __init__(self, which, pattern):
+        self.which = which
+        try:
+            self.made = re.compile(pattern, re.I | re.M)
+        except re.error as e:           # its message can quote the term
+            raise ValueError('%s is not a regular expression, from its sign %d on' % (which, (e.pos or 0) + 1)) from None
+        if self.made.search(''):
+            raise ValueError('%s matches an empty text, so it would match everything' % which)
+        self.needs = pattern.lower() if pattern.isascii() and PLAIN.fullmatch(pattern) else ''
+
+    def find(self, t):
+        for text in dict.fromkeys((t.text, t.one)):
+            # a pattern takes these for an i and an s, and `lower` does not
+            if self.needs in text.replace('\u0130', 'i').replace('\u0131', 'i').replace('\u017f', 's').lower():
+                yield text, self.made
+
+
+class Term:
+    """A term that means what it says: its words in any spelling, with any signs between them."""
+
+    def __init__(self, which, term):
+        self.which, self.term = which, term
+        shown = fold(term)
+        self.letters = letters(shown)
+        self.size = len(self.letters)
+        if self.size < SPELLED:                         # each sign of a very short one counts
+            self.words, self.ends = shown.lower().split(), ('', '')
+        else:
+            self.words = [x.lower() for x in re.split(r'[\W_]+|' + CASES, shown) if x]
+            self.ends = re.match(r'[@#$.~/\\]*', shown)[0], re.search(r'[+#]*$', shown)[0]
+        if not self.words:
+            raise ValueError('%s has no sign that can be seen' % which)
+        self.alike = self.letters.translate(ALIKE)
+        # a short word can be cut with a dot of its own, as in Dr. Wren
+        self.gap = ANY if re.search(r'[.!?;]\s', shown) or any(len(x) < 4 for x in self.words[:-1]) else GAP
+
+    def find(self, t):
+        if t.data and self.size < SURE:                 # among other bytes, a few letters come together by accident
+            if letters(self.term) in t.raw:
+                yield t.text, self.plain
+        elif self.letters in t.low or self.size >= SPLIT and self.alike in t.alike:
+            yield t.one, self.loose if t.data else self.made
+        if not self.term.isascii():                     # one form for all that look alike can miss a word in other letters
+            yield t.text, self.plain
+
+    @cached_property
+    def plain(self):
+        return re.compile(_whole(self.term, _sequence(map(re.escape, self.term.split()), ANY)), re.I)
+
+    @cached_property
+    def loose(self):
+        """In other data the next byte can look like a letter."""
+        return re.compile('|'.join(self.forms), re.I)
+
+    @cached_property
+    def made(self):
+        first, last = (self.ends[0] + self.words[0])[0], (self.words[-1] + self.ends[1])[-1]
+        return re.compile(_whole(first + last, '|'.join(self.forms), TURN if self.size >= TURNS else '', _like(first)), re.I)
+
+    @cached_property
+    def forms(self):
+        """The patterns for it, without what must be around."""
+        start, end = map(re.escape, self.ends)
+        if self.size >= SPLIT:
+            forms = [_sequence(map(_like, self.letters), self.gap)]
+        else:
+            forms = [_sequence(map(re.escape, self.words), self.gap)]
+        if SPELLED <= self.size < SPLIT:
+            forms += [_spelled(self.words), _sequence((BREAK.join(word) for word in self.words), self.gap)]
+        return [start + form + end for form in forms]
+
+
+def _like(sign):
+    """The pattern for a letter and for all that looks like it."""
+    sign = LIKE.get(sign, sign)
+    return '[%s%s]' % (sign, ''.join(k for k, v in LIKE.items() if v == sign)) if sign in LIKE.values() else re.escape(sign)
+
+
+def _sequence(parts, gap):
+    """Each at its first place after the one before it, for good: a long run of signs is then read only once."""
+    first, *more = parts
+    return first + ''.join(r'(?>%s%s)' % (gap, x) for x in more)
+
+
+def _spelled(words):
+    """The words with the same signs between all letters of a word: B-l-u-e."""
+    gaps = iter([r'(?P<gap>[\W_]{1,3})'])
+    return r'[\W_]{1,9}'.join(word[0] + ''.join(next(gaps, '(?P=gap)') + x for x in word[1:]) for word in words)
+
+
+def _whole(term, pattern, turn='', first=''):
+    """The pattern, but not inside a longer word. Where a script has no capitals, its words can stand side by side. To look at
+    the `first` sign before anything else makes it several times as fast."""
+    start, end = (x.isdigit() or x.lower() != x.upper() for x in (term[0], term[-1]))
+    return '(?=%s)' % (first or re.escape(term[0])) + r'(?:(?<!%s)%s)' % (WORD, turn) * start + '(?:%s)' % pattern + r'(?:(?!%s)%s)' % (WORD, turn) * end
+
+
+@dataclass
+class List:
+    """What one list asks."""
+    name: str
+    terms: list = field(default_factory=list)
+    zones: list = field(default_factory=list)
+    authors: list = field(default_factory=list)
+    homes: list = field(default_factory=list)
+
+    def holds(self, to):
+        """Whether the list holds for a push to this address: not where it names it as private, with the host or without."""
+        parts = address(to)
+        return not any(home == parts or home == parts[1:] and '.' not in home[0] for home in self.homes)
+
+
+def address(url):
+    """The parts of a repository's address, the same for https://me@git.example/a/b.git and git@git.example:a/b."""
+    return [p for p in re.split(r'[/:]+', re.sub(r'^(\w+://)?([^/@]*@)?|(\.git)?/*$', '', url.strip().lower())) if p]
+
+
+def read(name, lines):
+    """The list of these lines. ValueError when one cannot be used. It names the line and does not give its text."""
+    out = List(name)
+    for n, line in enumerate(lines, 1):
+        line, which = unicodedata.normalize('NFC', line.strip()), '%s, line %d' % (name, n)
+        if not line or line.startswith('#'):
+            continue
+        if re.match(r'\w+\s*=\s*\[', line):          # it would be a term that is never found
+            raise ValueError('%s is TOML, and a list is a plain text with one term on each line' % which)
+        line = re.sub('^[-*\u2022]\\s+', '', line)                  # as somebody writes a list
+        word, colon, rest = line.partition(':')
+        if not colon or word.lower() not in ('re', 'zone', 'author', 'private'):
+            word, rest = '', re.sub('[\\s,;]+$', '', line)
+            rest = rest[1:-1] if len(rest) > 2 and rest[0] + rest[-1] in ('""', "''", '``', '\u201c\u201d', '\u201e\u201c') else rest
+        word, rest = word.lower(), rest.strip()
+        if not rest:
+            raise ValueError('%s is empty after %s:' % (which, word))
+        if re.search(r'\s#', rest):     # it would become a part of the term, which then is never found
+            raise ValueError('%s has a comment at its end: give that a line of its own, and write [#] in a pattern' % which)
+        if word == 'zone':
+            out.zones.append(rest)
+        elif word == 'author':
+            try:
+                out.authors.append(re.compile(rest, re.I))
+            except re.error:
+                raise ValueError('%s is not a regular expression' % which) from None
+        elif word == 'private':
+            out.homes.append(address(rest))
+            if len(out.homes[-1]) < 2:
+                raise ValueError('%s needs an owner and a name, such as kitchen/recipes' % which)
+        elif word == 're':
+            out.terms.append(Pattern(which, rest))
+        elif re.search(r';\s|\t', rest):
+            raise ValueError('%s holds more than one term: give each a line of its own' % which)
+        else:                                           # and as those write it who lack the letters
+            out.terms += [Term(which, x) for x in dict.fromkeys((rest, rest.translate(SPELT)))]
+    if lines and not (out.terms or out.zones or out.authors):
+        raise ValueError('%s asks for nothing' % name)
+    return out
+
+
+def even(text):
+    """The text in one form, whatever editor wrote it: no mark at the start, no zero beside each letter, plain line ends, and
+    each letter as one sign."""
+    if '\0' in text:
+        text = PAIRS.sub(lambda m: '\0%s\0' % m.group().replace('\0', ''), text)
+    return unicodedata.normalize('NFC', re.sub('\r\n?', '\n', text.removeprefix('\ufeff')))
+
+
+class Reading:
+    """One reading of a text, with what the search needs of it. `one` is the text in one spelling."""
+
+    def __init__(self, text, kind='text', lines=None):
+        self.text, self.lines, self.data, self.sealed = text, lines, kind == 'data', lines if kind == 'sealed' else ()
+        self.low = folded_letters(text)
+
+    @cached_property
+    def one(self):
+        return fold(self.text)
+
+    @cached_property
+    def alike(self):
+        return self.low.translate(ALIKE)
+
+    @cached_property
+    def raw(self):
+        return self.low if self.text.isascii() else letters(self.text)
+
+    def places(self, text, matches):
+        """(first line, last line, the words) for each match in a form of this reading, once for a line."""
+        line, at, done = 1, 0, -1
+        for m in matches:
+            if m.end() <= done:                         # the same line again
+                continue
+            line, at, more = line + text.count('\n', at, m.start()), m.start(), m.group().count('\n')
+            end = text.find('\n', m.end())
+            done = -1 if more else end if end >= 0 else len(text)
+            first, last = (line, line + more) if self.lines is None else (self.lines[line - 1][0], self.lines[line + more - 1][1])
+            yield first, last, m.group()
+
+
+def read_as(text, data=False):
+    """The readings of an even text, or of what is no text."""
+    return _read_as(text, data) if len(text) < 10_000 else _read_as.__wrapped__(text, data)
+
+
+@lru_cache(maxsize=64)                                  # the same names come again and again
+def _read_as(text, data):
+    if not data:
+        return [Reading(*x) for x in readings(text)]
+    plain, at = strings(text)
+    return [Reading(text, 'data'), *(Reading(some, 'data', at if lines is None else [(at[a - 1][0], at[b - 1][1]) for a, b in lines])
+                                     for some, _, lines in readings(plain) if some)]
+
+
+def hits(read, lists):
+    """(first line, last line, which term, its text) for each place in the readings of a text where a term is; once for a line."""
+    seen = set()
+    for t in read:
+        for term in (term for x in lists for term in x.terms):
+            for text, made in term.find(t):
+                for first, last, words in t.places(text, made.finditer(text)):
+                    if (term, first) not in seen:
+                        seen.add((term, first))
+                        yield first, last, term.which, words

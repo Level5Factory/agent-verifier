@@ -1,18 +1,26 @@
 """The edge, against real git repositories, and the command from end to end."""
+import bz2
 import contextlib
+import gzip
 import io
 import json
+import lzma
 import os
 import re
 import stat
 import subprocess
 import sys
+import tarfile
+import time
+import zipfile
+import zlib
+from dataclasses import replace
 
 import pytest
 
 from agent_verifier import Check, Finding, cli, compose, config
 from agent_verifier import when as when_
-from agent_verifier.edge import repository
+from agent_verifier.edge import archives, repository
 
 ZERO, GONE = '0' * 40, 'ab' * 20
 
@@ -435,7 +443,6 @@ def test_an_empty_input_is_not_a_pass(run, repo, tmp_path):
     repo.git('checkout', '-q', 'main')
     for args, why in ((('--message', '-'), 'the text from standard input is empty'),
                       (('--message', subject, '-'), 'the text from standard input is empty'),
-                      (('--push',), 'git named no ref to push'),
                       ((), 'the branch main adds no file and no commit to main')):
         for stdin in ('', ' \n'):
             code, out = run('run', 'x', *args, stdin=stdin)
@@ -759,6 +766,152 @@ def test_a_tag_that_leads_to_no_commit_does_not_pass_for_read(shop):
     (shop.path / '.git' / 'refs' / 'tags' / 'gone').write_text(GONE + '\n')
     with pytest.raises(repository.RepositoryError):
         list(repository.history(str(shop.path)))
+
+
+def _packed(kind, *files):
+    """An archive of these files, as (name, bytes)."""
+    out = io.BytesIO()
+    if kind == 'zip':
+        with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+            z.comment = b'Menus'
+            for name, data in files:
+                z.writestr(name, data)
+        return out.getvalue()
+    with tarfile.open(fileobj=out, mode='w') as t:
+        for name, data in files:
+            about = tarfile.TarInfo(name)
+            about.size, about.uname = len(data), 'cook'
+            t.addfile(about, io.BytesIO(data))
+    return out.getvalue()
+
+
+MENU = ('menu.md', b'Leek soup')
+
+
+@pytest.mark.parametrize(('name', 'data', 'inside'), [
+    ('a.zip', _packed('zip', MENU), {'a.zip/menu.md': 'Leek soup'}), ('a.tar', _packed('tar', MENU), {'a.tar/menu.md': 'Leek soup'}),
+    *(('a.tar.x', pack(_packed('tar', MENU)), {'a.tar.x/content/menu.md': 'Leek soup'}) for pack in (gzip.compress, bz2.compress, lzma.compress)),
+    *(('a.gz', pack(b'Leek ') + pack(b'soup') + bytes(4), {'a.gz/content': 'Leek soup'}) for pack in (gzip.compress, bz2.compress, lzma.compress)),
+    ('a.zip', _packed('zip', ('b/', b'Salt'), ('c/', b''), MENU), {'a.zip/b/': 'Salt', 'a.zip/menu.md': 'Leek soup'}),
+    ('a.zip', _packed('zip', ('b.zip', _packed('zip', MENU))), {'a.zip/b.zip/menu.md': 'Leek soup'})])
+def test_an_archive_is_opened(shop, name, data, inside):
+    commits = []
+    for some in (data, _packed('zip', MENU, ('salt.md', b'Salt'))):
+        shop.write(name, some)
+        commits.append(shop.commit('Add'))
+    first, later = ({p.name: p for i in sent(shop, MAIN) for p in i.parts if p.kind == 'file' and p.commit == at} for at in commits)
+    assert name in first and {k: (first[k].text, first[k].before) for k in inside} == {k: (text, '') for k, text in inside.items()}
+    assert later[name + '/salt.md'].text == 'Salt' and 'Leek soup' in later[name + '/menu.md'].before and later[name].text == 'Menus\nmenu.md\n\nsalt.md\n'
+
+
+def _taken_out():
+    """An archive that no longer lists its first file, though the file is still in it."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as z:
+        z.writestr('salt.md', b'Salt' * 40)
+        z.writestr(*MENU)
+        del z.filelist[0]
+    return out.getvalue()
+
+
+@pytest.mark.parametrize('data', [
+    _taken_out(), _packed('zip', MENU) * 2, _packed('zip', MENU) + bytes(99), _packed('tar', MENU) * 2, _packed('tar', MENU).replace(b'menu.md', b'menu.mx'),
+    *(pack(b'Leek soup') + b'Salt' for pack in (gzip.compress, bz2.compress, lzma.compress)), bz2.compress(b'Leek soup')[:-9], lzma.compress(b'Leek soup')[:-9],
+    _packed('zip', MENU)[:-9], gzip.compress(b'Leek soup')[:-9], _packed('zip', ('a', bytes(40_000))), gzip.compress(bytes(40_000)), b'PK\3\4\0', b'\x1f\x8b\0',
+    re.sub(b'(PK\1\2.{4}).', b'\\1\1', _packed('zip', ('b', b'x')), flags=re.S)])
+def test_an_archive_that_cannot_be_read_to_its_end_is_no_plain_file(shop, monkeypatch, data):
+    monkeypatch.setattr(repository, 'SENT', 30_000)
+    shop.write('a.x', data)
+    shop.commit('Add')
+    assert {p.kind for i in sent(shop, MAIN) for p in i.parts if p.name.startswith('a.x')} == {'data'}
+
+
+def test_two_files_of_one_name_in_an_archive_count_each(shop):
+    shop.write('a.tar', _packed('tar', ('logo', b'\0\xff'), ('logo', b'Leek')))
+    shop.write('b.pdf', b'%PDF-1.4 in plain letters')
+    shop.commit('Add')
+    assert {(p.name, p.kind) for i in sent(shop, MAIN) for p in i.parts if p.name[0] in 'ab' and p.kind in ('file', 'data')} == {
+        ('a.tar', 'data'), ('a.tar', 'file'), ('a.tar/logo', 'data'), ('a.tar/logo (2)', 'file'), ('b.pdf', 'data')}
+
+
+def test_nothing_says_what_an_archive_or_a_line_of_a_hook_holds(shop, recwarn):
+    data = _packed('zip', ('salt.md', b'Salt'))
+    at, end = data.index(b'PK\1\2'), data.index(b'PK\5\6')
+    entry, last = data[at:end], bytearray(data[end:])
+    last[8:12], last[12:16] = b'\2\0\2\0', (2 * len(entry)).to_bytes(4, 'little')       # it lists its file twice
+    archives.inside(data[:at] + 2 * entry + bytes(last), archives.Room(99))
+    assert not recwarn.list
+    with pytest.raises(repository.RepositoryError, match='line 2 of standard input') as e:
+        repository.push(str(shop.path), ['', 'refs/heads/salt x y'])
+    assert 'salt' not in str(e.value)
+
+
+@pytest.mark.parametrize('kind', ['zip', 'tar'])
+def test_an_archive_of_too_many_files_is_no_plain_file(monkeypatch, kind):
+    monkeypatch.setattr(archives, 'MANY', 2)
+    few, many = (archives.inside(_packed(kind, *((str(n), b'') for n in range(size))), archives.Room(9)) for size in (2, 20))
+    assert [name for name, _ in few[1]] == ['0', '1'] and many is None
+
+
+def test_an_archive_is_not_opened_for_ever(shop):
+    data = b'Leek'
+    for n in range(7):
+        data = _packed('zip', ('%d.zip' % n, data))
+    shop.write('a.zip', data)
+    shop.commit('Add')
+    parts = [p for i in sent(shop, MAIN) for p in i.parts if p.name.startswith('a.zip')]
+    assert {p.name for p in parts} - {p.name for p in parts if p.kind == 'file'} == {'a.zip/6.zip/5.zip/4.zip/3.zip'}
+
+
+def test_a_note_in_a_picture_is_read(shop):
+    shop.write('pie.png', b'\x89PNG\0\xff' + b'zTXtAuthor\0\0' + zlib.compress(b'A Cook') + b'\0x\x9cIDAT' + zlib.compress(b'Leek') + b'\xff')
+    shop.commit('Add')
+    assert any('A Cook\nLeek\n' in p.text for i in sent(shop, MAIN) for p in i.parts if p.kind == 'data')
+
+
+def test_a_small_file_that_holds_much_costs_little(shop):
+    start = time.perf_counter()
+    for data in (gzip.compress(bytes(300_000_000)), zlib.compress(bytes(300_000_000)) * 9, zlib.compress(b'x') * 200_000):
+        assert sum(len(text) for _, _, text in repository._all_readings('a', b'\0' + data if data[:1] == b'x' else data)) < 2.5 * repository.SENT
+    assert time.perf_counter() - start < 20
+
+
+ODD = {'color.ui': 'always', 'color.diff': 'always', 'column.ui': 'always', 'core.quotePath': 'true', 'core.abbrev': '7', 'log.showSignature': 'true', 'log.decorate': 'full',
+       'format.pretty': 'oneline', 'log.date': 'relative', 'log.diffMerges': 'first-parent', 'i18n.logOutputEncoding': 'latin-1', 'diff.renames': 'copies', 'diff.noprefix': 'true',
+       'diff.external': 'true', 'diff.ignoreSubmodules': 'all', 'diff.relative': 'true', 'diff.submodule': 'log', 'diff.wordRegex': '.', 'diff.context': '0', 'diff.statGraphWidth': '9',
+       'core.pager': 'false', 'core.whitespace': 'cr-at-eol', 'tag.sort': '-refname', 'branch.sort': '-refname', 'log.follow': 'true', 'log.showRoot': 'false', 'log.mailmap': 'true',
+       'notes.displayRef': 'refs/notes/*', 'core.notesRef': 'refs/notes/x', 'core.autocrlf': 'true', 'core.ignoreCase': 'true', 'core.precomposeUnicode': 'true', 'log.excludeDecoration': '*'}
+
+
+def test_no_setting_of_git_changes_what_is_read(shop, monkeypatch):
+    shop.commit('Caf\xe9', **{'caf\xe9_md': 'Leek\nSalt\n'})
+    shop.git('checkout', '-q', '-b', 'lunch')
+    shop.git('mv', 'soup.md', 'stew.md')
+    shop.commit('Move', new_md='Rice\n')
+    shop.git('tag', '-am', 'One', 'v1')
+
+    def seen():
+        push = sent(shop, MAIN, ('lunch', 'refs/heads/lunch'), ('v1', 'refs/tags/v1'))
+        return [replace(i, time_ns=0) for i in (*push, *repository.history(str(shop.path)), repository.change(str(shop.path)), repository.repository(str(shop.path)))]
+    before = seen()
+    for name, value in ODD.items():
+        shop.git('config', name, value)
+    for name, value in {'GIT_DIFF_OPTS': '-u0', 'GIT_EXTERNAL_DIFF': 'true', 'GIT_PAGER': 'false', 'GIT_LITERAL_PATHSPECS': '1', 'LC_ALL': 'C'}.items():
+        monkeypatch.setenv(name, value)
+    assert seen() == before
+
+
+def test_a_push_of_nothing_ends_well(run, repo, tmp_path):
+    for stdin in ('', '\n'):
+        code, out = run('run', 'x', '--push', stdin=stdin)
+        assert code == 0 and 'nothing was checked: git named no ref to push' in out
+        assert json.loads(run('run', 'x', '--push', '--format', 'json', stdin=stdin)[1])['outcome'] == 'nothing'
+        assert run('run', 'x', '--push', '--quiet', stdin=stdin) == (0, '')
+        assert run('run', 'nowhere', '--push', stdin=stdin)[0] == 4                     # no check is set up
+    with open(os.devnull) as nobody:                    # git's hook hands over a pipe, so nobody asked git
+        r = subprocess.run([sys.executable, '-m', 'agent_verifier', '--root', str(repo.path), 'run', 'x', '--push'], stdin=nobody, capture_output=True, text=True,
+                           env={**os.environ, 'PYTHONPATH': os.path.dirname(os.path.dirname(repository.__file__)) + '/..'})
+    assert r.returncode == 4 and 'nothing was checked' in r.stdout
 
 
 def test_what_is_no_plain_file(shop, monkeypatch):
