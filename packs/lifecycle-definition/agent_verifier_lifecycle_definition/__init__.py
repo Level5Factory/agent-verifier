@@ -51,7 +51,8 @@ DEEPEST, LARGEST = 50, 250_000           # levels, and signs with every alias wr
 WIDEST, LONGEST_NAME = 500, 200          # names in one mapping, and signs in a name
 LONGEST_NUMBER = 20                      # signs
 STEPS, TRANSITIONS, PROFILES = 200, 1_000, 20
-MOST = 100                               # problems that one check names in one file
+MOST, LONGEST_PROBLEM = 100, 500         # problems that one check names in one file, and signs in each
+TAG = re.compile("(?:^|[\r\n\x85\u2028\u2029])\ufeff?%TAG")           # after any end of a line that YAML knows
 
 
 def steps_in_order(doc):
@@ -161,7 +162,7 @@ def next_steps(step, inside, end):
     for transition in step.get("transitions", []):
         if (transition["to"] == end or transition["to"] in inside) and not (passed and transition.get("gate") is None):
             targets.append(transition["to"])
-            passed = passed or transition["when"] == "gate_passed"
+            passed = passed or (transition["when"] == "gate_passed" and transition.get("gate") is None)
     return targets
 
 
@@ -190,6 +191,8 @@ def check_flow(doc, steps):
             gate = transition.get("gate")
             if gate not in {None, "failed", "any"}:
                 yield f"{step_id}: a transition's gate can only be 'failed' or 'any'"
+            if gate is not None and transition["when"] == "gate_passed":
+                yield f"{step_id}: a transition that needs a passed gate says that its gate is '{gate}'"
             if gate == "any" and "runs_until" not in step:
                 yield f"{step_id}: only a step with runs_until may move on without its gate"
             back = order.index(transition["to"]) <= order.index(step_id) if transition["to"] in steps else False
@@ -505,14 +508,15 @@ def hold_to_bounds(events):
         elif isinstance(event, yaml.CollectionStartEvent):
             open_now.append([total, event.anchor, 0])
             known.pop(event.anchor, None)
-            total += 1
+            total += 1 + len(event.tag or "")
         elif isinstance(event, yaml.CollectionEndEvent):
             start, anchor, inner = open_now.pop()
             levels = inner + 1
             known[anchor] = total - start, levels
         elif isinstance(event, yaml.ScalarEvent):
-            known[event.anchor] = len(event.value) + 1, 0
-            total += len(event.value) + 1
+            length = len(event.value) + 1 + len(event.tag or "")
+            known[event.anchor] = length, 0
+            total += length
         elif isinstance(event, yaml.AliasEvent):
             if event.anchor not in known:
                 raise ValueError(f"the alias *{event.anchor} stands for nothing, or for something that it is a part of")
@@ -529,6 +533,8 @@ def hold_to_bounds(events):
 @lru_cache(maxsize=2)                   # a life cycle and a record: every check here reads the same, and changes nothing in it
 def read_once(text):
     """The YAML in a text, and why it cannot be read. A failure is remembered too: it can take as long as a success."""
+    if TAG.search(text):                # one sets a prefix of any length for tags of a few signs, and many of them take very long
+        return None, "it has a %TAG directive, which is not read here"
     try:
         hold_to_bounds(yaml.parse(text, SafeLoader))
         loader = UniqueKeyLoader(text)
@@ -559,13 +565,15 @@ def checks(s):
 
     def found(rule, part, problems):
         """The problems as findings. A file that is not laid out as the format says is one more finding."""
+        whys = []
         try:
-            whys = list(islice(problems(), MOST + 1))
-            if len(whys) > MOST:
-                whys[MOST] = f"there are more problems than these {MOST}"
-            return [Finding(rule, part.name, why) for why in whys]
+            for why in islice(problems(), MOST + 1):
+                whys.append(why)
         except SHAPE as e:
-            return [Finding(rule, part.name, f"not laid out as expected ({type(e).__name__}: {e})")]
+            whys.append(f"not laid out as expected ({type(e).__name__}: {e})")
+        if len(whys) > MOST:
+            whys[MOST] = f"there are more problems than these {MOST}"
+        return [Finding(rule, part.name, why if len(why) <= LONGEST_PROBLEM else why[:LONGEST_PROBLEM] + "...") for why in whys]
 
     def named(i, patterns):
         """The files of these names. A deleted one has no text and is not in the tree."""

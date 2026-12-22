@@ -79,6 +79,7 @@ def put(target, key, value):
 
 
 GO_ON = {"when": "gate_passed"}
+CONTRADICTORY = [{"when": "x", "to": "2.3.1"}, {"when": "x", "to": "2.1.2"}, {**GO_ON, "gate": "failed", "to": "2.1.1"}, {**GO_ON, "to": "2.4.2"}]
 LIFECYCLE_FAULTS = {
     # Steps
     "step 4.2 is defined twice": lambda d: put(step(d, "4.1"), "id", "4.2"),
@@ -107,6 +108,9 @@ LIFECYCLE_FAULTS = {
     "2.4.1: a failed gate leads forward to 2.4.2": lambda d: step(d, "2.4.1")["transitions"].insert(0, {"gate": "failed", "when": "x", "to": "2.4.2"}),
     "3.1.2 can be reached without passing 2.4.1 (CR-03) ": lambda d: put(
         step(d, "3.2.2"), "transitions", [{**GO_ON, "to": "4.1"}, {"gate": "failed", "when": "x", "to": "3.1.2"}]),
+    "2.1.1: a transition that needs a passed gate says that its gate is 'failed'": lambda d: put(step(d, "2.1.1"), "transitions", CONTRADICTORY),
+    "3.2.1: a transition that needs a passed gate says that its gate is 'any'": lambda d: put(step(d, "3.2.1")["transitions"][0], "when", "gate_passed"),
+    "profile full: 2.4.2 can be reached without passing 2.4.1 (CR-03) ": lambda d: put(step(d, "2.1.1"), "transitions", CONTRADICTORY),
     "2.2.2: has no transition for a passed gate": lambda d: put(step(d, "2.2.2"), "transitions", [{"gate": "failed", "when": "x", "to": "2.2.1"}]),
     # Core rules
     "profile development_and_operations: 3.1.1 can be reached without passing 2.4.1 (CR-03)": lambda d: put(
@@ -345,6 +349,32 @@ def test_the_limits_of_a_text(fits, does_not):
 @pytest.mark.parametrize('text', ['a: 2001-01-01 00:00:00 +99:00\n', 'a: 2001-13-01\n', 'a: !!int ""\n', 'a: !!timestamp x\n', 'a: !!map x\n'])
 def test_what_pyyaml_trips_over_is_a_finding(text):
     assert found(text) and all('not laid out as expected (ValueError' in why for why in found(text))
+
+
+@pytest.mark.parametrize('text', [
+    '%%TAG !e! tag:%s\n---\n%s' % ('a' * 150_000, '- !e!a\n' * 21_000), ''.join('%%TAG !e%d! a\n' % n for n in range(200_000)) + '--- a\n',
+    '# a\r%TAG !e! a\r--- a\r', '# a\u2028%TAG !e! a\n--- a\n', '\ufeff%TAG !e! a\n--- a\n'], ids=range(5))
+def test_a_tag_directive_is_refused_before_it_is_read(text):
+    start = time.perf_counter()
+    assert all('it has a %TAG directive' in why for why in found(text)) and found(text)
+    assert time.perf_counter() - start < 1
+
+
+def test_the_signs_of_a_tag_count():
+    for text in ('!<%s> a' % ('t' * 250_000), '!<%s> [a]' % ('t' * 250_000)):
+        assert all('longer than 250000 signs' in why for why in found(text))
+
+
+def test_what_was_found_before_the_layout_breaks_is_kept(doc):
+    step(doc, "0.1").pop("exit_gate")
+    step(doc, "4.2").pop("estimates")
+    problems = found(doc)
+    assert problems == ["0.1: has no exit gate", "not laid out as expected (KeyError: 'estimates')"]
+
+
+def test_a_long_problem_is_cut_short(doc):
+    step(doc, "2.2.2")["transitions"].append({"gate": "failed", "when": "x", "to": "9" * 1_000})
+    assert "2.2.2: transition to unknown step " + "9" * 466 + "..." in found(doc)
 
 
 def test_a_mapping_that_takes_in_another_is_refused():
