@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "pages": {
     "/openwiki/components/core.md": {
-      "pageVersion": "sha256:17cc0aedf8e2033fa7b4e551ea132a91dbdd6b2ae490b6a9d4e3e356c2c70764",
+      "pageVersion": "sha256:75d5a1c9a242f45d46670cd9885641dcd8328cd1ee61e66e9c20da30b902aaad",
       "completedBy": "coding-agent/openwiki-0.11.0",
-      "completedRunId": "59207794-665e-4aa3-a77a-ac25454942a2",
-      "gitHead": "d396b4c17b4ef1a0338d1f1e7d902f7cf260715e",
-      "sourceFingerprint": "sha256:d4dc25de1a89dd31f3a513d30f02edb26f2c4c56080bde3b8bbf2836f7ee13a9"
+      "completedRunId": "28b22d20-f0e1-4bd7-b239-ad8c9b420ea8",
+      "gitHead": "1cf4a108dc40ac520618c8c05f70a7fe1d565bb6",
+      "sourceFingerprint": "sha256:72ec3aa36c056f7c561d5ee8212786913a38365c8a5b965b9c34b3862832a7c2"
     },
     "/openwiki/components/inputs.md": {
       "pageVersion": "sha256:953b2e775e0d05f431be17c07baf3d8f94b534f01025422b7ceb57b0a74ad66d",
