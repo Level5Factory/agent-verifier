@@ -1,0 +1,210 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:d1b443c9d76871e53f26ba5b42b08f92c33e71247c4e10df486a88f2896ea312",
+  "claims": [
+    {
+      "id": "claim_7df735b1ab9a4af1b262280a2a32114f",
+      "statement": "A change holds each changed file with the text it replaces, each commit message and the branch's name; the files that match needs and have not changed are kept apart.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L204-L236",
+          "version": "repo-lines-v1:sha256:e69bb19a4c1130a497ddb5021e8c15034427531ee8e42013c22e5a65259049be:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUwMzc2ZDMxM2NiODUxYWU5YTE5Y2ZhYTFmODBjY2U5N2JlNDllYTlmNjVlNmE4MDRlOTU2NzFhYjEyMGUyYWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxNzExZTI4ZTQ4Nzg1NzcxNjk3YTc1ODNhNmFmY2Q4OWNkYmJjMTRjNTZkOTNiNWIxMzhjZmI1ZmNiMWZkNDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEwYzhlNWU3MzA0ZjMwZTBjM2IxNTRkMjc3OTRhZTdlYzEwMjhjNjZjMTM5MDAyZjdhYzg0YmVhYjEwODdjODYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFlNjkxY2JhOTVkMTc0YzhkOTg4ODhiOTRjYjEyYTMzMDU5ZjBjZDU2NjYzMmI3OTkyNGU4N2M0ZGUxMTRiYmYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6b62776f15a94d25af25f99fa822b704",
+      "statement": "The whole repository is one part per text file, without the text that it replaces.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L193-L201",
+          "version": "repo-lines-v1:sha256:47fd724de935b0ac933f28b25e6f839306df12e08ae90fd416266ae648312495:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGUxZjgzYTU4MDUwYzY0OGExMDE2ODk5NDBhNWY4NTUyNzQ2ZmVkMjYwNzUxMjQzNzA3NmQ4MTc1ZGQ0YzYwYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzE0ZjAxOTViZDdmY2E0MDEyNTM4MWM3YmY2M2VkYzIxNDIyZjQyNDNlMTNhYzNiNGY4OGFjNTJhYzBiYzdiZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTcyOTAzNTczNjY0ZmUxZWMzZjg2MmUwNzJkMzUwMzk2YjI1MGQ4NmVkYzdlYzdkMzcwN2MwMmY3ZmJiYmM0YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2ZlZTYwMzQwMzE4YmVkMzQ3M2I4ZThkMTA4MTYwZWFmMmVjNDJhMzZjZGMzNjE5MjkzYzFkMGEzNTQ3NGJmMyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_27b7abf09a6b436eb736d3bc2360b860",
+      "statement": "A push is one part per remote ref, whose text is created, updated, forced, deleted or unknown, and one part per root commit.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L253-L280",
+          "version": "repo-lines-v1:sha256:3705cb4b39641c0c0c7e4e39487d60a155715b48840ec2deaacc56678ef26990:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljYjljYWUzNjBhN2VhOGE4NzMxNzk3NzZlZmI4NzQ2NTk0Y2FmMzk3YjJkNGE4ZTE1YjFiY2E3YjZkYTY4MDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIzZWJiNDY0MDk1N2RmYzg4NGU4MjYxMDhhMGNkODlkYTMyMGZhODU5ZWZmOWM0YTkzODI3YmJlNzI0OTNlZDUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU0ZDNjYTU5NjU1OGI5NThmZDBmMGE4NDUwMTg2NjhmMjgxNGUwYzJiMmI4YzNhZjExOWQzMGI2NmNiM2IwMjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d1851604409f4e37aa7a321a814b8cae",
+      "statement": "A message is one part per file, and - reads the standard input.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L239-L250",
+          "version": "repo-lines-v1:sha256:b5825c7980a58d7190cbe0257a3e670e044be55efb15feedfc7ce87ebdbd8bee:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU4NTA4OGI2MjdhMjc0OGVlNjY5ZjU0MzBjNWViODYzMWRhZGJhODZjMDgxNDRjZGE0MTQwNGZlNzBhYTg1ZDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBiZDQxOWUzM2M5OGFlZjgxYmQyZjEzOWQ1MDBhNTBlZjdmYmE3NTA1MDcxYjcwM2Y4ZWJhMGJjNDcxNmZlNGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdiYjgzMTBjMmMxZmU2MWJlYzFmOWNlOGUwNWU2M2M4OWFlZDU1ZTM3YzI1NTFhNTBlM2ZmNmYzYTNhMzBjMWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM1ODFkMmExZGRiZmYxMTUxMjBmNGZmMjg0NTYzMmFiMGYzYjQ4ODk5ODkyYTFhMDc1MzQ5MWY0MzRjODgwNDIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_36b2dc7d71ac452499d3f3633a1add4c",
+      "statement": "The tree holds the path of each file that git tracks or would add and of each folder that holds one, and unread names the files that could not be read, so that a check can tell absent from not looked at.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L130-L149",
+          "version": "repo-lines-v1:sha256:da5fc682bc7aeaa7b999d4a998d8b329e6e37f60f837b19ad0356defd7fc7348:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY4OTZmYWNiMDBiNzdiODc2NWVhYjQwMjliZDlkOTYyNDVkOTJkMmQzYzk5OTE1YmRlMDA0NjMyN2Q2ZjNkNTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE2NWQ2MzJiYzA0YTE4ZWUxMDI2NTkwMGY3Y2Y3MzIxN2EwMGIyMzNmZWE0ZWQwMGViY2Q1ZTkzZjIxMDZkNzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMwMzg3MGUwYTQ3ODVkMGJhZGFmNmZkYWQ5NzUzOTk4MmIwZmRhNzBhNWQxMTExMGViYjk1ZTEzYmU5NGQ1NzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ1NTJiZDYzMThiNjE0NTM0ODE5ZTVhNTFmNzFhZjdhZDhjYTA4NzAxOTQwMTcwMzRkY2E1NTE5ZTllOTJkNDkifQ"
+        },
+        {
+          "resource": "repo://src/agent_verifier/model.py#L30-L35",
+          "version": "repo-lines-v1:sha256:7b665f4cc8b5597df2bae1b6f17912e50862ef66e2b820c4961b7f859e64ec38:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjk1YjhmOWU2ODgzYjg4ZmFhNDMyN2VkMDI4MWJjZDY5ZjEyZGE2M2Y5N2M0MjAzODdjMTEzNzMyYTU2ZTA2NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWNkOTg4YmQ4NzQ0ZmQ0NjBiY2ExMDdmNjM3YzA4YTM5MDE3ZjY0YWFhNTM3Y2Q5NTc5ODZjYjI1ZDE2ZjZjZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWE4YjljYzBmYmZkZTZjZmUwZGI2MWUxMGM4YWZhOTM3ODg0OTFlNjllZWJkZGEyMmQ1ZmM5ZTM4OTE4M2UzNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGQyMjM1MDQ4ZTRjNzQyNzk1OTM0NjVmMGViODRiZmMxNTlkZjBhOGE0MDNlNDFiN2U4NzhmZDczODYzZGU4NiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_30db1811148f483b8fc50226d892483f",
+      "statement": "A change and the whole repository are read as they stand in the checkout: the base is compared with the working tree and with the index, not with the last commit.",
+      "evidence": [
+        {
+          "resource": "repo://docs/PACKS.md#L45-L45",
+          "version": "repo-lines-v1:sha256:86223b1db24059bfccb63fdfffa9b96ff43c558c75ab6e80323011bed22e154e:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODYyMjNiMWRiMjQwNTliZmNjYjYzZmRmZmZhOWI5NmZmNDNjNTU4Yzc1YWI2ZTgwMzIzMDExYmVkMjJlMTU0ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODYyMjNiMWRiMjQwNTliZmNjYjYzZmRmZmZhOWI5NmZmNDNjNTU4Yzc1YWI2ZTgwMzIzMDExYmVkMjJlMTU0ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjAzMDkyY2Y0YmVlOGQ1ZTkwYmJkYTYyNjJkNjNiNWQwMTRmYWUyMzI2MTE0MGViZmNiYmJmMGYzMmFlMTU1YyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTdlNDYyMzAwNzhmNzdjMjQyMjcxOTg2YTI4YTcyNTU1M2M3MDI3ZjU5OGE2ZWY1M2RlMTM3ZGY4OTBhZDE1ZSJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L130-L149",
+          "version": "repo-lines-v1:sha256:da5fc682bc7aeaa7b999d4a998d8b329e6e37f60f837b19ad0356defd7fc7348:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY4OTZmYWNiMDBiNzdiODc2NWVhYjQwMjliZDlkOTYyNDVkOTJkMmQzYzk5OTE1YmRlMDA0NjMyN2Q2ZjNkNTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE2NWQ2MzJiYzA0YTE4ZWUxMDI2NTkwMGY3Y2Y3MzIxN2EwMGIyMzNmZWE0ZWQwMGViY2Q1ZTkzZjIxMDZkNzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMwMzg3MGUwYTQ3ODVkMGJhZGFmNmZkYWQ5NzUzOTk4MmIwZmRhNzBhNWQxMTExMGViYjk1ZTEzYmU5NGQ1NzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ1NTJiZDYzMThiNjE0NTM0ODE5ZTVhNTFmNzFhZjdhZDhjYTA4NzAxOTQwMTcwMzRkY2E1NTE5ZTllOTJkNDkifQ"
+        },
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L211-L214",
+          "version": "repo-lines-v1:sha256:8b2dd9c473c5e29a1b5ef66fbcb1e9fa3b24a9c1435ff14e5fbe53be2341f74a:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWFhODAwYzQ2YzRhYWY3NjNkYTI0M2M3MDUzYWIxNDYwZWVjMjNkYzQyZTkwNTM5OTcwZWM2Mzc1ZDk0YWFiMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTI2NjNhMjY2OWRmMzUxZjE1MzMwMWZkM2Y0YzMyMmE0NTU0NDUwNmE4Mzk1MDEyM2RkZGNkNDc5MmEyNDllYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTI1NzY1Njk3ZDdiNTYzMDY4YTc2YjBhNDJjMWZkNWJiYWJmODkyOTMzNzMxZDlmMGZkMjc2MzI1ZmI4YzIxZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjJjNGFlNWM2NTM3MjI5N2FlMDVkZjZhZGYxY2VjMTRiMTcxZDgyMWE3NmJmMzYwNDM4ODg5MDdlMTBiZGU4MCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_739ec9907a3b415eafb95d906ac95027",
+      "statement": "A file that a check needs comes to that check alone, with an old text that equals the new one, and no guard looks at it.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/check.py#L14-L15",
+          "version": "repo-lines-v1:sha256:c863aae93be82f156e9d998543a7c9cc805feb6410bac2dfc4cbe584a1d102a4:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGMxMzEwMzExYTM1ZWM1YWU1YTg1YjQ1NDA5YmE2NjYyMzZmYzQxYTIwZmUyNTczM2JlYjExZTU4NjM3NDAyNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzkxMTE5NDk1YTBlN2Q1MjI2OWNhZmRkNjYzMTBkYzA2YjdiZWZmNjMzODRjZmJjOGRhODIxYThjNTc2NGVhOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzVlYTQwMjUzZDZkNTZiZWM0ODFjOTBhODUzYjUzNzU2YTVmYzFhYjhjZjExYWQ5Njg1MGZiZWI5M2FiNWM4OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzQwNTBkMjNlODI5OWU4ZTE5ZmRjNWNkY2RmNjAzN2U5ZDRjMWFmZWZhNzRhYmZiZDI0NjllZWVlYzA0ZmYzOCJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/compose.py#L128-L133",
+          "version": "repo-lines-v1:sha256:b2e91477864bf0effd17d13e97701b988b194a2698f568ea55421246daf6f2c5:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjNhZWVmMWYyYTZiNzcxYjk5ZjA5ZjdlOGEwYzFlNTAxZDY3MGFjMWE0NGNmOTIzNTE2MTZlNzAyZWEwNTVjZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGJhZjIwODNlYjczMGU0MGVkNjYxNjc2MWYyN2YyYzhjMzE0NTE5MjkxOGMwMzFkODcxZDQwYzI2YmQ1MzAyNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2U4NWMwNDk2NDI4ZWExZTg1MTQxNzBkNTUxNmI1M2VlODdkOWQ1ZGEzODk4MmYzNmIxYzdiZGM1MDY4NThiZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWEwMWFkODAxODg4MGQ4MjY0Nzk3ZjlkOTUwMzhjZjZlYWFkNzc3ODE3YTY1NWJjZjJiMjJkNDAwZjEyMWE1NSJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/model.py#L34-L35",
+          "version": "repo-lines-v1:sha256:f1daaa237ff41f720c83ac7a6541bc4dcec1e4e827f54ead0a6f7df0684727aa:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTBlMmY1MjY4YzZiYmI5NjFiMmY0ZTM0MDNjZGEyZmNhOGE2YWIwN2QzMzA3ZjU1MTU4MTc4MTI0MGRmODZjOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWNkOTg4YmQ4NzQ0ZmQ0NjBiY2ExMDdmNjM3YzA4YTM5MDE3ZjY0YWFhNTM3Y2Q5NTc5ODZjYjI1ZDE2ZjZjZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjcxMzMwNzRlOTM5YmVjOGUxNDI4ZGU0YTRkOWFjYzM1NjQzZTE4M2RiMWFhMDMyZjEyZjVjODM1N2M5NjhiMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGQyMjM1MDQ4ZTRjNzQyNzk1OTM0NjVmMGViODRiZmMxNTlkZjBhOGE0MDNlNDFiN2U4NzhmZDczODYzZGU4NiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_d46b2725f6b043e58335e0a8830095f2",
+      "statement": "A file that git keeps as it stands is read from git, also when git takes a file for edited that is just what it wrote at checkout.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L117-L127",
+          "version": "repo-lines-v1:sha256:737a163f7a4a32d4a8f17c21e722ed2560b153779dfda3050780474f0ad42602:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhZTI2OWZiM2I1OGFhMjZkMTY2ZGNlMTNiMWNmMDhmN2U4NGY5YWZmMjY4ZjY0NjIyZGJhOTRjYTRhNTUxZmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVkNzJjZjg0NzBjYjJkZGRiMzg1NTk4NTI3MTdkYzliZGRlMTZiY2FhZjA4MmRjYjljMjk2MTNjMzJmYmM3YjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU0ZmEzODZmNzY5NTZiZDFhY2UwN2QxZGFlOGRlNTA1Nzk5OWY4YmQ1MDg1Y2U0Y2ExM2E2YmYzMzhjMWUzNTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJjY2NmYTM2MjlmMjRmOTIyNjYzNWQzMzU2YzYzYzUyNGZiZTU2OWU4MzAzM2YzNWQ2ZWIzOWFlMTAyZjk2M2MifQ"
+        },
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L130-L149",
+          "version": "repo-lines-v1:sha256:da5fc682bc7aeaa7b999d4a998d8b329e6e37f60f837b19ad0356defd7fc7348:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY4OTZmYWNiMDBiNzdiODc2NWVhYjQwMjliZDlkOTYyNDVkOTJkMmQzYzk5OTE1YmRlMDA0NjMyN2Q2ZjNkNTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE2NWQ2MzJiYzA0YTE4ZWUxMDI2NTkwMGY3Y2Y3MzIxN2EwMGIyMzNmZWE0ZWQwMGViY2Q1ZTkzZjIxMDZkNzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMwMzg3MGUwYTQ3ODVkMGJhZGFmNmZkYWQ5NzUzOTk4MmIwZmRhNzBhNWQxMTExMGViYjk1ZTEzYmU5NGQ1NzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ1NTJiZDYzMThiNjE0NTM0ODE5ZTVhNTFmNzFhZjdhZDhjYTA4NzAxOTQwMTcwMzRkY2E1NTE5ZTllOTJkNDkifQ"
+        },
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L152-L164",
+          "version": "repo-lines-v1:sha256:33edf981ccce1a8dc0ccdc7fe963b7e948312be2b52a94a7840bbe9b0bb6abe0:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY1MzlhYTFhOWUwMDM0ZGJiNDZhMGU0MTcyZDY2Yzg4NDA4YzYyYzhmY2JjMzIwOTE4MmM2ODczZGEzN2U1ZDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlZTQyNGVlMDk2MDM3NThlOGI5MjIwNTY5MGVlNDI3NzEzZDY2YTFlNjlkNzNjNmQ2OTE0YzAwNjdkNmViMzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdmNzFjYzlmNTUyNDc0ZjdlYWQ0N2RmZjZlMDA3ODI0OWIzZWRjMWJmOWE0NjkzODI2M2ZlOTllMzEzYTZmZWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBmMWRmNzVmNjhiMzYwZjYyYjcyM2Q5NWI0M2ZiOWM3ZmU0YmY1YzU0OWE2YzM4OTE5NDcwNmY0Y2JkOTg5MjcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_1b80e37a495d4d4bba08565378b7709c",
+      "statement": "A file counts as changed when the working tree or what git keeps differs from the base.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L212-L214",
+          "version": "repo-lines-v1:sha256:ef80cccb71736987358b01b45be7b4d34a60742acf65aab299b87ddc251c4d7c:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTRmOTc3NDcxNzhkY2M4Y2FhZjdkZDIzMTc3NTAyNTAzMDhhYzgxY2RjYzM3ZDlkOTIyZDI4ODY3OWQ4YjE1MCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTI2NjNhMjY2OWRmMzUxZjE1MzMwMWZkM2Y0YzMyMmE0NTU0NDUwNmE4Mzk1MDEyM2RkZGNkNDc5MmEyNDllYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmZmZDM1NDRhZGExYmY1NjVjMmJkNDEzZjRmZDIwMjZkODRmNzhkOWQ5MmFhZGNkNDFlNGM0YzM2ZWQ0YWMwMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjJjNGFlNWM2NTM3MjI5N2FlMDVkZjZhZGYxY2VjMTRiMTcxZDgyMWE3NmJmMzYwNDM4ODg5MDdlMTBiZGU4MCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_5f62d456c49e425cb126dfef7705bdb2",
+      "statement": "A file that is not committed as it stands, and that git would keep in another encoding, stops the run.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L156-L163",
+          "version": "repo-lines-v1:sha256:7717a41d64ef8dc5ecf9451142e0ea56f546138a1c6fd1f3f4163f596ca0edf9:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjdkYjkxNTcwY2NhZjMyZTQzNzg2YWNlZTBmMzE3MDY5ZTk0YTU1MDA0NWYwOTg0NTZiMjczZWE3MjZkNzg2NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDY5ZjJiZTM1NjYyMTVkOTE3YzgzZWEyMjE4YWJmNjc1MGE2MWM2ZDc0ODU3ODhlNDg5ODc1ODIxNjkzZWExNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjVkMTZhZjZlZjlhNGIyMTg2MDVmZjI2ZDRkYjc2NmRlMmQ1MWJlMDk5YjljNmQyYmE5NjdhMDYyZWU3MDFlNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTE0OTgzODM2MDc0OTQyNDdjMmNhMGI2ZTk5NmE3YTc2MjMzNGQ0NWZhNGZhYWM0YWI2NTlhMTc5NzNjYTc3YyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_00e731fae7764b7c91bb745f7c531093",
+      "statement": "Git is asked not to ignore submodules, because a branch could ask in its own .gitmodules that git keep quiet about one.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L15-L16",
+          "version": "repo-lines-v1:sha256:acc090a74f47ef2b81d22482a5a0e55b4fa69a84729da1ce391f55d78c4d2ef0:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjljMDBjY2Y2YTljOGU0NjE0ZTgzNmIzNDg4MjQyOWI5YTgyMzJhNjRhZjE1ODdhMzgwODk2MGJiNzkwNmNhNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODc5ZmE2NDZlOTI3OGM2NWExNWYzN2RjMjAyMjdlZmYzYjBjZjZkZjA3MTI3N2RiNmNlM2EwNWMxYjExNmZmZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjYyMDNhYzE5YzQzMjU3YThkYzY1NWY4NjUxODYzOTA4ZWU5NmZlYTUwODJlY2M0ZWNlMGMxY2I4YjE0MGE4ZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTEwMWNkYzEwMWM0NGFmYWE2NDEzZWZhNGU0NDc3YTkzNWFjNDE0NWU5OTkwY2NmOTllMzViNzQ0YzgyZmQ4YiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_11bd08668c4d4d13992edbd1249dc82f",
+      "statement": "A commit message comes as git shows it, and also as it is kept where the two differ.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L180-L190",
+          "version": "repo-lines-v1:sha256:b5e587d39ec2343e6326b7c87e6d7ba29bf8d149b567212f2fd533a8b4e40a38:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY1MWFkZjAyNTBlYTUyYjJkMDc0NDBmN2Q3MGQ5OTU1YWJlZjBlNjRiMDZiY2NlYzMwMzFiYThhNjAxZDc2MzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdhMzQ2ZTMxYzM5MGY3MDcxYzk1NGM5MzJmYmM2ODQ3ZWU4OWRhYjdjMjhhZTE0MDc0YTk4OGUxNDg0YjdkNGMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY0ZmYxODQ1YmQ2ZmY2MzljMzVmZDNiNTE3N2RkYzNjZWQwY2QyNmRjNjc1OWIwMzlhZjlhN2FjZDE2ZTc1MTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU0ZTAyMWJkOTY3NGQwN2M0YTU0OWNiODg2YzEzMTNkNWU3Y2ZmODNhNTdjZWQ1MmIxYWIzN2QyZjJjMjczNGEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f1c225527f694004af9d35e338f3f932",
+      "statement": "What lies behind a link is not read.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L98-L114",
+          "version": "repo-lines-v1:sha256:6074b84d6c309238905d4b25de2665923cf93d6637e6dad47c78900eb71f65bd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlOWJmNDIzM2YxYmU4YTdiNmFmMmFjMzZjMjBjODNhMTczYWZlOTMwN2YxNDFhNWQ5NDA5OGE3ZjNhZWY5ZjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE5MGEwMTY5MjUzYzAzNGNhZWM2MjA1ZWJlNGU1OThjODJjZGNhYzYwOWU1OGFjOWJlNjRhYWUyZDMyNjA0N2MiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM0NDNkOWEwYTJkNTZkNzczN2I4MjE3M2ZiYzVlNzEyN2U4NTNjOGIwOTg0YjFlZmE4ODY3MzdlMGJjMmFmOTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUyZDhiNWE0ZWRjYjI1MGNkN2VlYjdkNjM4ZTVlMjQzMzExYWFiOThmYjM2NmIzYjdhYmM0YzgzYmFiZTY3NTEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_cbd2ebfc9d72471f9cbd9ebc50ee7a9b",
+      "statement": "A guard with a path holds for a file that could not be read, and each hands such a file over too.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/config.py#L112-L122",
+          "version": "repo-lines-v1:sha256:4efa377d072e82e3563befbc2bfd63e768b51621b1fbb9e5e446f515bda8c891:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRjOWEyYWI3MGY0Njc4Y2M4YjQ4NzY0MGFiOWQ5NjU1ZDE2YWNmMDc2YjU5MTk1MmZkMmQyNzQ0ZmJkNTg2YTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVjODhiMDY2NTFmOWY5Y2IwNDk0MDIwMWIzZmMxOTM2ODA5Yjk1ZGY4ZDliOTEyNmM2MzYwZWFkNjk5MjM0ZTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQyZjllYjY0MTUzYTI4NDc3YWUyOGJmMmI2OTFlMDc2ZjY2ZTQxOWM4NmJhZTFiNGM2OWU4NWVlYTg2MTZhYzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU5YzdkNDUxY2NjMTg0ZjIyYjUzMDYyMTRjMTZkMzQ5MmM0N2FhYTczMjYzNzRiODk4ODg5ZWExOGE4N2JkOTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_fdd286fabf914fb084f0d7ed6f9bf6e5",
+      "statement": "When a change is read on a detached HEAD, the run stops unless --branch gives the name of the branch, and the other ways in do not use the name.",
+      "evidence": [
+        {
+          "resource": "repo://src/agent_verifier/cli.py#L65-L73",
+          "version": "repo-lines-v1:sha256:e2fa617052a965b3ef7d92ab31ad7bdf19f385cf5488fe9a8d27b3ca5ed131ec:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzY5NGYzYzAyMTVlMDFkZjU2NGNkNTlmMWU3MDY5YjM2MGJhNDliOGNlOTdiODc5NzE3NWNmNjgxOTQ1N2YyZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDVkOGU1MThlZWFiN2E0MjVhNGM4YTg1MjkxZDk2MDAxMTRiODBiMWI5OThlNWJkOGVlMDk5ODhlNTBhYmVlYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODJkOWMxOTA2ZTNkNGY1ZjdjN2MzYTQyYjIwYmI5YWE5NGY4NTVhNDVlZWZlYzhkMjAxMDdiNjk3MDIzOTA0MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGMxNDQxYTdjMDYyYzkwMzM0MTFlN2RmNzZkZjBhMzQxM2M0OWRjNGRlMjY2ODhiZTFhMmEzZjY4NmM3MzUwNCJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L167-L177",
+          "version": "repo-lines-v1:sha256:4a740cd3a4c9e87d04c4587b17d3ad2489514513f595b34bdfa05312a8432fc5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlYWZhMTcwMTJmYTFmOGY0NGRiYmI1NDgxZDgxNzNlN2E0YmQwZDBhOTViMmE1NjgzM2Q4M2U3N2U3YTZjYmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNiMmFlOTM5NDA5YjU1MDlkYzI4NWRjMjM1MzQyYzcxNTkwMjFhN2U5MTg3MDUxYTQ3ZWU4Njk4MjViNDY4MmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUxNDk4MzgzNjA3NDk0MjQ3YzJjYTBiNmU5OTZhN2E3NjIzMzRkNDVmYTRmYWFjNGFiNjU5YTE3OTczY2E3N2MiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ2ZDlkZGQ2ZDQ2MGYyODhkZDY2MTM1N2IyOGIyZDlhOWJhNThkYzcxMWZiY2Q1NDdjOTJjOTdiMWYyMjViZmEifQ"
+        },
+        {
+          "resource": "repo://src/agent_verifier/edge/repository.py#L210-L210",
+          "version": "repo-lines-v1:sha256:a3ac2ae6dc22663a80b2313e64ccd893da4db25b6c49639f1f5d7b9cfcd94712:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTNhYzJhZTZkYzIyNjYzYTgwYjIzMTNlNjRjY2Q4OTNkYTRkYjI1YjZjNDk2MzlmMWY1ZDdiOWNmY2Q5NDcxMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTNhYzJhZTZkYzIyNjYzYTgwYjIzMTNlNjRjY2Q4OTNkYTRkYjI1YjZjNDk2MzlmMWY1ZDdiOWNmY2Q5NDcxMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmQxYTEyZDU2ZjZlYjBhMDBjM2FjNWIwNWNhZTNlODFkMDZhOWI5ZTBhODdkYTQ4OGFiZTU0ODZjMjM5OTY1OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmMyNGIxNzczY2M0OTE0ZmQ1NmE5MmRiNDhiMTY3MjJiMTA2Yjg1ZDBiMzdiOTgwY2I2Y2ZkZDkwMmVlZDgxYiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_8f39e79a017341669beecd228c79fa55",
+      "statement": "A pack given by path runs from the repository that is checked, and --config takes the configuration and the packs from another folder.",
+      "evidence": [
+        {
+          "resource": "repo://SECURITY.md#L6-L17",
+          "version": "repo-lines-v1:sha256:7c6bf75dafb2426dcd715996db79c036b5b804c5630ed34c650b725da76271c6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA3YzNjOWEzOTgwMmRiYjdjMGFiNGU0MGI0NWEyNTJlOGM2NWZkN2M3ZjA5YWYyODA5NjljOWRmNTkwMGFlNzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ0ZDRiZTk0NTExMTRhNzdlYjUxNGI5ZWJiZTQ2ZDAxZTUzOTliNThiMGQxMzRkOTIyZDcwMGU3YWQ0NTljMzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFiYTBmYzY4ODk2MzE3ZGMzNDA4Yjg0ZDExODU5NDA0NTUyNjVkMjFhNzgxMDUwMzZjMDc0OWRjNTQ0YjQ4YjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNiOWI2YjRiOTIzZmY5M2YzNTU2YTQwMDRiMjUyNzk4MDY1MjVkY2NlYjQxN2I2M2ZjMjAwOGNiZWVkMDI5ODkifQ"
+        },
+        {
+          "resource": "repo://src/agent_verifier/cli.py#L107-L111",
+          "version": "repo-lines-v1:sha256:da5df6eb8efb394173d812a5477d68b9049f011a1d7586125d00288fcd59bf84:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTk4ODAyY2FkODZhYTkzNmQ0ZWJjZDYyYjMxNTM4YzY2ZjVjZjc3NzRmNWIyNjQ4ZjhlMjc4ZmY5NTY0Mzg3NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTgxOWUxMWZhOTYyNWNiYjQwYTllM2IzYTQ5ZjllODE5ZTk3NmM2MWFkMWQyMzUwODhmMjVlZGM4ZjBiZjBkNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDlkNzhmNzVhNjU2YTM1MDUzNmVmZDdkNTc4NGVlYjVlNzk1YWI2Mjc1ZTNjZjAxYjZkYWYxYmU0MjYxNzRiNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGFlMTVhMzYxMzgyZjQzOTgzOWY4YzAzODhjNWM4ZGZjMmU2ZGY4NjQ0NTgxMTNlMWNkZTAxZDZjMWZjMGQwOCJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-22T14:16:10.560Z"
+  }
+}

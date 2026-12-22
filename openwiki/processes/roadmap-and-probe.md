@@ -6,7 +6,7 @@ description: How goals, work packages and issues fit together, how to change the
 tags: [roadmap, planning, contributing]
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T13:35:07.668Z
+    at: 2026-12-22T14:16:10.560Z
 sources:
   - id: openwiki-source-cd9ba4e69e55e460553a85cc
     resource: repo://.github/workflows/checks.yml
@@ -16,7 +16,9 @@ sources:
     resource: repo://docs/roadmap/check_roadmap.py
   - id: openwiki-source-8f2f2b694d3e56097352152e
     resource: repo://docs/roadmap/test_check_roadmap.py
-generated: { by: "coding-agent", at: "2026-12-22T13:35:07.668Z" }
+  - id: openwiki-source-05ccef8d4cf1698187f20464
+    resource: repo://pyproject.toml
+generated: { by: "coding-agent", at: "2026-12-22T14:16:10.560Z" }
 ---
 
 # The roadmap and its probe
@@ -46,7 +48,7 @@ Every package under `needs` has to be finished first, and so does everything tha
    python3 docs/roadmap/check_roadmap.py --write
    ```
 
-3. Check the result, and run the tests. They need pytest:
+3. Check the result, and run the tests. They need Python 3.11 or later, and pytest:
 
    ```sh
    python3 docs/roadmap/check_roadmap.py

@@ -1,0 +1,90 @@
+---
+type: component
+id: components-core
+title: The core and its command
+description: How `verify` gets from verifier.toml to a result, which module does each step, and what a change to the core must keep. In use today, at version 0.x.
+tags: [core, cli, suites, architecture]
+links:
+  - rel: relates-to
+    to: concepts-design
+    note: The core is the first part of the design that is built.
+verified:
+  - by: openwiki/0.11.0
+    at: 2026-12-22T14:16:10.560Z
+sources:
+  - id: openwiki-source-166c0c6fda4d3d72d7054613
+    resource: repo://src/agent_verifier/cli.py
+  - id: openwiki-source-3c04fd321ce99cf048b700ef
+    resource: repo://src/agent_verifier/compose.py
+  - id: openwiki-source-e59d4794dc2b4edcb02d87d8
+    resource: repo://src/agent_verifier/config.py
+  - id: openwiki-source-e674cbf2419a04f0caffb441
+    resource: repo://src/agent_verifier/ext.py
+  - id: openwiki-source-7508933af98b2b65274cda5c
+    resource: repo://src/agent_verifier/model.py
+  - id: openwiki-source-d5c6576593ec5a43db7899ac
+    resource: repo://src/agent_verifier/output.py
+  - id: openwiki-source-5f897a01c1c2937cc7c64acb
+    resource: repo://tests/test_compose.py
+  - id: openwiki-source-81af13fa7982f0b3becf1286
+    resource: repo://tests/test_config.py
+  - id: openwiki-source-a691d7f599a83ed4d6313a85
+    resource: repo://tests/test_layers.py
+generated: { by: "coding-agent", at: "2026-12-22T14:16:10.560Z" }
+---
+
+# The core and its command
+
+This page describes what is in use today. The core is the first part of [the design](../concepts/design.md) that is built, and the command `verify` runs it. It holds no check. [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md) says how to use a pack, how to write one, and what each exit code means. This page is for whoever changes the core, in `src/agent_verifier/`.
+
+## From the command to a result
+
+`verify run EVENT` goes through these steps:
+
+1. **Configuration.** `config.py` reads `verifier.toml`, and refuses an unknown key at the top level, under `[pack.NAME]` and directly under `[suite.NAME]`. The top of the module describes all the keys.
+2. **Suite.** It takes the suite whose name is the event. Only the packs that this suite names are imported. `ext.py` finds a pack by its path or as an installed one, and refuses it if it does not fit this version of the interface. The items inside a suite, and the settings of its packs, are checked only here. So a mistake in another suite does not show. `verify test` without the name of a pack builds every suite.
+3. **Input.** `edge/repository.py` turns a change, a repository, a push or a message into one record. See [what a run reads](inputs.md).
+4. **Plan.** `compose.py` turns the suite into one function and runs it on the input. The findings come out in a fixed order, each of them once.
+5. **Result.** `output.py` writes the report as text or JSON, and gives the exit code.
+
+`verify test` runs the fixtures of the packs instead.
+
+## A pass has to be earned
+
+Much of the care in this code goes into one rule: if nobody could look, it is not a pass.
+
+| What happened | The run ends as |
+| --- | --- |
+| A check broke | `unchecked`, or `fail` if another check found something that fails the run |
+| No check in the suite reads this kind of input | `unchecked` |
+| No configuration, no suite for the event, or nothing in the input | `nothing was checked` |
+
+A pass can still leave something out:
+
+- Checks that a `when` or a `gate` kept from the input. The output counts them as skipped.
+- Checks that read another kind of input, if another check of the suite could look. The output counts them too.
+- Checks that a `first` left out, because an earlier one ran. The output does not count these.
+- Files that could not be read. The output names them.
+
+The text also counts the findings at the level `shadow`, but only the JSON shows them.
+
+A change to the core has to keep this rule. Most of the tests about it are in `tests/test_repository.py` and in `test_outcome` of `tests/test_compose.py`.
+
+## Suites in a normal form
+
+A suite is a tree of combinators, such as `all`, `gate` and `when`. `normal` in `compose.py` flattens it by the laws of [section 5.8](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#58-composition) before it runs. So a nested suite costs what the same checks written flat cost. `tests/test_compose.py` tests the laws on suites and inputs made at random. A new combinator needs its laws in that test.
+
+`when` and `each` are easy to mix up. `when` decides only whether its item runs, and the item then sees the whole input. `each` hands over one part at a time.
+
+## What a change to the core must keep
+
+`tests/test_layers.py` tests these rules:
+
+- Each module has a place in the test's table of layers, and imports only from the layers below its own.
+- `model`, `match`, `check` and `compose` do no input or output.
+- Nothing outside of Python's standard library is imported.
+- No module names a team, a code host, an agent product or an area to check.
+
+For the second and the last of these, the test knows only a list of modules, calls and words. The words, such as `github` and `licence`, cannot stand in a module at all, not even in a comment. What is not on a list passes, so a pass does not prove that these two are kept. Look for the rest yourself.
+
+The interface for packs has its own version, `INTERFACE` in `ext.py`. A pack loads if it was written for the same major version, and for this minor version or an older one.
