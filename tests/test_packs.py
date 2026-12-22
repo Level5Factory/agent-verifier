@@ -88,6 +88,7 @@ def test_a_fault_of_a_plan_is_reported_on_its_own_line():
     ('records', {'totals': ['(\\d+) tests, (\\d+) failed']}), ('records', {'totals': ['(?P<total>\\d+) tests']}),
     ('records', {'series': ['Loaf \\d+']}), *[('records', {'copies': [x]}) for x in ('ab', ['a'], ['a', 1])],
     ('licences', {'packages': {'soup': 5}}), ('licences', {'packages': {'soup': 'MIT AND'}}),
+    ('lifecycle-definition', {'files': []}), ('lifecycle-definition', {'files': ['./lifecycle.yaml']}), ('lifecycle-definition', {'adoption': ['/a.yaml']}),
     ('git-safety', {'protected': ['refs/heads/main']}), ('disclosure', {'seen': ['./assets/**']}), ('git-safety', {'protected_tags': ['/v*']})])
 def test_a_setting_that_cannot_work_is_refused(name, settings):
     with pytest.raises(ext.PackError):

@@ -119,6 +119,7 @@ LIFECYCLE_FAULTS = {
         runs_until="x", transitions=[{"gate": "any", "when": "x", "to": "2.4.2"}, *step(d, "2.4.1")["transitions"]]),
     "profile full: work can start without passing 0.3 (CR-02)": lambda d: step(d, "0.3").update(
         runs_until="x", transitions=[{"gate": "any", "when": "x", "to": "2.1.1"}, *step(d, "0.3")["transitions"]]),
+    "profile research: work can start without passing 0.3 (CR-02)": lambda d: step(d, "0.2")["transitions"].insert(0, {"when": "x", "to": "RESUME"}),
     "it has no profile": lambda d: d["adoption"]["profiles"].clear(),
     "5.1: is in no profile": lambda d: put(step(d, "4.2"), "id", "5.1"),
     "core_rules must be exactly": lambda d: d["adoption"]["core_rules"].pop("CR-03"),
@@ -451,10 +452,25 @@ def test_a_run_without_the_record_could_not_check_it(doc, record, name):
     assert ALONE(given).outcome() == "pass"
 
 
+def test_a_file_that_is_named_and_not_there_is_never_passed_over(doc, record):
+    def run(names, **settings):
+        parts = tuple(Part(x, dump(record if "adoption" in x else doc)) for x in names)
+        report = compile_plan(all_(*ext.checks_of(PACK, settings)))(Input("change", parts, tree=frozenset(names), unread=("linked.yaml",)))
+        return report.outcome(), {name for name, _ in report.errors}, {f.where for f in report.findings}
+    every, record_alone = {"lifecycle-definition." + x for x in MODULE.GROUPS}, {"lifecycle-definition.adoption"}
+    assert run(["lifecycle.yaml"], files=["lifecycle.yaml", "support/lifecycle.yaml"]) == ("unchecked", every, set())
+    assert run(["lifecycle.yaml", "a/adoption.yaml"], adoption=["a/adoption.yaml", "b/adoption.yaml"]) == ("unchecked", record_alone, set())
+    assert run(["lifecycle.yaml", "a/adoption.yaml"], files=["lifecycle.yaml", "old.yaml"], adoption=["a/adoption.yaml"]) == (
+        "unchecked", every | record_alone, set())
+    assert run(["lifecycle.yaml"], files=["lifecycle.yaml", "linked.yaml"]) == ("fail", set(), {"linked.yaml"})
+    assert run(["lifecycle.yaml", "a/adoption.yaml"], files=["lifecycle.yaml", "linked.yaml"], adoption=["a/adoption.yaml"]) == (
+        "fail", set(), {"linked.yaml", "a/adoption.yaml"})
+
+
 def test_a_record_is_held_against_one_life_cycle(doc, record):
     parts = [Part(name, dump(doc)) for name in ("a/lifecycle.yaml", "b/lifecycle.yaml")] + [Part("lifecycle-adoption.yaml", dump(record))]
     report = compile_plan(all_(*ext.checks_of(PACK, {"files": ["*/lifecycle.yaml"], **RECORDED})))(Input("change", tuple(parts)))
-    assert [f.why for f in report.findings] == ["there must be one readable life cycle to hold the record against, not 2"]
+    assert [f.why for f in report.findings] == ["there must be one life cycle to hold the record against, and one that can be read: here are 2, and 0 that cannot be read"]
     assert len(ext.checks_of(PACK, RECORDED)) == 8 and len(ext.checks_of(PACK)) == 7
 
 

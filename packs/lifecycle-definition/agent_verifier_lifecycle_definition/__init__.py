@@ -156,11 +156,11 @@ def check_steps(doc, steps):
             yield f"{step_id}: runs_from names unknown step {step['runs_from']}"
 
 
-def next_steps(step, inside, end):
+def next_steps(step, inside, flow):
     """Where a step can lead within a profile. After a plain gate_passed, only what does not need a passed gate can be taken."""
     targets, passed = [], False
     for transition in step.get("transitions", []):
-        if (transition["to"] == end or transition["to"] in inside) and not (passed and transition.get("gate") is None):
+        if (transition["to"] in (flow["end"], flow["resume"]) or transition["to"] in inside) and not (passed and transition.get("gate") is None):
             targets.append(transition["to"])
             passed = passed or (transition["when"] == "gate_passed" and transition.get("gate") is None)
     return targets
@@ -176,7 +176,7 @@ def ways(doc, steps):
     for name, profile in profiles.items():
         phases = set(profile["phases"])
         inside = {s: step for s, step in steps.items() if phase_of(s) in phases}
-        yield name, inside, {s: next_steps(step, inside, doc["flow_rules"]["end"]) for s, step in inside.items()}
+        yield name, inside, {s: next_steps(step, inside, doc["flow_rules"]) for s, step in inside.items()}
 
 
 def check_flow(doc, steps):
@@ -238,8 +238,8 @@ def reachable_unpassed(step_id, doc, inside, edges):
     """The steps of a profile that can be reached though the gate of one never passes. What needs no passed gate still leads on."""
     if step_id in inside:
         left = [t for t in inside[step_id].get("transitions", []) if t.get("gate") is not None]
-        edges = {**edges, step_id: next_steps({"transitions": left}, inside, doc["flow_rules"]["end"])}
-    return reachable(doc["flow_rules"]["start"], edges) & set(inside)
+        edges = {**edges, step_id: next_steps({"transitions": left}, inside, doc["flow_rules"])}
+    return reachable(doc["flow_rules"]["start"], edges)
 
 
 def check_core_rules(doc, steps):
@@ -254,9 +254,10 @@ def check_core_rules(doc, steps):
         yield f"0.3: only {HUMAN} may sign off the Phase 0 files (CR-02)"
 
     for name, inside, edges in ways(doc, steps):
-        if any(phase_of(s) != "0" for s in reachable_unpassed("0.3", doc, inside, edges)):
+        unsigned = reachable_unpassed("0.3", doc, inside, edges)
+        if doc["flow_rules"]["resume"] in unsigned or any(phase_of(s) != "0" for s in unsigned & set(inside)):
             yield f"profile {name}: work can start without passing 0.3 (CR-02)"
-        for released in sorted(RELEASE_STEPS & reachable_unpassed("2.4.1", doc, inside, edges)):
+        for released in sorted(RELEASE_STEPS & set(inside) & reachable_unpassed("2.4.1", doc, inside, edges)):
             yield f"profile {name}: {released} can be reached without passing 2.4.1 (CR-03)"
 
     if not any(t["to"] == "3.2.2" and t.get("gate") == "any" for t in steps["3.2.1"].get("transitions", [])):
@@ -530,7 +531,7 @@ def hold_to_bounds(events):
             raise ValueError("it holds more than one document")
 
 
-@lru_cache(maxsize=2)                   # a life cycle and a record: every check here reads the same, and changes nothing in it
+@lru_cache(maxsize=16)                  # every check here reads the same files, and changes nothing in what it gets
 def read_once(text):
     """The YAML in a text, and why it cannot be read. A failure is remembered too: it can take as long as a success."""
     if TAG.search(text):                # one sets a prefix of any length for tags of a few signs, and many of them take very long
@@ -562,6 +563,8 @@ GROUPS = {
 
 def checks(s):
     files, records = tuple(s["files"]), tuple(s["adoption"])
+    if not files:                       # the checks would look at nothing. The core refuses a pattern that matches no file.
+        raise ValueError("files: name the life cycle")
 
     def found(rule, part, problems):
         """The problems as findings. A file that is not laid out as the format says is one more finding."""
@@ -582,32 +585,38 @@ def checks(s):
     def unread(i, rule, patterns):
         return [Finding(rule, x, "the file cannot be read: it is a link, too large or no text") for x in i.unread if matches(x, patterns)]
 
+    def all_there(i, setting):
+        """LookupError when one of the files that a setting names is not there. The others say nothing about it."""
+        lost = [x for x in s[setting] if not named(i, [x]) and not any(matches(u, [x]) for u in i.unread)]
+        if lost:
+            raise LookupError(f"no file is named {' or '.join(lost)} (see [pack.lifecycle-definition] settings.{setting})")
+
     def group(name, look):
         rule = "lifecycle-definition." + name
 
         def run(i):
-            definitions, broken = named(i, files), unread(i, rule, files)
-            if not definitions and not broken:
-                raise LookupError(f"no file is named {' or '.join(files)} (see [pack.lifecycle-definition] settings.files)")
-            yield from broken
-            for p in definitions:
+            yield from unread(i, rule, files)
+            for p in named(i, files):
                 def problems(p=p):
                     doc = read(p.text)
                     return look(doc, all_steps(doc))
                 yield from found(rule, p, problems)
+            all_there(i, "files")
         return Check(rule, run, frozenset({"change"}), ENFORCE, "structural", files)
 
     def adoption(i):
         rule = "lifecycle-definition.adoption"
-        definitions, filled, broken = named(i, files), named(i, records), unread(i, rule, records)
-        if not filled and not broken:
-            raise LookupError(f"no file is named {' or '.join(records)} (see [pack.lifecycle-definition] settings.adoption)")
-        yield from broken
-        for p in filled:
-            if len(definitions) != 1:
-                yield Finding(rule, p.name, f"there must be one readable life cycle to hold the record against, not {len(definitions)}")
+        definitions, broken = named(i, files), unread(i, rule, files)
+        yield from unread(i, rule, records)
+        for p in named(i, records):
+            if len(definitions) != 1 or broken:
+                yield Finding(rule, p.name, "there must be one life cycle to hold the record against, and one that can be read: "
+                                            f"here are {len(definitions)}, and {len(broken)} that cannot be read")
                 continue
             yield from found(rule, p, lambda p=p: check_adoption(read(definitions[0].text), read(p.text)))
+        all_there(i, "adoption")
+        if definitions:                 # without any, each record has its finding
+            all_there(i, "files")
 
     made = [group(name, look) for name, look in GROUPS.items()]
     if records:                         # a project that only defines a life cycle has no record
