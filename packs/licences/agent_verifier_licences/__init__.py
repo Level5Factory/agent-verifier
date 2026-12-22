@@ -101,6 +101,12 @@ def _python(specs):
         yield plain(m.group(1)) if m and not address else s.split('#egg=')[0].strip()
 
 
+def _from(name, given):
+    """The address that a table takes a package from, or else the package's name."""
+    tables = [x for x in (given if isinstance(given, list) else [given]) if isinstance(x, dict)]
+    return next((x[k] for x in tables for k in ('git', 'url') if k in x), name)
+
+
 def _built(d):
     """(what it lists, the files that setuptools takes the list from) for each list that pyproject.toml leaves to the build."""
     tool = d.get('tool', {})
@@ -123,8 +129,10 @@ def _pyproject(text):
               *(e.get(k, []) for e in tool.get('hatch', {}).get('envs', {}).values() for k in ('dependencies', 'extra-dependencies')),
               *(t.get('dependencies', {}) for t in [poetry, *poetry.get('group', {}).values()]), poetry.get('dev-dependencies', {})]
     for group in groups:                                # a list of requirements, or poetry's table from names to versions
-        specs += [x for x in group if not isinstance(x, dict) and not (isinstance(group, dict) and x == 'python')]
-    return list(_python(specs))
+        specs += [_from(x, group[x]) for x in group if x != 'python'] if isinstance(group, dict) else \
+            [x for x in group if not isinstance(x, dict)]
+    sources = tool.get('uv', {}).get('sources', {})
+    return [*_python(specs), *(x for x in (_from('', given) for given in sources.values()) if x)]
 
 
 def _lines(text):
@@ -142,10 +150,16 @@ def _requirements(text):
 
 
 def _npm(text):
-    d = json.loads(text)
-    kinds = ('dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies')
-    return ['npm:' + (re.sub(r'(?<=.)@.*', '', spec[4:]) if isinstance(spec, str) and spec.startswith('npm:') else name)
-            for k in kinds for name, spec in d.get(k, {}).items()]
+    out, d = [], json.loads(text)
+    for kind in ('dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'):
+        for name, spec in d.get(kind, {}).items():
+            if re.match(r'(?:workspace|catalog|file|link|portal):', spec) or not re.search('[:/]', spec):
+                out.append('npm:' + name)
+            elif spec.startswith('npm:'):               # the registry's package of another name
+                out.append('npm:' + re.sub(r'(?<=.)@.*', '', spec[4:]))
+            else:                                       # an address, or the short form of one on GitHub
+                out.append(spec if ':' in spec else 'github:' + spec)
+    return out
 
 
 def _cargo(text):
@@ -155,7 +169,7 @@ def _cargo(text):
     for t in tables:
         for kind in ('dependencies', 'dev-dependencies', 'build-dependencies'):
             for name, spec in t.get(kind, {}).items():
-                out.append('cargo:' + (spec.get('package', name) if isinstance(spec, dict) else name))
+                out.append(_from('cargo:' + (spec.get('package', name) if isinstance(spec, dict) else name), spec))
     return out
 
 
@@ -269,7 +283,8 @@ def checks(s):
             if read is None or not p.text:
                 continue
             try:
-                names, others = read(p.text), list(elsewhere(p.name, p.text, i.tree))
+                text = p.text.removeprefix('\ufeff')
+                names, others = read(text), list(elsewhere(p.name, text, i.tree))
             except (ValueError, AttributeError, TypeError) as e:
                 yield Finding('licences.dependencies', p.name, 'the manifest cannot be read: %s' % e)
                 continue
@@ -289,7 +304,7 @@ def checks(s):
                 continue
             seen, above = set(), ['', *(p.name[:n] for n, c in enumerate(p.name) if c == '/')]
             roots = {posixpath.normpath(posixpath.join(folder, r)) for folder in above for r in s['roots']}
-            for module, line in sorted(modules_of(p.text), key=lambda x: x[1]):
+            for module, line in sorted(modules_of(p.text.removeprefix('\ufeff')), key=lambda x: x[1]):
                 if module in seen or module in sys.stdlib_module_names or module == '__future__':
                     continue
                 seen.add(module)
@@ -347,6 +362,11 @@ FIXTURES = [
     Fixture('licences.dependencies', False, _change('pyproject.toml', '[project]\ndynamic = ["dependencies"]\n[tool.poetry.dependencies]\n'
                                                     'left-pad-py = "1"\n'), KNOWN),
     Fixture('licences.dependencies', True, _change('package.json', '{"dependencies": {"tidy": "npm:@big/untidy@1"}}'), KNOWN),
+    *[Fixture('licences.dependencies', True, _change('package.json', '{"dependencies": {"tidy": "%s"}}' % x), KNOWN)
+      for x in ('github:big/untidy', 'big/untidy#v1', 'git+https://git.example/untidy.git', 'https://files.example/untidy.tgz')],
+    *[Fixture('licences.dependencies', True, _change(name, text % 'git = "https://git.example/soup"'), {**KNOWN, 'own': ['cargo:soup']})
+      for name, text in (('Cargo.toml', '[dependencies]\nsoup = {%s}\n'), ('pyproject.toml', '[tool.uv.sources]\nleft-pad-py = {%s}\n'),
+                         ('pyproject.toml', '[tool.poetry.dependencies]\nleft-pad-py = [{%s}]\n'))],
     Fixture('licences.dependencies', True, Input('change', (), unread=('requirements.txt',)), KNOWN),
     Fixture('licences.dependencies', False, _change('requirements.txt', '-r requirements-more.txt\n-e .\n--no-index\n'
                                                     'left_pad.py>=1 \\\n  --hash=x  # MIT\n', 'requirements-more.txt'), KNOWN),
@@ -358,15 +378,39 @@ FIXTURES = [
       for x in (' @ ', '@')],
     Fixture('licences.dependencies', False, _change('pyproject.toml', '[tool.poetry.dependencies]\npython = "^3.11"\n'), KNOWN),
     Fixture('licences.dependencies', False, _change('package.json', '{"dependencies": {"x": "npm:tidy@1"}}'), KNOWN),
-    Fixture('licences.dependencies', False, _change('package.json', '{"dependencies": {"tidy": "1"}}'), KNOWN),
+    *[Fixture('licences.dependencies', True, _change('requirements.txt', x), {**KNOWN, 'own': ['git']}) for x in (
+        'git+https://git.example/soup\n', 'git@git.example:kitchen/soup\n')],
+    Fixture('licences.dependencies', False, _change('pyproject.toml', '[project]\ndynamic = ["dependencies", "optional-dependencies"]\n'
+                                                    '[tool.setuptools.dynamic]\ndependencies = {file = ["requirements.txt"]}\n'
+                                                    'optional-dependencies.dev = {file = ["requirements.txt"]}\n', 'requirements.txt'), KNOWN),
+    Fixture('licences.dependencies', False, _change('pyproject.toml', '[dependency-groups]\ndev = ["left-pad-py", {include-group = "x"}]\n'
+                                                    '[tool.poetry.dependencies]\nleft-pad-py = {version = "1"}\n'
+                                                    '[tool.uv.sources]\nour-soup = {workspace = true}\n'), KNOWN),
+    Fixture('licences.dependencies', False, Input('change', (Part('package.json', '', before='{}'),), unread=(
+        'photo.png', 'old/requirements.txt')), {'exclude': ['old/**']}),
+    Fixture('licences.dependencies', False, _change('package.json', '{"dependencies": {"a_b": "1", "c_d": "1"}}'), {
+        'packages': {'npm:a_b': 'MIT', 'Left_Pad': 'MIT'}, 'own': ['npm:c_d']}),
+    *[Fixture('licences.dependencies', False, _change('package.json', '{"dependencies": {"tidy": "%s"}}' % x), KNOWN)
+      for x in ('1', '^1.0 || >2', 'workspace:*', 'npm:tidy')],
+    Fixture('licences.dependencies', False, _change('requirements.txt', '\ufeffleft-pad-py\n\nour_soup\n'), {**KNOWN, 'own': ['our-soup']}),
+    Fixture('licences.dependencies', False, _change('old/requirements.txt', 'unheard-of\n'), {**KNOWN, 'exclude': ['old/**']}),
+    Fixture('licences.imports', True, _change('menu.py', '\ufeffimport copyleaf\n'), KNOWN),
+    Fixture('licences.imports', True, _change('menu.py', 'import leaf\n'), {**KNOWN, 'modules': {'leaf': 'copyleaf'}}),
+    Fixture('licences.imports', False, _change('menu.py', 'import pad\n'), {**KNOWN, 'modules': {'pad': 'left_pad.py'}}),
+    Fixture('licences.imports', False, _change('old/menu.py', 'import unheard\n'), {**KNOWN, 'exclude': ['old/**']}),
+    Fixture('licences.notices', False, _change('old/soup.c', '// SPDX-License-Identifier: ' + 'GPL-2.0-only\n'), {'exclude': ['old/**']}),
     Fixture('licences.imports', True, _change('menu.py', 'import os\nimport copyleaf.text\n'), KNOWN),
     Fixture('licences.imports', True, _change('menu.py', 'def f():\n    from unheard import of\n'), KNOWN),
     *[Fixture('licences.imports', True, _change('menu.py', 'print "old"\n' + x), KNOWN) for x in (
-        'import unheard\n', 'import os, copyleaf\n', 'import os as o, \\\n  copyleaf\n', 'try: import copyleaf\nexcept: pass\n')],
+        'import unheard\n', 'from unheard import x\n', 'import os, copyleaf\n', 'import os as o, \\\n  copyleaf\n', 'try: import copyleaf\nexcept: pass\n')],
     Fixture('licences.imports', False, _change('menu.py', 'print "old"\nimport os.path as copyleaf, left_pad_py\n'), KNOWN),
-    Fixture('licences.imports', True, _change('menu.py', 'import recipes\n', 'examples/recipes.py', 'recipes/soup.md', 'recipes.md'), KNOWN),
-    Fixture('licences.imports', False, _change('menu.py', 'import os\nimport recipes\nfrom . import x\nimport left_pad_py\n',
-                                               'recipes/soup.py'), KNOWN),
+    Fixture('licences.imports', True, _change('menu.py', 'import recipes\n', 'examples/recipes.py', 'recipes', 'recipes/soup.md', 'recipes.md',
+                                              'recipes_old.py'), KNOWN),
+    Fixture('licences.imports', False, _change('menu.py', 'from __future__ import annotations\nimport os\nimport recipes\nfrom . import x\n'
+                                               'from .soup import y\nimport left_pad_py\nimport our_soup\n', 'recipes/soup.py'), {
+                                                   **KNOWN, 'own': ['our-soup']}),
+    Fixture('licences.imports', True, _change('kitchen/menu.py', 'import recipes\n', 'kit/recipes.py'), KNOWN),
+    Fixture('licences.imports', False, _change('menu.md', 'import unheard\n'), KNOWN),
     Fixture('licences.imports', False, _change('kitchen/tests/test_menu.py', 'import recipes\nimport menu\nimport shared\n',
                                                'kitchen/src/recipes.py', 'kitchen/menu.pyi', 'shared'), KNOWN),
     Fixture('licences.imports', False, _change('menu.py', 'import recipes\n', 'kitchen/recipes.py'), {**KNOWN, 'roots': ['kitchen']}),
@@ -380,6 +424,8 @@ FIXTURES = [
     Fixture('licences.notices', True, _change('soup.c', '// SPDX-License-Identifier: ' + 'MIT WITH\n')),
     Fixture('licences.notices', False, _change('soup.c', '// SPDX-License-Identifier: ' + 'Apache-2.0 WITH LLVM-exception\n')),
     Fixture('licences.notices', False, _change('soup.c', '/* SPDX-License-Identifier: MIT */\n')),
+    Fixture('licences.notices', False, _change('soup.md', '# SPDX-License-Identifier: ' + 'GPL-3.0-only\n')),
+    Fixture('licences.notices', False, _change('soup.py', '# under the GNU General ' + 'Public License\n'), {'allowed': [*PERMISSIVE, 'GPL-3.0-only']}),
     Fixture('licences.notices', False, _change('soup.html', '<!-- SPDX-License-Identifier: MIT -->\n'), {'sources': ['*.html']}),
     *[Fixture('licences.notices', False, _change('soup.py', '%sSPDX-License-Identifier: ' % x[0] + 'MIT%s\n' % x[1])) for x in (
         ('# ', ''), ('# ', '\r'), ('{# ', ' #}'), ('(* ', ' *)'), ('# ', '   #'), ('TAG = "', '"'), ('{/* ', ' */}'), ('{- ', ' -}'))],

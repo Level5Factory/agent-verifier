@@ -7,7 +7,7 @@ import tomllib
 
 import pytest
 
-from agent_verifier import Input, Part, all_, cli, compile_plan, config, ext, fixtures
+from agent_verifier import ENFORCE, WARN, Input, Part, all_, cli, compile_plan, config, ext, fixtures
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -47,15 +47,30 @@ def test_a_plan_that_nobody_looked_at_does_not_pass():
     pack = ext.find('plans', folder('plans'))
     for given, inside in (('plan/*.json', 'plans/a.json'), ('garden*.md', 'plan.json'), ('plan.json', 'plan.json')):
         settings = {'files': [given]} if given.endswith('/*.json') else {'files': ['plan.json'], 'documents': [given]}
-        report = compile_plan(all_(*ext.checks_of(pack, settings)))(Input('change', (Part(inside, '{"packages": []}'),)))
+        text = '{"packages": [{"id": "P1", "goals": ["G1"]}], "goals": {"G1": ""}}'
+        report = compile_plan(all_(*ext.checks_of(pack, settings)))(Input('change', (Part(inside, text),)))
         assert report.outcome() == 'unchecked' and given in str(report.errors)
+    one = Input('change', (Part('plan.json', '{"packages": [{"id": "P1"}]}'),))
+    for settings, words, checks in (({'files': ['plan.json']}, 'plan.json has no goals', 1), ({}, 'no plan is named', 3)):
+        report = compile_plan(all_(*ext.checks_of(pack, settings)))(one)
+        assert report.outcome() == 'unchecked' and len(report.errors) == checks and words in str(report.errors)
+
+
+def test_a_fault_of_a_plan_is_reported_on_its_own_line():
+    text = '{"packages": [\n{"id": "P1", "issue": 5},\n{"id": "P2", "needs": ["P1", "P9"], "issue": 5},\n{"id": "P3", "goals": ["G9"]}],\n"goals": {"G1": ""}}'
+    checks = ext.checks_of(ext.find('plans', folder('plans')), {'files': ['plan.json']})
+    report = compile_plan(all_(*checks))(Input('change', (Part('plan.json', text),)))
+    assert sorted((f.rule, f.line) for f in report.findings) == [('plans.goals', 4), ('plans.goals', 5), ('plans.issues', 3), ('plans.needs', 3)]
 
 
 @pytest.mark.parametrize(('name', 'settings'), [
     ('guidance', {'documents': []}), ('guidance', {'documents': ['./AGENTS.md']}), ('guidance', {'passage': 0}),
     ('records', {'documents': []}), ('records', {'documents': ['/docs/*.md']}), ('licences', {'sources': ['./*.py']}),
+    ('records', {'totals': ['(\\d+) tests, (\\d+) failed']}), ('records', {'totals': ['(?P<total>\\d+) tests']}),
+    ('records', {'series': ['Loaf \\d+']}), *[('records', {'copies': [x]}) for x in ('ab', ['a'], ['a', 1])],
+    ('licences', {'packages': {'soup': 5}}), ('licences', {'packages': {'soup': 'MIT AND'}}),
     ('git-safety', {'protected': ['refs/heads/main']}), ('git-safety', {'protected_tags': ['/v*']})])
-def test_a_setting_that_can_match_nothing_is_refused(name, settings):
+def test_a_setting_that_cannot_work_is_refused(name, settings):
     with pytest.raises(ext.PackError):
         ext.checks_of(ext.find(name, folder(name)), settings)
 
@@ -96,12 +111,12 @@ def test_no_text_takes_long(name):
 
 def test_many_findings_take_no_long_time():
     n = 4000
-    plan = {'packages': [{'id': 'V%d' % i, 'needs': ['V%d' % (i + 1), 'W'], 'goals': ['G%d' % i], 'issue': i // 2} for i in range(n)],
+    plan = {'packages': [{'id': 'V%d' % i, 'needs': ['V%d' % (i + 1), 'V%d' % (i + 2), 'W'], 'goals': ['G%d' % i], 'issue': i // 2} for i in range(n)],
             'goals': {'H%d' % i: '' for i in range(n)}}
     text = '\n'.join('%d tests: 1 passed, 1 failed' % i for i in range(3, n))
     before = '\n'.join('- Water the tomatoes in bed %d before the sun is on them.' % i for i in range(n))
     for name, settings, part, found in (
-            ('plans', {'files': ['plan.json']}, Part('plan.json', json.dumps(plan, indent=1)), 3 * n + n // 2),
+            ('plans', {'files': ['plan.json']}, Part('plan.json', json.dumps(plan, indent=1)), 3 * n + n // 2 + 2),
             ('records', {'documents': ['a.md']}, Part('a.md', text), n - 3),
             ('licences', {}, Part('requirements.txt', '\n'.join('soup-%d' % i for i in range(n))), n),
             ('guidance', {}, Part('AGENTS.md', 'Water them.', before=before), 101)):
@@ -121,13 +136,56 @@ def test_what_a_manifest_names_is_reported_on_its_own_line():
         assert {f.line for f in report.findings} == lines, report.findings
 
 
-@pytest.mark.parametrize('text', [None, 'blue heron', 'terms = ["(blue heron"]', 'terms = ["(?P=blue_heron)"]', 'blue_heron = []'])
-def test_a_list_of_terms_that_cannot_be_used_is_not_quoted(tmp_path, monkeypatch, text):
+def test_the_checks_that_only_warn():
+    settings = {'records': {'series': ['(\\d+)'], 'copies': [['a', 'b']]}, 'git-safety': {'roots': ['a1']}}
+    made = [c for name in PACKS for c in ext.checks_of(ext.find(name, folder(name)), settings.get(name))]
+    assert {c.name for c in made if c.level == WARN} == {'guidance.references', 'guidance.losses', 'guidance.prose', 'records.numbering'}
+    assert {c.level for c in made} == {WARN, ENFORCE}
+    # a record that cannot be read, such as a link, holds nothing up
+    report = compile_plan(*(c for c in made if c.name == 'records.totals'))(Input('change', (Part('a.md', ''),), unread=('b.md',)))
+    assert [f.level for f in report.findings] == [WARN]
+
+
+@pytest.mark.parametrize(('expression', 'answer'), [
+    ('MIT', True), ('GPL-3.0-only', False), ('GPL-3.0-only OR MIT', True), ('MIT or GPL-3.0-only', True), ('MIT AND GPL-3.0-only', False),
+    ('GPL-3.0-only AND MIT', False), ('(MIT OR GPL-3.0-only) AND ISC', True), ('(GPL-3.0-only AND MIT) OR ISC', True), ('(GPL-3.0-only)', False),
+    ('GPL-2.0-only WITH Classpath-exception-2.0', True), ('GPL-3.0-only WITH Classpath-exception-2.0', False), ('MIT WITH LLVM-exception', True),
+    *[(x, None) for x in ('', 'MIT AND', 'OR MIT', '(MIT', '(MIT ISC)', 'MIT)', 'MIT ISC', 'MIT, ISC', 'MIT WITH', 'MIT WITH GPL-3.0-only', 'WITH')]])
+def test_an_expression_of_licences(expression, answer):
+    allows, allowed = ext.find('licences', folder('licences')).checks.__globals__['allows'], {'MIT', 'ISC', 'GPL-2.0-only WITH Classpath-exception-2.0'}
+    if answer is None:
+        with pytest.raises(ValueError, match='expression|bracket|exception'):
+            allows(expression, allowed)
+    else:
+        assert allows(expression, allowed) is answer
+
+
+def test_what_a_dependency_is_judged_as():
+    reader = ext.find('licences', folder('licences')).checks.__globals__['reader']
+    assert reader('package.json')('{"dependencies": {"a": "npm:@b/c@1", "d": "e/f", "g": "git+ssh://h/i", "j": "1", "k": "file:k"}}') == [
+        'npm:@b/c', 'github:e/f', 'git+ssh://h/i', 'npm:j', 'npm:k']
+    assert reader('Cargo.toml')('[dependencies]\na = "1"\nb = {package = "c"}\nd = {git = "https://e/f"}\n') == ['cargo:a', 'cargo:c', 'https://e/f']
+
+
+def test_the_terms_come_from_every_file_that_the_variable_names(tmp_path, monkeypatch):
+    for n, term in enumerate(('blue heron', 'egret')):
+        (tmp_path / str(n)).write_text('terms = ["%s"]' % term)
+    monkeypatch.setenv('AGENT_VERIFIER_DISCLOSURE', os.pathsep.join(str(tmp_path / str(n)) for n in (0, 1)))
+    report = compile_plan(*ext.checks_of(ext.find('disclosure', folder('disclosure'))))(
+        Input('message', (Part('reply', 'An egret\nand a Blue Heron.', 'message'),)))
+    assert [(f.line, f.why[-8:]) for f in report.findings] == [(1, 'number 2'), (2, 'number 1')]
+
+
+@pytest.mark.parametrize(('text', 'why'), [
+    (None, 'cannot be read'), ('blue heron', 'is not TOML'), ('terms = "blue heron"', 'one list'), ('terms = ["blue heron", 5]', 'one list'),
+    ('blue_heron = []', 'one list'), ('terms = []\nblue_heron = 1', 'one list'), ('terms = ["x", "(blue heron"]', 'term 2 is not .* sign 1 '),
+    ('terms = ["(?P=blue_heron)"]', 'term 1 is not .* sign 5 '), ('terms = ["(blue heron)*"]', 'term 1 matches an empty text')])
+def test_a_list_of_terms_that_cannot_be_used_is_not_quoted(tmp_path, monkeypatch, text, why):
     path = tmp_path / 'blue-heron.toml'
     if text is not None:
         path.write_text(text)
     monkeypatch.setenv('AGENT_VERIFIER_DISCLOSURE', str(path))
-    with pytest.raises(ext.PackError) as e:
+    with pytest.raises(ext.PackError, match=why) as e:
         ext.checks_of(ext.find('disclosure', folder('disclosure')))
     assert 'blue' not in str(e.value)
 
@@ -137,6 +195,11 @@ def test_prose_is_reported_on_its_own_line():
     text = 'A b c.\n\n```\nx\n```\n\n# Heading\n\n| a |\n\nD e f g.\nH i j k.\n'
     report = compile_plan(all_(*checks))(Input('change', (Part('AGENTS.md', text),)))
     assert [f.line for f in report.findings] == [11, 12]
+
+
+def test_a_passage_that_comes_again_is_named_once():
+    repeats = ext.find('guidance', folder('guidance')).checks.__globals__['repeats']
+    assert repeats('a b c d a b c d'.split(), 4) == [(0, 4)] and repeats('a b c d e a b c d e'.split(), 3) == [(0, 5)]
 
 
 def test_a_plain_term_is_found_as_a_regular_expression_is():
@@ -149,6 +212,24 @@ def test_a_plain_term_is_found_as_a_regular_expression_is():
         assert plain == slow, (term, text)
         seen.add((bool(plain), text.isascii()))
     assert len(seen) == 4
+
+
+def test_a_finding_of_disclosure_hides_the_term_unless_it_may_show_it():
+    text = Input('change', (Part('soup/blue-heron.md', 'Add\nBLUE HERON soup\n'), Part('menu.md', 'blue heron\n')), unread=('blue heron.png',))
+    pack = ext.find('disclosure', folder('disclosure'))
+    hidden, shown = (compile_plan(*ext.checks_of(pack, {'terms': ['egret', 'blue[- ]heron'], 'show': show}))(text).findings for show in (False, True))
+    assert {(f.where, f.line) for f in shown} == {('soup/blue-heron.md', 0), ('blue heron.png', 0), ('soup/blue-heron.md', 2), ('menu.md', 1)}
+    assert {f.line for f in hidden} == {0, 1, 2} and {f.where for f in hidden} == {'menu.md', 'a file whose name holds a listed term'}
+    assert 'heron' not in str(hidden).lower() and all('number 2' in f.why for f in hidden)
+    assert all('heron"' in f.why.lower() for f in shown)
+
+
+def test_disclosure_without_terms_could_not_check(monkeypatch):
+    monkeypatch.delenv('AGENT_VERIFIER_DISCLOSURE', raising=False)
+    pack, text = ext.find('disclosure', folder('disclosure')), Input('message', (Part('reply', 'Soup.', 'message'),))
+    report = compile_plan(*ext.checks_of(pack))(text)
+    assert report.outcome() == 'unchecked' and 'AGENT_VERIFIER_DISCLOSURE' in str(report.errors)
+    assert compile_plan(*ext.checks_of(pack, {'required': False}))(text).outcome() == 'pass'
 
 
 def test_the_template_is_a_pack_that_works(tmp_path):

@@ -13,8 +13,9 @@ from agent_verifier.match import idle, matches
 N = r'(\d[\d,]*)'
 TOTALS = [
     r'(?i)(?<![\d,])(?P<total>\d[\d,]*) (?:checks|tests|cases)\s*[:,(—–-]+\s*' + N + r' pass(?:ed)?(?:, ' + N + r' warn(?:ings?|ed)?)?, '
-    + N + r' fail(?:ed|ures?)?(?:, ' + N + r' skip(?:ped)?)?(?:, ' + N + r' errors?)?\b(?!,? (?:and )?\d)',
-]                                       # a line that goes on with a part of another kind is left alone
+    + N + r' fail(?:ed|ures?)?(?:, ' + N + r' skip(?:ped)?)?(?:, ' + N + r' errors?)?\b'
+    r'(?![ ,;:/+&|(\[—–-]*(?:and |plus )?\d[\d,]* (?!m?s\b|sec|min|hours?\b)[a-z])',
+]                                       # a line that goes on with a part of another kind, and not with a time or a date, is left alone
 
 
 def number(text):
@@ -96,6 +97,7 @@ def _doc(text, *more):
 
 LOAVES, PAIR = {'series': [r'^Loaf (\d+):']}, {'copies': [['bread.txt', 'log.md']]}
 BREAD = Part('bread.txt', 'Flour, water, salt.\n')
+WRONG = '12 tests: 9 passed, 1 failed\n'
 LINK = Input('change', (Part('log.md', 'Rye\n'),), unread=('old.md',))
 FIXTURES = [
     Fixture('records.totals', True, LINK),
@@ -105,6 +107,11 @@ FIXTURES = [
     Fixture('records.totals', False, _doc('1,200 checks — 1,198 PASS, 2 WARN, 0 FAIL\n12 tests: 9 passed, 1 failed, 2 skipped\n')),
     Fixture('records.totals', True, _doc('12 tests: 9 passed, 1 failed, 1 errors\n')),
     Fixture('records.totals', False, _doc('12 tests: 9 passed, 1 failed, 2 errors\n12 tests: 9 passed, 1 failed, 2 to do\n')),
+    *[Fixture('records.totals', False, _doc('12 tests: 9 passed, 1 failed%s2 skipped)\n' % x)) for x in ('; ', ' (', ' and ', ' + ', ' / ', ' — ')],
+    *[Fixture('records.totals', True, _doc('12 tests: 9 passed, 1 failed%s\n' % x)) for x in (' (3.2s)', ', 3 s', ' (2026-01-03)', ' in 4 minutes')],
+    Fixture('records.totals', True, _doc('3 loaves, 1 burnt\n4 loaves, 4 burnt\n'), {'totals': [r'(?P<total>\d+) loaves, (\d+) burnt']}),
+    Fixture('records.totals', False, Input('change', (Part('log.md', ''), Part('log.txt', WRONG), Part('commit 1a2b3c4d5', WRONG, 'commit')),
+                                           unread=('photo.png',))),
     Fixture('records.numbering', True, _doc('Loaf 1: rye\nLoaf 3: oat\n'), LOAVES),
     Fixture('records.numbering', True, _doc('Loaf 1: rye\nLoaf 1: oat\n'), LOAVES),
     Fixture('records.numbering', True, _doc('Loaf 2: rye\n'), LOAVES),

@@ -8,8 +8,9 @@ A plan is a JSON or TOML file. `packages` lists tables with an `id` and, where t
 ids) and an `issue`. `goals` is a table from an id to what it means. `standing`, also a table, names the goals that
 every package serves. Goals may also be the rows of the tables in Markdown documents: rows whose first cell is an id.
 
-A plan that cannot be read is a finding. Where a pattern of `files` or `documents` matches nothing, or no row of the
-documents is a goal, a check says that it could not look.
+A plan that cannot be read, or that has no package, is a finding. Where a pattern of `files` or `documents` matches nothing,
+or no goal is written anywhere, a check says that it could not look. For a plan without goals, name `plans.needs` and
+`plans.issues` in the suite, and not `plans`.
 
 Each plan stands alone, and `needs`, `goals` and issues are not looked for in another one. So keep a plan in one file: two that
 divide the goals of one document between them would each be told of the goals that the other covers."""
@@ -34,6 +35,8 @@ def read(part):
     packages = d.get('packages') if isinstance(d, dict) else None
     if not isinstance(packages, list) or not all(isinstance(p, dict) and isinstance(p.get('id'), str) for p in packages):
         raise ValueError('it has no list `packages` of tables with an `id`')
+    if not packages:
+        raise ValueError('its list `packages` is empty')
     for p in packages:
         for key in ('needs', 'goals'):
             if not isinstance(p.get(key, []), list) or not all(isinstance(x, str) for x in p.get(key, [])):
@@ -146,6 +149,8 @@ def checks(s):
             line = _lines_of(p.text)
             known = {**written, **{g: (p.name, line(g)) for g in d.get('goals', {})}}
             covered = set(d.get('standing', {}))
+            if not known and not covered and not any(x.get('goals') for x in d['packages']):
+                raise LookupError('%s has no goals, and settings.documents names no document with any' % p.name)
             for x in d['packages']:
                 covered |= set(x.get('goals', []))
                 for g in sorted(set(x.get('goals', [])) - set(known)):
@@ -177,17 +182,26 @@ def checks(s):
 
 
 def _plan(packages, *more, **tables):
-    return Input('change', (Part('plan.json', json.dumps({'packages': packages, **tables})), *more))
+    parts = (Part('plan.json', json.dumps({'packages': packages, **tables})), *more)
+    return Input('change', parts, tree=frozenset(p.name for p in parts), unread=('photo.png',))
 
 
-BED, SEED, TABLE = {'id': 'P1'}, {'id': 'P2', 'needs': ['P1']}, Part('garden.md', '| G1 | Tomatoes by June |\n')
+BED, SEED, TABLE = {'id': 'P1'}, {'id': 'P2', 'needs': ['P1']}, Part('garden.md', '| Goal | What |\n| --- | --- |\n| G1 | Tomatoes by June |\n')
 HERE, WITH = {'files': ['plan.json']}, {'files': ['plan.json'], 'documents': ['garden*.md']}
 GOAL = _plan([{**BED, 'goals': ['G1']}], goals={'G1': 'Tomatoes'})
 FIXTURES = [
     Fixture('plans.goals', False, _plan([{**BED, 'goals': ['G1']}], TABLE), WITH),
     Fixture('plans.goals', True, _plan([BED], TABLE), WITH),
     *[Fixture('plans.goals', finds, _plan([{**BED, 'goals': ['G1']}], Part('garden.md', TABLE.text + x + '| G2 | No peat |\n')), WITH)
-      for x, finds in (('```sow```\n', True), ('```\ncode\n```\n', True), ('````\n```\n', False), ('~~~\n', False))],
+      for x, finds in (('```sow```\n', True), ('```\ncode\n```\n', True), ('````\n```\n', False), ('~~~\n', False), ('```\n```sow\n', False), ('```\n```\nG3\n', True))],
+    Fixture('plans.goals', False, _plan([{**BED, 'goals': ['G1']}], TABLE, Part('menu.md', 'G2\n\n| G2 | Soup |\n')), WITH),
+    Fixture('plans.goals', False, _plan([{**BED, 'goals': ['G1']}], Part('garden.md', TABLE.text + 'G2\n')), WITH),
+    Fixture('plans.needs', False, _plan([{**BED, 'needs': ['X1']}]), {**HERE, 'outside': ['X1']}),
+    *[Fixture(check, True, Input('change', (Part('plan.json', x),)), HERE) for check in ('plans.needs', 'plans.goals', 'plans.issues') for x in (
+        '{', '[]', '{}', '{"packages": 1}', '{"packages": [1]}', '{"packages": [{"id": 1}]}', '{"packages": [{"id": "P1", "needs": "P1"}]}',
+        '{"packages": [{"id": "P1", "goals": [1]}]}', '{"packages": [{"id": "P1"}], "goals": ["G1"]}')],
+    *[Fixture('plans.needs', finds, Input('change', (Part('plan.toml', '[[packages]]\nid = "P1"\nneeds = ["%s"]\n' % x),)), {
+        'files': ['plan.toml'], 'outside': ['X1']}) for x, finds in (('X1', False), ('X2', True))],
     Fixture('plans.goals', True, GOAL, {**HERE, 'documents': ['garden.md']}),
     Fixture('plans.goals', True, Input('change', GOAL.parts, unread=('garden.md',)), WITH),
     Fixture('plans.goals', True, Input('change', (*GOAL.parts, Part('garden.md', '')), tree=frozenset(['garden.md'])), WITH),
@@ -198,6 +212,7 @@ FIXTURES = [
     *[Fixture(check, finds, i, HERE) for check, finds, i in (
     ('plans.needs', False, _plan([BED, SEED])),
     ('plans.needs', True, _plan([SEED])),
+    ('plans.needs', True, _plan([])),
     ('plans.needs', True, _plan([BED, BED])),
     ('plans.needs', True, _plan([{**BED, 'needs': ['P1']}])),
     ('plans.needs', True, _plan([{**BED, 'needs': ['P3']}, SEED, {'id': 'P3', 'needs': ['P2']}])),
@@ -209,6 +224,7 @@ FIXTURES = [
     ('plans.goals', True, _plan([{**BED, 'goals': ['G9']}])),
     ('plans.goals', True, _plan([BED], standing={'G9': 'all'})),
     ('plans.issues', False, _plan([{**BED, 'issue': 4}, {**SEED, 'issue': 5}])),
+    ('plans.issues', False, _plan([BED, SEED])),
     ('plans.issues', True, _plan([{**BED, 'issue': 4}, {**SEED, 'issue': 4}])),
 )]]
 

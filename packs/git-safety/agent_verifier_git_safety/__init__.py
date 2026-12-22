@@ -61,6 +61,8 @@ FIXTURES = [
     Fixture('git-safety.branches', False, _push('created')),
     Fixture('git-safety.branches', False, _push('forced', 'refs/heads/soup')),
     Fixture('git-safety.history', True, _push('a1' * 20, 'root', 'root'), {'roots': ['b2' * 20]}),
+    Fixture('git-safety.branches', False, _push('created', 'refs/tags/v1.0'), {'protected_tags': ['v*']}),
+    Fixture('git-safety.history', False, _push('updated'), {'roots': ['b2' * 20]}),
     Fixture('git-safety.history', False, _push('b2' * 20, 'root', 'root'), {'roots': ['b2' * 20]}),
 ]
 

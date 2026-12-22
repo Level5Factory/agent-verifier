@@ -87,6 +87,8 @@ FIXTURES = [
     Fixture('disclosure.terms', True, Input('message', (Part('reply', 'It is for blue heron.', 'message'),)), HERON),
     Fixture('disclosure.terms', True, Input('change', (), unread=('blue-heron.png',)), HERON),
     Fixture('disclosure.terms', False, Input('change', (Part('menu.md', 'Blue Heron\nBread\n', before='Blue Heron\n'),)), HERON),
+    Fixture('disclosure.terms', False, Input('change', (Part('blue-heron.md', 'Soup\n', before='Bread\n'),)), HERON),
+    Fixture('disclosure.terms', False, Input('message', (Part('blue-heron.txt', 'Soup.', 'message'),)), HERON),
     Fixture('disclosure.terms', False, Input('change', (Part('menu.md', 'A heron, in blue\n'),)), HERON),
     Fixture('disclosure.terms', False, Input('change', (Part('blue-heron.png', ''),)), HERON),
     Fixture('disclosure.terms', True, Input('change', (Part('blue-heron.md', ''),), tree=frozenset(['blue-heron.md'])), HERON),
