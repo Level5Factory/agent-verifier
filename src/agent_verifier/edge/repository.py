@@ -105,7 +105,10 @@ def _objects(root, ids):
     data, out, at = _git(root, 'cat-file', '--batch', text=False, stdin=_lines(ids)) if ids else b'', {}, 0
     for name in ids:                                    # each is a line that ends in the size, the bytes, and a newline
         start = data.index(b'\n', at) + 1
-        at = start + int(data[at:start].split(b' ')[2])
+        said = data[at:start].split(b' ')
+        if len(said) != 3:                              # "missing", as where a clone lacks some objects
+            raise RepositoryError('git has no object %s' % name)
+        at = start + int(said[2])
         out[name] = data[start:at]
         at += 1
     return out

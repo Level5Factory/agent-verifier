@@ -3,6 +3,7 @@ import io
 import json
 import os
 import random
+import re
 import subprocess
 import sys
 import time
@@ -324,9 +325,9 @@ def kitchen(tmp_path, monkeypatch):
     return git
 
 
-def push(git, capsys, monkeypatch, *more):
+def push(git, capsys, monkeypatch, *more, ref='refs/heads/main'):
     there = str(git.root.parent / 'there')
-    monkeypatch.setattr('sys.stdin', io.StringIO('refs/heads/main %s refs/heads/main %s\n' % (git('rev-parse', 'HEAD'), '0' * 40)))
+    monkeypatch.setattr('sys.stdin', io.StringIO('%s %s %s %s\n' % (ref, git('rev-parse', ref), ref, '0' * 40)))
     code = cli.main(['--root', str(git.root), '--config', str(git.root.parent), 'run', 'pre-push', *more, '--push', 'origin', there])
     said = capsys.readouterr()
     return code, said.out + said.err
@@ -412,7 +413,7 @@ def read(kitchen):
 
 def test_a_push_waits_for_each_reader_of_each_commit(read, capsys, monkeypatch):
     code, said = push(read, capsys, monkeypatch)
-    assert code == 1 and said.count('is missing') == 4 and said.count('fix') == 1
+    assert code == 1 and said.count('is missing') == 4 and said.count('fix') == 1 and 'does not name' not in said
     for name in ('one', 'two/b'):
         for at in ('HEAD', 'HEAD~1'):
             read.note(name, at)
@@ -422,11 +423,36 @@ def test_a_push_waits_for_each_reader_of_each_commit(read, capsys, monkeypatch):
     assert code == 1 and 'branch main: enforce: the note of two/b on commit %s does not name it' % read('rev-parse', 'HEAD')[:9] in said
     read.note('two/b', text='line 3: the name of a guest')
     code, said = push(read, capsys, monkeypatch)
-    assert code == 1 and 'the note of two/b does not say "nothing found"' in said and 'guest' not in said
+    assert code == 1 and 'the note of two/b says something other than "nothing found"' in said and 'guest' not in said
+    read.note('two/b')
+    assert push(read, capsys, monkeypatch)[0] == 0
+    read('notes', '--ref=two/b', 'append', '-m', 'line 3: the name of a guest', 'HEAD')             # found later
+    code, said = push(read, capsys, monkeypatch)
+    assert code == 1 and 'the note of two/b says something other' in said and 'guest' not in said
     read.note('two/b')
     read('commit', '-q', '--amend', '-m', 'Change it')              # another commit, so nobody has read it
     code, said = push(read, capsys, monkeypatch)
     assert code == 1 and said.count('is missing') == 2 and read('rev-parse', 'HEAD~1')[:9] not in said
+
+
+def test_a_tag_with_a_message_is_read_by_itself(read, capsys, monkeypatch):
+    read('tag', '-a', 'v1', '-m', 'The first menu')
+    for name in ('one', 'two/b'):
+        for at in ('HEAD', 'HEAD~1'):
+            read.note(name, at, 'nothing found, main, v1 too')
+    ref = 'refs/tags/v1'
+    code, said = push(read, capsys, monkeypatch, ref=ref)
+    assert code == 1 and said.count('commit %s: enforce: the note' % read('rev-parse', ref)[:9]) == 2
+    for name in ('one', 'two/b'):
+        read.note(name, ref, 'nothing found, v1 too')
+    assert push(read, capsys, monkeypatch, ref=ref)[0] == 0
+
+
+def test_a_gate_does_not_go_on_where_no_reader_is_named(read, capsys, monkeypatch):
+    conf = read.root.parent / 'verifier.toml'
+    conf.write_text(conf.read_text().replace('settings = { by = ["one", "two/b"] }\n', ''))
+    code, said = push(read, capsys, monkeypatch)
+    assert code == 3 and 'nobody is named who reads what goes out' in said
 
 
 def test_nobody_is_asked_to_read_what_is_refused_anyway(read, capsys, monkeypatch):
@@ -453,15 +479,21 @@ def test_a_text_is_known_by_the_id_that_git_gives_it(read, tmp_path, capsys):
     for name in ('one', 'two/b'):
         read.note(name, at, 'nothing found')
     assert cli.main(run) == 0
-    (tmp_path / 'draft.md').write_text('Soup.')
+    (tmp_path / 'draft.md').write_bytes(b'Hot soup.\r\n')
+    capsys.readouterr()
     assert cli.main(run) == 1
+    at = re.search('on ([0-9a-f]{40}) is missing', capsys.readouterr().out)[1]          # not what git gives the file, so the finding says it
+    for name in ('one', 'two/b'):
+        read.note(name, at, 'nothing found')
+    assert cli.main(run) == 0
 
 
 def test_where_nobody_looks_for_notes_the_answer_is_not_a_pass():
     checks = ext.checks_of(ext.find('readings', folder('readings')), {'by': ['one']})
     assert compile_plan(*checks)(HERON).outcome() == 'unchecked'
-    with pytest.raises(ext.PackError, match='says must not be empty'):
-        ext.checks_of(ext.find('readings', folder('readings')), {'by': ['one'], 'says': ' '})
+    for settings, why in (({'by': ['one'], 'says': ' '}, 'says must not be empty'), ({'by': ['one', '']}, 'by must not hold an empty name')):
+        with pytest.raises(ext.PackError, match=why):
+            ext.checks_of(ext.find('readings', folder('readings')), settings)
 
 
 def test_who_made_a_commit_and_in_which_time_zone_is_held_to_the_list(kitchen, capsys, monkeypatch):

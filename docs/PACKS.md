@@ -144,20 +144,21 @@ gate = ["disclosure", "readings"]
 ```sh
 # after one reading of all that goes out
 for commit in $(git rev-list origin/main..HEAD); do
-  git notes --ref=leaks/reader add -m "nothing found, claude/soup too" "$commit"
+  git notes --ref=leaks/reader add -m "nothing found, claude/soup too" "$commit"        # with -f it replaces one that is there
 done
 ```
 
+- Each line of a note is "nothing found", alone or with the names of branches and tags, as in "nothing found, claude/soup, v1 too". Any other word may tell of a fault, so with it the note no longer counts.
 - A note belongs to one commit. Whatever changes the commit takes the note away, so only what is new is read again. After a rebase that changed nothing, as `git range-diff` shows, `git notes --ref=leaks/reader copy OLD NEW` is enough. Leave git's setting `notes.rewriteRef` alone: with it, git copies a note to a commit that says something else.
-- The name of a branch or tag goes out too, so the note on its last commit has to name it.
-- A text goes by its own id: `git notes --ref=leaks/reader add -m "nothing found" "$(git hash-object draft.md)"`, then `verify run going-out --message draft.md`.
+- The name of a branch or tag goes out too, so the note on its last commit has to name it. A tag with a message is an object of its own, so it needs its own note: `git notes --ref=leaks/reader add -m "nothing found, v1 too" v1`.
+- A text goes by its own id: `git notes --ref=leaks/reader add -m "nothing found" "$(git hash-object draft.md)"`, then `verify run going-out --message draft.md`. Where the file has the line ends of Windows, the finding names the id to use.
 - In a `gate` nobody is asked to read what the first pack refuses anyway.
 - Git keeps notes in the clone, and a push takes them along only if it is told to.
 
 A check that is told nothing to look for never passes for one that looked:
-- `records.numbering`, `records.copies` and `git-safety.history` exist only where `series`, `copies` and `roots` say what to look at, `git-safety.branches` only where something is protected, and `readings.done` only where `by` names a reader.
+- `records.numbering`, `records.copies` and `git-safety.history` exist only where `series`, `copies` and `roots` say what to look at, and `git-safety.branches` only where something is protected.
 - A setting that can match nothing is refused, such as `./docs/*.md` for a file or `refs/heads/main` for a branch.
-- A run ends as "could not check" when `disclosure` has no list of private terms, when `guidance` finds no file named as `documents` says and `records` none that it can read, and when `plans` has no `files`, a pattern that matches none, documents in which no row is a goal, or a plan with no goals at all. For such a plan, name `plans.needs` and `plans.issues` in the suite.
+- A run ends as "could not check" when `disclosure` has no list of private terms, when `by` names no reader for `readings`, when `guidance` finds no file named as `documents` says and `records` none that it can read, and when `plans` has no `files`, a pattern that matches none, documents in which no row is a goal, or a plan with no goals at all. For such a plan, name `plans.needs` and `plans.issues` in the suite.
 
 Known limits:
 - `licences` reads no licence itself. It holds a project to the licences that someone read and wrote down, and it does not notice when a new version changes its licence. It reads the manifests that the top of its module names, and no other kind. In `pyproject.toml` it reads the standard tables, the files that setuptools takes a list from, and each list or table under `tool` whose name ends in `dependencies`, as those of poetry, pdm, uv and hatch do, but none for constraints. It does not read lock files, so it does not see what a dependency itself depends on. A package that is taken from an address, such as a git repository, is judged by that address, so `packages` has to name it so. Any other name stands for the package of that name on the usual index: `licences` does not see an option or another file that says otherwise, such as `--index-url`, `.npmrc` or a catalogue of pnpm. It also does not look at a constraint file (`-c`), which installs nothing, though it can change where a package comes from.
@@ -167,4 +168,4 @@ Known limits:
 - `licences.notices` finds a notice by the full name of its licence, such as "GNU General Public License", and not by "GPL" alone. It reads a licence tag to the end of its line or its comment, as SPDX does, so the tag holds the expression and nothing else. For a source file that cannot be read, `licences.notices` and `licences.imports` leave it to the run to name it.
 - `disclosure` finds the terms it is given, and cannot see that a text resembles something private. On a change it leaves a file that is no text to the run, which names it. On a push it searches each one and warns that a term can be missed, as in a picture or an archive. It refuses the few that nobody could read. `seen` names those that somebody has looked at. It hides the name of a file or a branch in which it finds a term, in all that the command prints. A file that had such a name before the change is not found, so another check may name it. An issue or a comment that was edited keeps its old text where it is hosted. Nothing here looks there, so give such a text to `--message`.
 - `git-safety` runs in the clone that pushes, so whoever skips the hook skips the check. It does not read an agent's shell commands yet (V6).
-- `readings` sees that a note is there, and not who left it or how well they read. It does not ask for notes on a step of an agent (`verify decide`).
+- `readings` sees that a note is there, and not who left it or how well they read. `verify decide` looks for no notes, so `readings` ends there as "could not check": leave it out of the suites for an agent's messages.
