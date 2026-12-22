@@ -14,7 +14,7 @@ This is the brief for whoever updates this wiki. An agent writes it with [OpenWi
 
 ## What to cover
 
-- What this repository holds now and how it works: the roadmap's probe, the workflows and, once they are on the main branch, the core and the packs.
+- What this repository holds now and how it works: the roadmap's probe, the workflows, the core and, once there are any, the packs.
 - The ideas of the design in a few words each, with a link to the section of [the architecture](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md) that explains it. Do not repeat the section.
 - On each page, whether it describes something that exists or something that is only planned.
 

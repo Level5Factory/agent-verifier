@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:36b3ee33609f678e5d3f5146496fa32a33b8187de2308d5135f5be5e11ed4bcb",
+  "pageVersion": "sha256:b96a4a3bd13ab364095e3e66e0ead680a4e9b6806f263a28ea3d39cf6d6c1702",
   "claims": [
     {
       "id": "claim_82b04b978106493586e5ce6c5e7dfa19",
-      "statement": "AGENTS.md holds the rules for a pull request: it closes its issue, uses only permissive licences, and names nothing from a private project or a client's; it also says which changes a person merges.",
+      "statement": "AGENTS.md holds the rules for a pull request, and says which changes a person merges.",
       "evidence": [
         {
-          "resource": "repo://AGENTS.md#L9-L17",
-          "version": "repo-lines-v1:sha256:b3b65ee697dcbf993c8b70aaa3f020a7cf8e63a581e6151a549eb7529bb22c01:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDRlM2JiNjIzNjA3NTFiNWZkYWZkZGQ0Y2QxNDJlOWVmNmMwMzhjOWUyYzkzNGMyYTk2Y2IxNjcxMDYzMzM4YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2QyZjExZDU2ZGUyNTIyY2I3ZTljY2Y1OTQ1ZTFjOGI2MGJiOTQxZWU4M2M5N2ZmYjhlMjYxZjY5ZjYwYjE2NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWQ2ZjQzMDQ5Y2RlZmFlMTI5MGQ4ZjkwYmNjMGE5YjM1NWVhZDA4NDczZTk1OTk4Njg4NjllY2FjNzhlNTBiNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmFhMjE3MzBkYWJmZDQxOTYzMDgyYzkwM2U2NDE5NTEyNGMzMWVkMzIxNmUwZTg5ZmNjNzRkMDEyNjhmODIwYyJ9"
+          "resource": "repo://AGENTS.md#L7-L18",
+          "version": "repo-lines-v1:sha256:f11084d3048827e39c4f894bb4c304be7572e3b78475e839b2564fce8c336051:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRkNzc3NzM2NDhhMjZjOGU3MTljNGM1ODkzNTdkNzJjY2Q5YmQ3MDRkMzg2MjU5NTU4ZTk1ZDMwMGJhYThhZjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRjZDJlZjZhNDQ1M2Y4MjE1NGU4OWM1NjBhZWQ0Y2JiNjM5MzgxZTU1YzVlMzg3OGRjYmQxNjgwNTVhNjNhYjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMzNjRlYmUxNTc4OTY0ODIwZDQwMGY4MjI2OGJiM2IxMDQzNGNhNWE5YzY1ZjA4YTIzZmJjZjk5Y2QyYjY3ZWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImViMWJjNWJjNGEyMzdmNTc4ZTZhZjRhNDE1ZDA2NDdmOTkxMGIwM2IzNjRlMWUyN2MxZjFkYmFhNzQzZDAzYmEifQ"
         }
       ]
     },
@@ -55,6 +55,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T13:35:07.668Z"
+    "at": "2026-12-22T14:29:11.757Z"
   }
 }

@@ -2,7 +2,7 @@
 type: concept
 id: concepts-design
 title: The design in short
-description: What the words of the verifier's design mean, with the section of the architecture that explains each one. Planned, not built.
+description: What the words of the verifier's design mean, which of them the code has today, and which section of the architecture explains each one.
 tags: [design, packs, suites, rules, findings]
 links:
   - rel: relates-to
@@ -10,35 +10,47 @@ links:
     note: The roadmap is the plan for building the design.
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T13:35:07.668Z
+    at: 2026-12-22T14:29:11.757Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
   - id: openwiki-source-e8e61d605125cac4d909755e
     resource: repo://docs/ARCHITECTURE.md
-generated: { by: "coding-agent", at: "2026-12-22T13:35:07.668Z" }
+  - id: openwiki-source-c100f9ad337946bf23753331
+    resource: repo://docs/PACKS.md
+  - id: openwiki-source-461190cf31da47d325ce80bb
+    resource: repo://src/agent_verifier/check.py
+  - id: openwiki-source-166c0c6fda4d3d72d7054613
+    resource: repo://src/agent_verifier/cli.py
+  - id: openwiki-source-3c04fd321ce99cf048b700ef
+    resource: repo://src/agent_verifier/compose.py
+  - id: openwiki-source-7508933af98b2b65274cda5c
+    resource: repo://src/agent_verifier/model.py
+  - id: openwiki-source-d5c6576593ec5a43db7899ac
+    resource: repo://src/agent_verifier/output.py
+generated: { by: "coding-agent", at: "2026-12-22T14:29:11.757Z" }
 ---
 
 # The design in short
 
-The main branch has no code for any of this yet. [The architecture](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md) is the design. This page says what its words mean, and which section to read.
+[The architecture](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md) is the design. This page says what its words mean, and which section to read. Only a first part of it is built, the core and the command `verify` that runs it. The third column says what the code has of each word.
 
 ## The words
 
-| Word | What it means | Section |
-| --- | --- | --- |
-| Pack | One check or several, packaged to run only when a suite names them. No check is built in, not even the one for licences | [2](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#2-principles) |
-| Suite | Several checks combined. It is a check too, so suites nest. A project lists its suites in `verifier.toml`, one for each event, such as a tool call or a merge. To switch a pack on, name it there: `[suite.pre-merge]` with `all = ["licences", "secrets"]` | [5.8](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#58-composition) |
-| Profile | A team's own rules, kept outside this repository | [1](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#1-what-it-is-for) |
-| Kind | What sort of thing a message, or a part of one, is | [3](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#3-the-layers) |
-| Rule | What a kind must, may or must not contain or do. It names where it comes from, and carries examples that are its tests | [3](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#3-the-layers) and [5.2](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#52-rules-and-where-they-come-from) |
-| Level | How strict a rule is: `shadow` only logs, `warn` tells the agent, `ask` makes the agent confirm first, and `enforce` denies the action. A new rule starts in `shadow` | [5.2](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#52-rules-and-where-they-come-from) |
-| Finding | What a check reports: the rule, what was read, why it holds, the likeliest cause and the fix | [5.1](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#51-the-data-model) |
-| Decision | What an agent's hook gets back: allow, warn, ask or deny | [5.1](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#51-the-data-model) |
-| Witness | A link to the file, log, query result or page that holds a figure which an agent reported | [5.4](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#54-witnesses) |
-| Layer | One of nine parts of the design. Each uses only the layers below it | [3](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#3-the-layers) |
-| Surface | A way in: the command line, an agent's hooks, git hooks and CI, or the library | [6](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#6-the-surfaces) |
-| Harness | The program that runs an agent, such as Claude Code. Any harness can reach the verifier through one protocol, in JSON | [6](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#6-the-surfaces) |
+| Word | What it means in the design | In the code today | Section |
+| --- | --- | --- | --- |
+| Pack | One check or several, packaged to run only when a suite names them. No check is built in, not even the one for licences | Yes, but there is no pack yet | [2](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#2-principles) |
+| Suite | Several checks combined. It is a check too, so suites nest. A project lists its suites in `verifier.toml`, one for each event, such as a tool call or a merge | Yes, but not for tool calls | [5.8](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#58-composition) |
+| Profile | A team's own rules, kept outside this repository | Not as such, and the first one is planned. But a team can already keep its rules in [a pack of its own](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#2-write-a-pack), outside this repository | [1](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#1-what-it-is-for) |
+| Kind | What sort of thing a message, or a part of one, is | No. `kind` in the code is simpler: a file, a commit, a branch, a message, a ref or a root commit | [3](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#3-the-layers) |
+| Rule | What a kind must, may or must not contain or do. It names where it comes from, and carries examples that are its tests | Only as a check written in Python, with its fixtures. The language for rules is planned | [3](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#3-the-layers) and [5.2](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#52-rules-and-where-they-come-from) |
+| Level | How strict a rule is: `shadow` only logs, `warn` tells the agent, `ask` makes the agent confirm first, and `enforce` denies the action. A new rule starts in `shadow` | Yes. It decides whether a run fails (at `enforce`, or from a lower level on with `--fail-on`), whether a `gate` goes on (not after a finding at `enforce`), and whether the text shows the finding (not at `shadow`). A check that names no level is at `warn`. Nothing asks an agent yet | [5.2](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#52-rules-and-where-they-come-from) |
+| Finding | What a check reports: the rule, what was read, why it holds, the likeliest cause and the fix | Yes, without the cause | [5.1](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#51-the-data-model) |
+| Decision | What an agent's hook gets back: allow, warn, ask or deny | No | [5.1](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#51-the-data-model) |
+| Witness | A link to the file, log, query result or page that holds a figure which an agent reported | No | [5.4](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#54-witnesses) |
+| Layer | One of nine parts of the design. Each uses only the layers below it | Not these nine. The core's modules have layers of their own, which `tests/test_layers.py` lists | [3](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#3-the-layers) |
+| Surface | A way in: the command line, an agent's hooks, git hooks and CI, or the library | The command line. Git hooks and CI can call it. `surface` in the code means what is checked: a change, a push or a message | [6](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#6-the-surfaces) |
+| Harness | The program that runs an agent, such as Claude Code. Any harness can reach the verifier through one protocol, in JSON | No | [6](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#6-the-surfaces) |
 
 ## What shapes most decisions
 
@@ -47,8 +59,8 @@ The main branch has no code for any of this yet. [The architecture](https://gith
 - nothing runs unless a configuration asks for it;
 - the core does no input or output;
 - the usual path uses no language model and no network;
-- an error in the verifier never blocks the agent.
+- an error in the verifier never blocks the agent, but it is never a pass for a merge or a push either.
 
-## When it is built
+## When the rest is built
 
 [The roadmap](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ROADMAP.md#31-the-order-of-the-work) has the order of the work. [The roadmap and its probe](../processes/roadmap-and-probe.md) says how to pick up a part of it.
