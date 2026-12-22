@@ -7,9 +7,11 @@ tags: [quickstart, overview]
 links:
   - rel: references
     to: concepts-design
+  - rel: references
+    to: components-core
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T14:29:11.757Z
+    at: 2026-12-22T14:36:41.751Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
@@ -21,7 +23,7 @@ sources:
     resource: repo://docs/roadmap/test_check_roadmap.py
   - id: openwiki-source-23775c3de52f3ab95a13cb8b
     resource: repo://README.md
-generated: { by: "coding-agent", at: "2026-12-22T14:29:11.757Z" }
+generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T14:36:41.751Z" }
 ---
 
 # Quickstart
@@ -44,6 +46,7 @@ It is an early version. The main branch holds:
 | --- | --- |
 | Try the command | [The README](https://github.com/Level5Factory/agent-verifier/blob/main/README.md#try-it) |
 | Use a pack, or write one | [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md) |
+| Change the core | [The core and its command](components/core.md) |
 | Learn the ideas and the words of the design | [The design in short](concepts/design.md) |
 | Question or change the design | [The architecture](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md) |
 | Pick up a work package, or change the roadmap | [The roadmap and its probe](processes/roadmap-and-probe.md) |

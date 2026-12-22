@@ -10,7 +10,7 @@ links:
     note: The roadmap is the plan for building the design.
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T14:29:11.757Z
+    at: 2026-12-22T14:36:41.751Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
@@ -28,12 +28,14 @@ sources:
     resource: repo://src/agent_verifier/model.py
   - id: openwiki-source-d5c6576593ec5a43db7899ac
     resource: repo://src/agent_verifier/output.py
-generated: { by: "coding-agent", at: "2026-12-22T14:29:11.757Z" }
+  - id: openwiki-source-a691d7f599a83ed4d6313a85
+    resource: repo://tests/test_layers.py
+generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T14:36:41.751Z" }
 ---
 
 # The design in short
 
-[The architecture](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md) is the design. This page says what its words mean, and which section to read. Only a first part of it is built, the core and the command `verify` that runs it. The third column says what the code has of each word.
+[The architecture](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md) is the design. This page says what its words mean, and which section to read. Only a first part of it is built, [the core and its command](../components/core.md). The third column says what the code has of each word.
 
 ## The words
 
@@ -45,11 +47,11 @@ generated: { by: "coding-agent", at: "2026-12-22T14:29:11.757Z" }
 | Kind | What sort of thing a message, or a part of one, is | No. `kind` in the code is simpler: a file, a commit, a branch, a message, a ref or a root commit | [3](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#3-the-layers) |
 | Rule | What a kind must, may or must not contain or do. It names where it comes from, and carries examples that are its tests | Only as a check written in Python, with its fixtures. The language for rules is planned | [3](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#3-the-layers) and [5.2](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#52-rules-and-where-they-come-from) |
 | Level | How strict a rule is: `shadow` only logs, `warn` tells the agent, `ask` makes the agent confirm first, and `enforce` denies the action. A new rule starts in `shadow` | Yes. It decides whether a run fails (at `enforce`, or from a lower level on with `--fail-on`), whether a `gate` goes on (not after a finding at `enforce`), and whether the text shows the finding (not at `shadow`). A check that names no level is at `warn`. Nothing asks an agent yet | [5.2](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#52-rules-and-where-they-come-from) |
-| Finding | What a check reports: the rule, what was read, why it holds, the likeliest cause and the fix | Yes, without the cause | [5.1](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#51-the-data-model) |
+| Finding | What a check reports: the rule, what was read, why it holds, the likeliest cause and the fix | Yes, but without the cause, and with the place instead of what was read | [5.1](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#51-the-data-model) |
 | Decision | What an agent's hook gets back: allow, warn, ask or deny | No | [5.1](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#51-the-data-model) |
 | Witness | A link to the file, log, query result or page that holds a figure which an agent reported | No | [5.4](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#54-witnesses) |
-| Layer | One of nine parts of the design. Each uses only the layers below it | Not these nine. The core's modules have layers of their own, which `tests/test_layers.py` lists | [3](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#3-the-layers) |
-| Surface | A way in: the command line, an agent's hooks, git hooks and CI, or the library | The command line. Git hooks and CI can call it. `surface` in the code means what is checked: a change, a push or a message | [6](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#6-the-surfaces) |
+| Layer | One of nine parts of the design. Each uses only the layers below it | Not these nine. The core's modules have [layers of their own](../components/core.md) | [3](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#3-the-layers) |
+| Surface | A way in: the command line, an agent's hooks, git hooks and CI, or the library | A part of the command line: `verify run`, `verify test` and `verify packs`. Git hooks and CI can call it. `surface` in the code means what is checked: a change, a push or a message | [6](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#6-the-surfaces) |
 | Harness | The program that runs an agent, such as Claude Code. Any harness can reach the verifier through one protocol, in JSON | No | [6](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#6-the-surfaces) |
 
 ## What shapes most decisions
