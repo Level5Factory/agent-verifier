@@ -15,6 +15,7 @@
   `BRANCH` holds the name of the change's branch, which git does not know where a build server checks out a commit.
 
   The change's own `verifier.toml` and packs are then checked like any other file, and not run. Start it as `verify`, not as `python -m agent_verifier`, which would import modules from the current folder. Give the run no secrets.
-- A check that finds nothing proves nothing beyond what it looks for.
+- A check that finds nothing proves nothing beyond what it looks for. Each pack states its limits in [`docs/PACKS.md`](docs/PACKS.md).
+- `disclosure` hides the terms it finds unless `show` is set. Keep the files that hold the terms outside the repository.
 
 While the version is 0.x, only the newest version gets fixes.

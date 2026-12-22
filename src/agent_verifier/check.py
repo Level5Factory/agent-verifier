@@ -2,7 +2,8 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
-from agent_verifier.model import SURFACES, WARN, Finding, Input
+from agent_verifier.match import idle
+from agent_verifier.model import LEVELS, SURFACES, WARN, Finding, Input
 
 COSTS = ('structural', 'textual', 'stateful', 'networked')
 
@@ -26,8 +27,12 @@ class Check:
             raise ValueError('%s: %r is not a cost class (%s)' % (self.name, self.cost, ', '.join(COSTS)))
         if isinstance(self.reads, str) or not self.reads:
             raise ValueError('%s: reads must be a set of surfaces' % self.name)
+        if self.level not in range(len(LEVELS)):
+            raise ValueError('%s: %r is not a level' % (self.name, self.level))
         if isinstance(self.needs, str):
             raise ValueError('%s: needs must be a tuple of patterns' % self.name)
+        if idle(self.needs):                            # the check would not be told that the file never comes
+            raise ValueError('%s: needs %s, which matches no file (write AGENTS.md, or folder/**)' % (self.name, ', '.join(idle(self.needs))))
         odd = sorted(set(self.reads) - set(SURFACES))
         if odd:                                         # it would never run, and nobody would notice
             raise ValueError('%s: %s is no surface (%s)' % (self.name, ', '.join(odd), ', '.join(SURFACES)))

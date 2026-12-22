@@ -1,0 +1,29 @@
+# This repository checks itself with its own packs.
+[pack.licences]
+path = "packs/licences/agent_verifier_licences"
+[pack.licences.settings]
+own = ["agent-verifier"]
+packages = { setuptools = "MIT", pytest = "MIT" }
+
+[pack.git-safety]
+path = "packs/git-safety/agent_verifier_git_safety"
+settings = { roots = ["30d1958fc5c8e359d67f3f4fb2dea6a3d786ba1a"] }
+
+[pack.plans]
+path = "packs/plans/agent_verifier_plans"
+settings = { files = ["docs/roadmap/packages.json"] }
+
+[pack.guidance]
+path = "packs/guidance/agent_verifier_guidance"
+
+[pack.records]
+path = "packs/records/agent_verifier_records"
+
+[pack.disclosure]
+path = "packs/disclosure/agent_verifier_disclosure"
+
+[suite.pre-merge]
+all = ["licences", "plans", "guidance", "records"]
+
+[suite.pre-push]
+all = ["git-safety"]

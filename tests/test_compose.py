@@ -191,3 +191,9 @@ def test_what_is_no_check_is_refused():
         Check('t.x', broken, CHANGE, cost='free')
     with pytest.raises(ValueError):
         Check('t.x', broken, CHANGE, needs='AGENTS.md')
+    for needs in ('./AGENTS.md', 'docs/', '/AGENTS.md', '.'):
+        with pytest.raises(ValueError, match='matches no file'):
+            Check('t.x', broken, CHANGE, needs=('AGENTS.md', needs))
+    for level in ('enforce', -1, 4):
+        with pytest.raises(ValueError, match='is not a level'):
+            Check('t.x', broken, CHANGE, level=level)
