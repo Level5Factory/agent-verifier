@@ -130,6 +130,16 @@ def test_a_submodule(repo):
     assert repository.repository(str(repo.path)).unread == ('new',)
 
 
+def test_a_repository_inside_this_one(repo):
+    repo.git('checkout', '-q', '-b', 'lunch')
+    inner = Repo(repo.path / 'inner')
+    inner.commit('Start', soup_md='Leek\n')
+    for name in ('inner/', 'inner', 'inner'):           # unknown to git, a submodule, and one that was worked on
+        for look in (repository.change, repository.repository):
+            assert look(str(repo.path)).unread == (name,)
+        repo.commit('Take it in') if name == 'inner/' else inner.commit('More')
+
+
 def test_a_file_that_gives_way_to_a_folder(repo):
     repo.git('checkout', '-q', '-b', 'lunch')
     (repo.path / 'old.md').unlink()
@@ -195,6 +205,55 @@ def test_a_branch_cannot_hide_its_submodule(repo):
     repo.git('add', '.gitmodules')
     submodule(repo, 'lib')
     assert repository.change(str(repo.path)).unread == ('lib',)
+
+
+def kept_as(repo, name, data, attributes):
+    """Keep these bytes in git, on a branch that then asks for another text in the working tree, and check it out."""
+    repo.git('checkout', '-q', '-b', 'lunch')
+    repo.write(name, data)
+    repo.commit('Add ' + name)
+    repo.write('.gitattributes', '%s %s\n' % (name, attributes))
+    repo.git('add', '.gitattributes')                   # and nothing else: git would read the file anew by them
+    repo.git('commit', '-q', '-m', 'Ask for another text')
+    (repo.path / name).unlink()
+    repo.git('checkout', '-q', '--', name)
+
+
+@pytest.mark.parametrize('encoding, shown', [('UTF-16LE', 'Salt’\n'.encode('utf-16le')), ('UTF-7', b'Salt+IBk')])
+def test_a_branch_cannot_hide_a_text_from_the_checks(repo, encoding, shown):
+    kept_as(repo, 'cook.sh', 'Salt’\n', 'working-tree-encoding=' + encoding)
+    assert (repo.path / 'cook.sh').read_bytes().startswith(shown)
+    for look in (repository.change, repository.repository):
+        i = look(str(repo.path))
+        assert files(i)['cook.sh'] == ('Salt’\n', None) and 'cook.sh' not in i.unread
+        repo.write('new.sh', 'New\n')                   # one without the attribute, which git does not know yet
+        assert files(look(str(repo.path)))['new.sh'] == ('New\n', None)
+
+
+def test_a_text_that_git_would_keep_otherwise_is_refused(repo):
+    kept_as(repo, 'cook.sh', 'Salt’\r\n', 'text working-tree-encoding=UTF-7')      # for git, never as it is kept
+    for look in (repository.change, repository.repository):
+        with pytest.raises(repository.RepositoryError, match='cook.sh: .gitattributes sets working-tree-encoding=UTF-7'):
+            look(str(repo.path))
+
+
+def test_a_changed_text_that_looks_unchanged_is_looked_at(repo):
+    kept_as(repo, 'soup.md', 'Leek\r\n', 'text')         # for git, the text of main once it has cleaned the line's end
+    assert 'soup.md' not in repo.git('diff', '--name-only', 'main').split()
+    assert files(repository.change(str(repo.path)))['soup.md'] == ('Leek\r\n', 'Leek\n')
+
+
+def test_a_commit_cannot_hide_its_message(repo):
+    repo.git('checkout', '-q', '-b', 'lunch')
+    repo.git('-c', 'i18n.commitEncoding=IBM037', 'commit', '-q', '--allow-empty', '-m', 'Salt')
+    assert 'Salt' in [p.text.strip() for p in repository.change(str(repo.path)).parts if p.kind == 'commit']
+    repo.commit('Leek')
+    assert [p.text.strip() for p in repository.change(str(repo.path)).parts if p.kind == 'commit'].count('Leek') == 1
+
+
+def test_a_file_that_git_lfs_keeps_is_named(repo):
+    repo.write('soup.md', 'version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize 5\n' % ('ab' * 32))
+    assert repository.change(str(repo.path)).unread == ('soup.md',)
 
 
 def test_the_old_text(repo, monkeypatch):
@@ -281,7 +340,8 @@ def test_exit_codes(run, repo):
     assert code == 3 and 'kitchen.salt could not finish: RuntimeError: broken' in out
     assert run('run', 'x', '--base', 'nowhere')[0] == 2
     assert run('run', 'y')[0] == 4
-    assert run('run', 'x', '--push')[0] == 3                # no check of the suite reads a push
+    refs = 'refs/heads/lunch %s refs/heads/lunch %s' % (repo.git('rev-parse', 'HEAD'), ZERO)
+    assert run('run', 'x', '--push', stdin=refs)[0] == 3    # no check of the suite reads a push
     repo.write('verifier.toml', 'packs = 3')
     assert run('run', 'x')[0] == 2
     (repo.path / 'verifier.toml').unlink()
@@ -303,6 +363,25 @@ def test_messages_and_json(run, repo):
     assert d['findings'] == [{'rule': 'kitchen.salt', 'level': 'enforce', 'where': 'message', 'line': 2, 'why': 'has salt',
                               'fix': 'use less'}]
     assert run('run', 'x', '--message', str(repo.path / 'absent'))[0] == 2
+
+
+def test_an_empty_input_is_not_a_pass(run, repo, tmp_path):
+    for args, why in ((('--message', '-'), 'the input is empty'), (('--push',), 'git named no ref to push')):
+        for stdin in ('', ' \n'):
+            code, out = run('run', 'x', *args, stdin=stdin)
+            assert code == 4 and 'nothing was checked: ' + why in out
+            code, out = run('run', 'x', *args, '--format', 'json', stdin=stdin)
+            assert code == 4 and json.loads(out)['outcome'] == 'nothing'
+    (tmp_path / 'subject').write_text('Rice')
+    code, out = run('run', 'x', '--message', str(tmp_path / 'subject'), '-')
+    assert code == 0 and 'an empty message): 1\n    message\n' in out
+    for name in repo.git('ls-files').split():
+        (repo.path / name).unlink()
+    repo.write('kitchen/checks.py', PACK % 'True')
+    repo.write('kitchen/verifier.toml', '[pack.kitchen]\npath = "checks.py"\n[suite.x]\nall = ["kitchen"]\n')
+    repo.write('.gitignore', '*')
+    repo.git('add', '-A')
+    assert run('--config', str(repo.path / 'kitchen'), 'run', 'x', '--all')[0] == 4
 
 
 @pytest.mark.parametrize('old, new, code', [

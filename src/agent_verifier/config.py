@@ -18,6 +18,7 @@ An item is a name, or a table with one of: `all`, `gate`, `first` (lists of item
 (an item). `when` takes `event` (the name of a suite), `surface`, `path` and `kind`, and holds when each one given matches. Its item then sees the
 whole input, not only what matched. `each = "part"` runs its item on one part at a time."""
 import os
+import posixpath
 import tomllib
 from dataclasses import dataclass, field, replace
 
@@ -102,9 +103,10 @@ def _condition(table, where, events):
         odd = sorted(set(want.get(key, ())) - set(known))
         if odd:                                         # the guard would never hold, and its item would never run
             raise ConfigError('%s.%s: unknown %s (known: %s)' % (where, key, ', '.join(odd), ', '.join(known)))
-    folders = [x for x in want.get('path', ()) if x.endswith('/')]
-    if folders:
-        raise ConfigError('%s.path: %s matches no file (for what is in a folder, write folder/**)' % (where, ', '.join(folders)))
+    odd = [x for x in want.get('path', ()) if x != posixpath.normpath(x) or x.startswith(('/', '..'))]
+    if odd:
+        raise ConfigError('%s.path: %s matches no file (paths start at the top of the repository, without ./ or /, and what '
+                          'is in a folder is folder/**)' % (where, ', '.join(odd)))
 
     def holds(i):
         return (('event' not in want or i.event in want['event'])

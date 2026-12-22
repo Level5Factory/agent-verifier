@@ -34,7 +34,7 @@ def as_text(report, unread=(), level=ENFORCE):
             lines.append('    fix: %s' % _plain(f.fix))
     lines += ['%s could not finish: %s' % (_name(name), _plain(error)) for name, error in report.errors]
     if unread:
-        lines.append('not checked, because not text, a link, a submodule or too large: %d' % len(unread))
+        lines.append('not checked (no text, too large, a link, a submodule, in Git LFS, or an empty message): %d' % len(unread))
         lines += ['    %s' % _name(name) for name in unread]
     shadow = sum(f.level == SHADOW for f in report.findings)
     lines.append('%s: %d check(s) ran, %d finding(s)' % (report.outcome(level), report.ran, len(report.findings) - shadow)
@@ -42,6 +42,10 @@ def as_text(report, unread=(), level=ENFORCE):
                      (shadow, '%d in shadow'), (len(report.errors), '%d check(s) could not finish'),
                      (report.skipped, '%d skipped by a guard or a gate'), (report.other, '%d for another kind of input')) if n))
     return '\n'.join(lines)
+
+
+def nothing_as_json(why):
+    return json.dumps({'version': 1, 'outcome': 'nothing', 'why': why}, indent=2)
 
 
 def as_json(report, unread=(), level=ENFORCE):

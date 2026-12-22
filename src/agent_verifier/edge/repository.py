@@ -8,6 +8,9 @@ from agent_verifier.model import Input, Part
 
 LARGEST = 4 * 1024 * 1024               # a larger file is named as unread, not read
 SUBMODULE = '160000'                    # git's mode for one
+ENCODING = 'working-tree-encoding'      # the attribute that makes git show another text than it keeps
+# a branch could ask in its own .gitmodules that git keep quiet about a submodule
+DIFF = ('--name-only', '--no-renames', '--ignore-submodules=none', '-z')
 
 
 class RepositoryError(RuntimeError):
@@ -24,9 +27,9 @@ def _git(root, *args, text=True, stdin=None):
     return r.stdout.decode('utf-8', 'replace') if text else r.stdout
 
 
-def _names(root, *args):
+def _names(root, *args, stdin=None):
     """The paths that git gives, apart from one another. A byte that is not UTF-8 stays in them as a surrogate."""
-    return [x.decode('utf-8', 'surrogateescape') for x in _git(root, *args, text=False).split(b'\0') if x]
+    return [x.decode('utf-8', 'surrogateescape') for x in _git(root, *args, text=False, stdin=stdin).split(b'\0') if x]
 
 
 def _shown(name):
@@ -35,8 +38,8 @@ def _shown(name):
 
 
 def _decode(data):
-    """The text of a file, or None when it is binary or not UTF-8."""
-    if b'\0' in data[:8192]:
+    """The text of a file, or None when it is binary, not UTF-8, or stands for one that Git LFS keeps elsewhere."""
+    if b'\0' in data[:8192] or data.startswith(b'version https://git-lfs.'):
         return None
     try:
         return data.decode('utf-8')
@@ -59,6 +62,17 @@ def _file(entry):
     return entry is not None and entry[0].startswith('100')
 
 
+def _objects(root, ids):
+    """id -> the bytes of the object that git keeps under it."""
+    data, out, at = _git(root, 'cat-file', '--batch', text=False, stdin='\n'.join(ids).encode()) if ids else b'', {}, 0
+    for name in ids:                                    # each is a line that ends in the size, the bytes, and a newline
+        start = data.index(b'\n', at) + 1
+        at = start + int(data[at:start].split(b' ')[2])
+        out[name] = data[start:at]
+        at += 1
+    return out
+
+
 def _stored(root, ids):
     """id -> the text of the file that git keeps under it, or None when it is too large or not text."""
     ids = sorted(set(ids))
@@ -71,14 +85,7 @@ def _stored(root, ids):
             raise RepositoryError('git has no object %s' % row)
         if int(fields[2]) <= LARGEST:
             small.append(fields[0])
-    out, at = dict.fromkeys(ids), 0
-    data = _git(root, 'cat-file', '--batch', text=False, stdin='\n'.join(small).encode()) if small else b''
-    for name in small:                                  # each is a line that ends in the size, the bytes, and a newline
-        start = data.index(b'\n', at) + 1
-        at = start + int(data[at:start].split(b' ')[2])
-        out[name] = _decode(data[start:at])
-        at += 1
-    return out
+    return {**dict.fromkeys(ids), **{name: _decode(data) for name, data in _objects(root, small).items()}}
 
 
 def _there(root, name):
@@ -100,25 +107,40 @@ def _read(root, name):
         return _decode(f.read())
 
 
-def _left_out(root):
-    """The tracked files that a sparse checkout keeps out of the working tree: path -> (mode, id)."""
-    names = {row[2:] for row in _names(root, 'ls-files', '-t', '-z') if row.startswith('S ')}
-    names = {n for n in names if not _there(root, n)}
-    return {n: e for n, e in _entries(root, 'ls-files', '-s', '-z').items() if n in names} if names else {}
-
-
 def _standing(root):
-    """What stands in the repository: the files that git tracks or would add, those of them that a sparse checkout
-    leaves out, and the path of every file and of every folder that holds one. A file that was deleted is in none of
-    them, whether or not git knows yet."""
+    """What stands in the repository: the files that git tracks or would add, as path -> (mode, id) or, where git does
+    not keep the file as it stands, None; and the path of each of them and of every folder that holds one. A file that
+    was deleted is in neither, whether or not git knows yet. One that a sparse checkout leaves out is in both."""
     below = _git(root, 'rev-parse', '--show-prefix').strip()
     if below:                                           # git names some paths from the top, so they would not be found
         raise RepositoryError('%s is the folder %s of a repository, not its top' % (root, below))
-    out = _left_out(root)
-    files = [f for f in _names(root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard')
-             if f in out or _there(root, f)]
+    kept = _entries(root, 'ls-files', '-s', '-z')
+    edited = set(_names(root, 'diff', *DIFF))
+    files = {}
+    for name in _names(root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'):
+        path = os.path.join(root, name)
+        folder = os.path.isdir(path) and not os.path.islink(path)
+        if name in kept and name not in edited:
+            files[name] = kept[name]
+        # a folder is a file's own place taken by others, unless git keeps or finds another repository there
+        elif _there(root, name) and (not folder or kept.get(name, ('',))[0] == SUBMODULE or name.endswith('/')):
+            files[name] = None
     folders = {'/'.join(f.split('/')[:n]) for f in files for n in range(1, f.count('/') + 1)}
-    return files, out, frozenset(map(_shown, files)) | frozenset(map(_shown, folders))
+    return files, frozenset(map(_shown, files)) | frozenset(map(_shown, folders))
+
+
+def _texts(root, files):
+    """path -> its text, or None when it is no text. What git keeps as it stands is read from git: that is what a merge
+    takes, and a branch can ask in its .gitattributes that the working tree show another text. The rest is read there."""
+    stored = _stored(root, [e[1] for e in files.values() if e and _file(e)])
+    loose = [name for name, e in files.items() if e is None]
+    if loose:
+        rows = _names(root, 'check-attr', '-z', '--stdin', ENCODING, stdin='\0'.join(loose).encode('utf-8', 'surrogateescape'))
+        for name, value in zip(rows[::3], rows[2::3]):
+            if value.lower() not in ('unspecified', 'unset', 'utf-8', 'utf8'):
+                raise RepositoryError('%s: .gitattributes sets %s=%s, so git keeps another text than the one in the working '
+                                      'tree. Commit the file, and the text that git keeps is checked' % (_shown(name), ENCODING, value))
+    return {name: _read(root, name) if e is None else stored[e[1]] if _file(e) else None for name, e in files.items()}
 
 
 def _branch(root, given):
@@ -134,68 +156,71 @@ def _branch(root, given):
     return name
 
 
+def _said(root, commits):
+    """(id, text) of each commit's message as git shows it, and also as it is kept where the two differ. A commit names
+    its own encoding, and with a wrong one git can show an empty message."""
+    log = _git(root, 'log', '-z', '--no-show-signature', '--encoding=UTF-8', '--format=%H%n%B', commits)
+    shown = [record.partition('\n')[::2] for record in log.split('\0') if record]      # the one byte that no message can hold
+    kept = _objects(root, [sha for sha, _ in shown])
+    for sha, text in shown:
+        yield sha, text
+        whole = kept[sha].partition(b'\n\n')[2].decode('utf-8', 'replace')
+        if whole.strip() != text.strip():
+            yield sha, whole
+
+
 def repository(root='.', event=''):
     """The whole repository as it stands: one part per text file. What is not text is named in `unread`, a submodule
-    included. A file that a sparse checkout leaves out comes from git's index."""
-    files, out, tree = _standing(root)
-    stored = _stored(root, [e[1] for e in out.values() if _file(e)])
-    parts, unread = [], []
-    for name in sorted(files):
-        text = stored.get(out[name][1]) if name in out else _read(root, name)
-        parts.append(Part(_shown(name), text)) if text is not None else unread.append(_shown(name))
-    return Input('change', tuple(parts), event=event, source=root, time_ns=time.time_ns(), tree=tree,
-                 unread=tuple(unread))
+    included."""
+    files, tree = _standing(root)
+    texts = sorted(_texts(root, files).items())
+    return Input('change', tuple(Part(_shown(name), text) for name, text in texts if text is not None), event=event,
+                 source=root, time_ns=time.time_ns(), tree=tree, unread=tuple(_shown(name) for name, text in texts if text is None))
 
 
 def change(root='.', base='main', event='', needs=(), branch=None):
-    """What the current branch would add to `base`: each changed file as it stands in the working tree with the text it
-    replaces, each commit message, and the branch's name. A deleted file has an empty text, and one that was not text
-    leaves nothing to look at. A file that matches `needs` comes too when it has not changed, and then the text it
-    replaces is its own. What is not text is named in `unread`, and a file that a sparse checkout leaves out comes from
-    git's index. `branch` is the branch's name, which must be given where HEAD is detached."""
+    """What the current branch would add to `base`: each changed file as it stands with the text it replaces, each commit
+    message, and the branch's name. A deleted file has an empty text, and one that was not text leaves nothing to look
+    at. A file that matches `needs` comes too when it has not changed, and then the text it replaces is its own. What is
+    not text is named in `unread`. `branch` is the branch's name, which must be given where HEAD is detached."""
     start = _git(root, 'merge-base', base, 'HEAD').strip()
     branch = _branch(root, branch)
-    files, out, tree = _standing(root)
-    parts, unread = [], []
-    # a branch could ask in its own .gitmodules that git keep quiet about a submodule
-    changed = set(_names(root, 'diff', '--name-only', '--no-renames', '--ignore-submodules=none', '-z', start))
-    changed |= set(_names(root, 'ls-files', '-z', '--others', '--exclude-standard'))
-    old, now = _entries(root, 'ls-tree', '-r', '-z', start), _entries(root, 'ls-files', '-s', '-z')
+    files, tree = _standing(root)
+    changed = set(_names(root, 'diff', *DIFF, start))
+    # .gitattributes can make a changed text look unchanged here, but then it is not the text that git keeps
+    changed |= {name for name, entry in files.items() if entry is None}
+    old = {name: entry for name, entry in _entries(root, 'ls-tree', '-r', '-z', start).items() if name in changed and _file(entry)}
+    stored = _stored(root, [entry[1] for entry in old.values()])
     wanted = {name for name in files if name not in changed and matches(name, needs)}
-    stored = _stored(root, [old[n][1] for n in changed if _file(old.get(n))]
-                     + [out[n][1] for n in changed | wanted if _file(out.get(n))])
-    for name in sorted(changed):
-        path = os.path.join(root, name)
-        before = stored[old[name][1]] if _file(old.get(name)) else None
-        folder = os.path.isdir(path) and not os.path.islink(path)
-        repository_inside = now.get(name, ('',))[0] == SUBMODULE or name.endswith('/')     # git ends the path of an untracked one so
-        if name in out or _there(root, name) and (repository_inside or not folder):
-            text = stored.get(out[name][1]) if name in out else _read(root, name)
-            parts.append(Part(_shown(name), text, before=before)) if text is not None else unread.append(_shown(name))
+    texts = _texts(root, {name: entry for name, entry in files.items() if name in changed or name in wanted})
+    parts, unread = [], []
+    for name in sorted(changed | wanted):
+        before = stored[old[name][1]] if name in old else None
+        text = texts.get(name)
+        if text is not None:
+            parts.append(Part(_shown(name), text, before=text if name in wanted else before))
+        elif name in texts:
+            unread.append(_shown(name))
         elif before is not None:                        # deleted, or a folder has taken its place
             parts.append(Part(_shown(name), '', before=before))
-    for name in sorted(wanted):
-        text = stored.get(out[name][1]) if name in out else _read(root, name)
-        parts.append(Part(_shown(name), text, before=text)) if text is not None else unread.append(_shown(name))
-    log = _git(root, 'log', '-z', '--no-show-signature', '--encoding=UTF-8', '--format=%H%n%B', '%s..HEAD' % start)
-    for record in filter(None, log.split('\0')):        # the one byte that no message can hold
-        sha, _, text = record.partition('\n')
-        parts.append(Part('commit %s' % sha[:9], text, kind='commit'))
+    parts += [Part('commit %s' % sha[:9], text, kind='commit') for sha, text in _said(root, '%s..HEAD' % start)]
     parts.append(Part('branch', branch, kind='branch'))
     return Input('change', tuple(parts), event=event, source=root, time_ns=time.time_ns(), tree=tree,
                  unread=tuple(unread))
 
 
 def message(files, event='', stdin=None):
-    """Texts about to be sent, one part per file. `-` reads standard input."""
-    parts = []
+    """Texts about to be sent, one part per file. `-` reads standard input. An empty one is named in `unread`: whatever
+    was to write it may have failed."""
+    texts = {}
     for name in files:
         if name == '-':
-            parts.append(Part('message', stdin.read(), kind='message'))
+            texts['message'] = stdin.read()
         else:
             with open(name, encoding='utf-8') as f:
-                parts.append(Part(name, f.read(), kind='message'))
-    return Input('message', tuple(parts), event=event, time_ns=time.time_ns())
+                texts[name] = f.read()
+    return Input('message', tuple(Part(name, text, kind='message') for name, text in texts.items() if text.strip()),
+                 event=event, time_ns=time.time_ns(), unread=tuple(name for name, text in texts.items() if not text.strip()))
 
 
 def push(root, lines, event=''):

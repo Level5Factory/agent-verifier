@@ -6,8 +6,8 @@
     verify packs          the packs installed, and the packs configured
 
 Exit codes: 0 pass; 1 a finding at the level enforce (or at --fail-on); 2 wrong use, or a configuration that cannot be
-used; 3 a check or the verifier itself could not finish, or no check looked at the input; 4 nothing is configured, so
-nothing was checked. Whoever holds something back until a pass must accept 0 alone."""
+used; 3 a check or the verifier itself could not finish, or no check looked at the input; 4 nothing was checked,
+because nothing is configured or the input is empty. Whoever holds something back until a pass must accept 0 alone."""
 import argparse
 import sys
 import traceback
@@ -53,15 +53,15 @@ def _say(text):
     print(text.encode(encoding, 'backslashreplace').decode(encoding))
 
 
-def _nothing(why):
-    _say('nothing was checked: %s' % why)
+def _nothing(why, form='text'):
+    _say(output.nothing_as_json(why) if form == 'json' else 'nothing was checked: %s' % why)
     return output.NOTHING
 
 
 def _run(args, conf):
     suite = config.suite(conf, args.event)
     if suite is None:
-        return _nothing('%s has no [suite.%s]' % (config.NAME, args.event))
+        return _nothing('%s has no [suite.%s]' % (config.NAME, args.event), args.format)
     if args.message:
         i = repository.message(args.message, args.event, sys.stdin)
     elif args.push:
@@ -71,6 +71,8 @@ def _run(args, conf):
     else:
         needs = sorted({n for c in compose.checks_in(suite) for n in c.needs})
         i = repository.change(args.root, args.base, args.event, needs, args.branch)
+    if not i.parts and not (args.all and i.unread):     # what was to write the input may have failed
+        return _nothing('git named no ref to push, as when all is up to date' if args.push else 'the input is empty', args.format)
     report, level = compose.compile_plan(suite)(i), level_number(args.fail_on)
     show = output.as_json if args.format == 'json' else output.as_text
     _say(show(report, i.unread, level))
@@ -112,7 +114,7 @@ def main(argv=None):
         if args.command == 'packs':
             return _packs(conf)
         if conf is None:
-            return _nothing('there is no %s in %s' % (config.NAME, home))
+            return _nothing('there is no %s in %s' % (config.NAME, home), getattr(args, 'format', 'text'))
         return _run(args, conf) if args.command == 'run' else _test(args, conf)
     except (config.ConfigError, ext.PackError, repository.RepositoryError, OSError, UnicodeDecodeError) as e:
         print('verify: %s' % e, file=sys.stderr)

@@ -42,7 +42,7 @@ exec verify run pre-push --push
 
 `src/agent_verifier/config.py` describes every key at its top.
 
-A change is read from the working tree. So commit or put aside what is not part of it, before the answer decides a push or a merge. On a build server, where HEAD is detached, give the branch's name with `--branch`.
+A change is read as it stands, with what is not committed yet. So commit or put aside what is not part of it, before the answer decides a push or a merge. On a build server, where HEAD is detached, give the branch's name with `--branch`.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -50,11 +50,13 @@ A change is read from the working tree. So commit or put aside what is not part 
 | 1 | a finding at the level `enforce`, or at the one that `--fail-on` gives |
 | 2 | wrong use, or a configuration that cannot be used |
 | 3 | could not check: a check or the verifier itself broke, or no check reads this kind of input |
-| 4 | nothing is configured, so nothing was checked |
+| 4 | nothing was checked, because nothing is configured or the input is empty |
 
 Whatever holds a merge or a push back must accept 0 alone. An agent's hook may let work go on after 3 and 4, and must say so.
 
-A file that is not UTF-8 text or is larger than 4 MB, a link and a submodule are not checked. The output names each one, and the run can still pass.
+An empty message is an input that something failed to write, so it is never a pass. The same goes for a push that names no ref. Git makes one when all is up to date, and with this hook it then says that the push failed, though there was nothing to push.
+
+A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link and a submodule are not checked. The output names each one, and the run can still pass.
 
 ## 2. Write a pack
 

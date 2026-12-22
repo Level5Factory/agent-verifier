@@ -96,6 +96,10 @@ def test_a_configuration_that_cannot_be_read(make, text, why):
     ('all = [{ when = { path = [] }, run = "kitchen" }]', 'must be a string or a list'),
     ('all = [{ when = { path = [""] }, run = "kitchen" }]', 'none of them empty'),
     ('all = [{ when = { path = "docs/" }, run = "kitchen" }]', 'docs/ matches no file'),
+    ('all = [{ when = { path = "./docs/**" }, run = "kitchen" }]', './docs/.. matches no file'),
+    ('all = [{ when = { path = "/docs/**" }, run = "kitchen" }]', '/docs/.. matches no file'),
+    ('all = [{ when = { path = "../docs/**" }, run = "kitchen" }]', '[.][.]/docs/.. matches no file'),
+    ('all = [{ when = { path = "a//b.md" }, run = "kitchen" }]', 'a//b.md matches no file'),
     ('all = [{ when = { surface = "changes" }, run = "kitchen" }]', 'surface: unknown changes .known: change, push, message'),
     ('all = [{ when = { kind = ["file", "fil"] }, run = "kitchen" }]', 'kind: unknown fil '),
     ('all = [{ when = { event = "y" }, run = "kitchen" }]', 'event: unknown y .known: x'),
@@ -161,3 +165,26 @@ def test_a_pack_that_no_suite_names_is_never_imported(tmp_path, make):
     assert imported(str(tmp_path), 'y') == []
     assert imported(str(tmp_path), 'x') == ['agent_verifier_pack_at_kitchen']
     assert imported(str(tmp_path), 'y', 'import agent_verifier_cellar') == ['agent_verifier_cellar']     # planted
+
+
+def installed_pack(folder, name, module, text=PACK):
+    """Leave a pack in a folder as pip would."""
+    about = folder / ('%s-1.dist-info' % module)
+    about.mkdir(parents=True)
+    (about / 'METADATA').write_text('Metadata-Version: 2.1\nName: %s\nVersion: 1\n' % module)
+    (about / 'entry_points.txt').write_text('[%s]\n%s = %s:pack\n' % (ext.GROUP, name, module))
+    (folder / (module + '.py')).write_text(text)
+
+
+def test_an_installed_pack(tmp_path, make, monkeypatch):
+    monkeypatch.syspath_prepend(str(tmp_path / 'site'))
+    installed_pack(tmp_path / 'site', 'kitchen', 'installed_kitchen')
+    assert 'kitchen' in ext.installed() and 'installed_kitchen' not in sys.modules
+    assert found(make('[suite.x]\nall = ["kitchen.spice"]')) == [('menu/soup.md', 1), ('notes.md', 1)]
+    assert ext.find('kitchen').name == 'kitchen'
+    installed_pack(tmp_path / 'site', 'cellar', 'installed_cellar')
+    with pytest.raises(ext.PackError, match='pack cellar calls itself kitchen'):
+        ext.find('cellar')
+    installed_pack(tmp_path / 'site', 'kitchen', 'second_kitchen')
+    with pytest.raises(ext.PackError, match='kitchen is installed twice: installed_kitchen:pack, second_kitchen:pack'):
+        ext.find('kitchen')
