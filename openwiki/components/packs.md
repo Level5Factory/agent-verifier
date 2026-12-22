@@ -9,7 +9,7 @@ links:
     to: components-core
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T17:22:03.048Z
+    at: 2026-12-22T17:43:51.017Z
 sources:
   - id: openwiki-source-13628fc7aa61c30a6344335e
     resource: repo://bench/bench.py
@@ -85,4 +85,4 @@ No pack does all of this for everything it reads. [The guide](https://github.com
 
 ## This repository checks itself
 
-`verifier.toml` takes the packs by their path, from the branch that is checked. Its suite `pre-merge` looks for faults in licences, the roadmap, the guidance for agents and recorded numbers, and `pre-push` looks at a push. A test runs `pre-merge` over the whole repository, so a finding at the level `enforce` fails the tests on GitHub too. No workflow runs `verify` itself yet, and `pre-push` runs only where somebody has set up the hook. The suite `leaks` runs `disclosure`. It is for whoever keeps a list of private terms and sets up a hook for it, and without such a list it does not pass.
+`verifier.toml` takes the packs by their path, from the branch that is checked. Its suite `pre-merge` looks for faults in licences, the roadmap, the guidance for agents and recorded numbers, and `pre-push` looks at a push. A test runs `pre-merge` over the whole repository, so a finding at the level `enforce` fails the tests on GitHub too. No workflow runs `verify` itself yet, and `pre-push` runs only where somebody has set up the hook. The suite `leaks` runs `disclosure`. It is for whoever keeps a list of private terms and sets up a hook for it, and without such a list it does not pass. The suite `going-out` runs `leaks`, and then holds the push until two readers have each left a note of git on every commit, as the pack `readings` describes.

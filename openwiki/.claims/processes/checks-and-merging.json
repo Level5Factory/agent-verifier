@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:62447e049a1a553c54d837045ef53c627ec45654731974e2ae6b11f41d3e536a",
+  "pageVersion": "sha256:3c0a9d24d4c681eadd91b9178d5b349fc9533411948972cde74ba93c3c4b21cd",
   "claims": [
     {
       "id": "claim_82b04b978106493586e5ce6c5e7dfa19",
@@ -54,7 +54,7 @@
     },
     {
       "id": "claim_ea969371a51747bb802c3d18a5027d7e",
-      "statement": "The reading workflow has Claude read the whole repository for faults and for documentation that does not fit the code, and only starts when somebody starts it.",
+      "statement": "The reading workflow has Claude read the whole repository for faults and for documentation that does not fit the code, and only starts when somebody starts it, because it costs as much as several reviews.",
       "evidence": [
         {
           "resource": "repo://.github/workflows/reading.yml#L1-L15",
@@ -65,6 +65,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T17:25:34.115Z"
+    "at": "2026-12-22T17:43:51.017Z"
   }
 }

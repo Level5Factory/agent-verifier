@@ -10,7 +10,7 @@ links:
     note: The core is the first part of the design that is built.
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T17:25:34.115Z
+    at: 2026-12-22T17:43:51.017Z
 sources:
   - id: openwiki-source-166c0c6fda4d3d72d7054613
     resource: repo://src/agent_verifier/cli.py
@@ -73,7 +73,7 @@ Much of the care in this code goes into one rule: if nobody could look, it is no
 | No check in the suite reads this kind of input | `unchecked` |
 | No configuration, no suite for the event, or nothing in the input | `nothing was checked` |
 
-A push that only deletes is an exception to the last row. It sends no commit, so a check of the commits has nothing to find there, and passes.
+The last row is about runs in which no check ran. A push that only deletes is another case. A check of the commits still runs then, on an input that holds no commit. If it finds nothing, that is a pass, because it is certain that no commit is sent. If it breaks, as `disclosure` does without a list of private terms, the run is `unchecked`, as in the first row. A check of the surface `push` sees each deletion.
 
 A pass can still leave something out:
 
@@ -88,7 +88,7 @@ A change to the core has to keep this rule. Most of the tests about it are in `t
 
 ## A short answer
 
-An agent pays for each line that it reads. So the text of a run stays under 10,000 characters, and it counts what it leaves out. `--full` prints every finding above the level `shadow`, every error and every name, however long that is. [The guide on cost](https://github.com/Level5Factory/agent-verifier/blob/main/docs/COST.md) says what the text holds and how to call the command from a hook.
+An agent pays for each line that it reads. So the text of a run stays under 10,000 characters, and it counts what it leaves out. `--full` prints every finding above the level `shadow`, every error, and the name of every file that could not be read, however long that is. But a name that a finding `hides`, such as that of a branch with a private term in it, stands in neither the text nor the JSON. [The guide on cost](https://github.com/Level5Factory/agent-verifier/blob/main/docs/COST.md) says what the text holds and how to call the command from a hook.
 
 `tests/test_cost.py` holds a change of the output to three rules:
 

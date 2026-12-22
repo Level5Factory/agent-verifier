@@ -15,7 +15,7 @@ links:
     to: components-packs
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T17:26:53.046Z
+    at: 2026-12-22T17:43:51.017Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
@@ -43,7 +43,7 @@ agent-verifier checks what an AI agent says and does against rules that a projec
 It is an early version. The main branch holds:
 
 - the core, and the command `verify` that runs it. It checks files, changes, pushes and the commits in them, messages and an agent's tool calls. No harness has an adapter for it yet, so whoever runs the agent has to ask it;
-- six [packs](components/packs.md) of checks: for licences, for terms that a team keeps to itself, for pushes, for plans, for the guidance of agents and for recorded numbers. None runs until a project switches it on, and only the one for terms reads tool calls;
+- the [packs](components/packs.md) of checks: for licences, for terms that a team keeps to itself, for the proof that somebody has read what goes out, for pushes, for plans, for the guidance of agents and for recorded numbers. None runs until a project switches it on, and only the one for terms reads tool calls;
 - a guide and a template for writing a pack, and benchmarks that hold the core and the packs to bounds on their time;
 - the architecture and the roadmap, in `docs/`. Most of what they describe is still planned;
 - a probe that checks the roadmap;

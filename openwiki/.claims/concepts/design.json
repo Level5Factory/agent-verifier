@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:2410c9fe3fb65faee054fd6d13a1e8e22dab8e732fa4b79559bfb74398c6102b",
+  "pageVersion": "sha256:7691c59d23d1ce3905c04ec91b4878ebb89004b375821e5ef0c05fd23598d52b",
   "claims": [
     {
       "id": "claim_eed2cc15915f43b4909a3261b5b0ee15",
@@ -126,7 +126,7 @@
     },
     {
       "id": "claim_d5a584eec2ae4254b7ce784bc60673d4",
-      "statement": "Of the design only a first core and six packs exist: the check interface, the combinators, suites from verifier.toml, packs, and part of the command line.",
+      "statement": "Of the design only a first core and the packs in packs/ exist: the check interface, the combinators, suites from verifier.toml, packs, and part of the command line.",
       "evidence": [
         {
           "resource": "repo://docs/ARCHITECTURE.md#L8-L8",
@@ -149,8 +149,8 @@
       "statement": "In the code, a finding holds the rule, where, why, the fix, the line, the level, and a name that the command must not print.",
       "evidence": [
         {
-          "resource": "repo://src/agent_verifier/model.py#L94-L104",
-          "version": "repo-lines-v1:sha256:7b3219ef188f6e18dc9636140e711a6cb4ddcbcd86f856b26cdc4f5d621686e7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlM2ZiMWU1OGZiYzkwNDc5NGQ1MDczMTRmYTkxYzlmMmYxOThjODhkM2ZmMzk1ZTAwODI4OTAxYzM3ZGM5MWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxMDFlOTU5NmIyODA5NzRlN2I2MDE4NWJlMThkMGM1YmY5YjM1NjdhYTQ3ODRlZjFiZGZjODM2NzU4MDdmYzEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM0Y2FmN2E5ZmYzYjNiZTQ2MzJiMWE1ODNhZmRjNDBhODA2ZGY1YjIxOTNhODFmNjBiOWUyNTRhMTYwYjUwZmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE1M2MwNmQ5ZTQ1YWE4MDdlNmViMWFjMGFkYWJkOThhMGEzNjlmMGZkNTkwNGRmMTgzMWZlNTBjMzZkMGE1MWEifQ"
+          "resource": "repo://src/agent_verifier/model.py#L99-L109",
+          "version": "repo-lines-v1:sha256:7b3219ef188f6e18dc9636140e711a6cb4ddcbcd86f856b26cdc4f5d621686e7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlM2ZiMWU1OGZiYzkwNDc5NGQ1MDczMTRmYTkxYzlmMmYxOThjODhkM2ZmMzk1ZTAwODI4OTAxYzM3ZGM5MWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxMDFlOTU5NmIyODA5NzRlN2I2MDE4NWJlMThkMGM1YmY5YjM1NjdhYTQ3ODRlZjFiZGZjODM2NzU4MDdmYzEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhkOTQ1YjIyMzU0Yzc2MGQxZGFkYzYyZmQ3MzE1YTMxM2E2Mzc4NDI1MTcyYWY3OTlmYWVkOTA4NmNkZDdkMDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE1M2MwNmQ5ZTQ1YWE4MDdlNmViMWFjMGFkYWJkOThhMGEzNjlmMGZkNTkwNGRmMTgzMWZlNTBjMzZkMGE1MWEifQ"
         }
       ]
     },
@@ -159,15 +159,15 @@
       "statement": "A run fails when a finding is at the level that --fail-on names, or above it. The default is enforce.",
       "evidence": [
         {
-          "resource": "repo://src/agent_verifier/cli.py#L108-L123",
-          "version": "repo-lines-v1:sha256:db07e614de40552981722413de696eeec5b582602d9bac53f84faa5e424a084d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIzODYwMjg5ZWNhMjBlMGM0NzhjNzhmNmI2ZjE2OTY3MDQ2ZTI0ZmU4ZTBjODIyYTE5YzEzY2MzMzU1MmNiZTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFlNTUxMmZhZjFkN2MzYTViZjdmM2JmYjQwMzI1ODQ4YzNhOTBkZThjY2VmOGFiYTYxN2RiYzczYmJhNjFjZGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYzMzMxZjM2Y2Q3YmRiN2QxM2Y0ZGRkYmVjMDFiZjQ4YzY2MTgwMzA3YTA5MTE0MTI5YmEzNGE5MjlmNWZmMjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQyNjJhNzA2MmJhMzViYmU4OTg0NWM3NjY4OTdjMDliNzUyZmQ4YzhmNTFmNjJiZWJlMWU0NTA5ODRjNTFlYzYifQ"
+          "resource": "repo://src/agent_verifier/cli.py#L111-L126",
+          "version": "repo-lines-v1:sha256:db07e614de40552981722413de696eeec5b582602d9bac53f84faa5e424a084d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIzODYwMjg5ZWNhMjBlMGM0NzhjNzhmNmI2ZjE2OTY3MDQ2ZTI0ZmU4ZTBjODIyYTE5YzEzY2MzMzU1MmNiZTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFlNTUxMmZhZjFkN2MzYTViZjdmM2JmYjQwMzI1ODQ4YzNhOTBkZThjY2VmOGFiYTYxN2RiYzczYmJhNjFjZGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc5NGM2OWFjZmViNTQ2YTk3MmVlN2IyMDY3YjUxNDU3NjMzNGJiZGE4YzEyMjEyMmE3MmIxYWFkYTVmMWIzODkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQyNjJhNzA2MmJhMzViYmU4OTg0NWM3NjY4OTdjMDliNzUyZmQ4YzhmNTFmNjJiZWJlMWU0NTA5ODRjNTFlYzYifQ"
         },
         {
           "resource": "repo://src/agent_verifier/cli.py#L56-L56",
           "version": "repo-lines-v1:sha256:028c9aa8d1518608e1c15fdb2544dd41a1dd5d12975d7d95152848beb4d15361:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDI4YzlhYThkMTUxODYwOGUxYzE1ZmRiMjU0NGRkNDFhMWRkNWQxMjk3NWQ3ZDk1MTUyODQ4YmViNGQxNTM2MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDI4YzlhYThkMTUxODYwOGUxYzE1ZmRiMjU0NGRkNDFhMWRkNWQxMjk3NWQ3ZDk1MTUyODQ4YmViNGQxNTM2MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmM2MDBiMDYwZDAxM2U3N2VmMmVhNTcwMGMzYWUxODYxMjlhNGVjZmQxNDA1ZTQ1M2Y4MDA0ZDAwOTAzYzVmOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTM4OTZlZjYyN2Y1NWM3OTc0YWE0YzQzNDUxYWRlMDVmMjAxOGQ2MmVkOTc2Y2JhNWJhZjg1ZTMyYjdhNmZmMyJ9"
         },
         {
-          "resource": "repo://src/agent_verifier/model.py#L121-L129",
+          "resource": "repo://src/agent_verifier/model.py#L126-L134",
           "version": "repo-lines-v1:sha256:05a3c3b1745fd1f40bfa38b1a52337115102804b3b144e9bb31747578acbc656:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2Y0OGRkZTY1Zjc0ZTY1NGM5NjY5NDVjNWQxMGE3Mjk1Yzg2MWRhYzBlODFhZGE0YzIwZjNiNGY4NGEzZDVjZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDJkNWVmMjk0ZTFhYmU3MmFiMTRmYjgyOWY5NGZlMzdiOWM5N2E2NWM4ZjliMzYzZTIxOWVlMTdiOWIxMjc2OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDM3NDYwNmNkMGJkOTY5YjZlMDBjYTZiMjIzMzkyYWIwYjMxODFiNGRiMjc4ZDZiOTVlZWRiZjdiMDExYmQxYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
         }
       ]
@@ -177,7 +177,7 @@
       "statement": "A gate holds back the checks after it when a finding is at enforce or a check broke, a finding at shadow is only counted in the text, and a check that names no level is at warn.",
       "evidence": [
         {
-          "resource": "repo://src/agent_verifier/check.py#L22-L22",
+          "resource": "repo://src/agent_verifier/check.py#L23-L23",
           "version": "repo-lines-v1:sha256:66d66e10fea3dfa3ee088a3d298ff1fd2bf1eda053830973cdea51277d312429:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjZkNjZlMTBmZWEzZGZhM2VlMDg4YTNkMjk4ZmYxZmQyYmYxZWRhMDUzODMwOTczY2RlYTUxMjc3ZDMxMjQyOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjZkNjZlMTBmZWEzZGZhM2VlMDg4YTNkMjk4ZmYxZmQyYmYxZWRhMDUzODMwOTczY2RlYTUxMjc3ZDMxMjQyOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzQwNTBkMjNlODI5OWU4ZTE5ZmRjNWNkY2RmNjAzN2U5ZDRjMWFmZWZhNzRhYmZiZDI0NjllZWVlYzA0ZmYzOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGVkOWY3NTVjZTRjMDIwYjI2NTQ5ZDYxMmM4ZTM1NjVhOTlhMjQ3Y2Y2OTg4OWE5MjQ1NjRiN2JjYTM4YjJmOSJ9"
         },
         {
@@ -195,7 +195,7 @@
       "statement": "A pack can be kept in a team's own repository, or installed.",
       "evidence": [
         {
-          "resource": "repo://docs/PACKS.md#L84-L84",
+          "resource": "repo://docs/PACKS.md#L85-L85",
           "version": "repo-lines-v1:sha256:e29d68d6391d80177f4dfa10ed5aa980d761148a4bbf1f541383d16ac8229059:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTI5ZDY4ZDYzOTFkODAxNzdmNGRmYTEwZWQ1YWE5ODBkNzYxMTQ4YTRiYmYxZjU0MTM4M2QxNmFjODIyOTA1OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTI5ZDY4ZDYzOTFkODAxNzdmNGRmYTEwZWQ1YWE5ODBkNzYxMTQ4YTRiYmYxZjU0MTM4M2QxNmFjODIyOTA1OSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTY0MjY0ZGJhNjY0MDM4NTkzZmIyMTg3MzM0M2NlN2UxOTM4MWNkYWFjODQwOGQwZjY4NDI4YTdlYTBjNzJkOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTNkMGIyMzU4ZjBkOTY1NjIwNzZkZDRhNGVlMmMwYjQxMDNmNzcwNzNkMDk0YjhmMTE3NjQ3ZTNmN2FlYzAyOSJ9"
         }
       ]
@@ -219,7 +219,7 @@
           "version": "repo-lines-v1:sha256:31021a7c28371532f4a17cdd65efaa9d952bc6072381fe971c5675824ca05e26:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzEwMjFhN2MyODM3MTUzMmY0YTE3Y2RkNjVlZmFhOWQ5NTJiYzYwNzIzODFmZTk3MWM1Njc1ODI0Y2EwNWUyNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzEwMjFhN2MyODM3MTUzMmY0YTE3Y2RkNjVlZmFhOWQ5NTJiYzYwNzIzODFmZTk3MWM1Njc1ODI0Y2EwNWUyNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDUyZjk2Zjc3OTdjMGU5MTRlNjE4ZWRlZDQzOTMxYTAyMDdkODNjYTIyYzAyN2MwYTI2YzM1ODgxMGVhOTQ4NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTZjMjc3MjZjMzBmNTc4ODk1NjhjZDlhNTc0MTZiYTAxZDA4MzRlZjI0MTQyM2U5ZmMzNzNjYWJiOTk5YjkyNiJ9"
         },
         {
-          "resource": "repo://src/agent_verifier/model.py#L121-L129",
+          "resource": "repo://src/agent_verifier/model.py#L126-L134",
           "version": "repo-lines-v1:sha256:05a3c3b1745fd1f40bfa38b1a52337115102804b3b144e9bb31747578acbc656:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2Y0OGRkZTY1Zjc0ZTY1NGM5NjY5NDVjNWQxMGE3Mjk1Yzg2MWRhYzBlODFhZGE0YzIwZjNiNGY4NGEzZDVjZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDJkNWVmMjk0ZTFhYmU3MmFiMTRmYjgyOWY5NGZlMzdiOWM5N2E2NWM4ZjliMzYzZTIxOWVlMTdiOWIxMjc2OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDM3NDYwNmNkMGJkOTY5YjZlMDBjYTZiMjIzMzkyYWIwYjMxODFiNGRiMjc4ZDZiOTVlZWRiZjdiMDExYmQxYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
         },
         {
@@ -239,6 +239,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T17:26:53.046Z"
+    "at": "2026-12-22T17:43:51.017Z"
   }
 }

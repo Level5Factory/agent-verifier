@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:29297f69f72310b53251bba1a234a3cc1185200d1c092a85f9926b64f7c6f20d",
+  "pageVersion": "sha256:67d9927c3f93bbbfe1f0c8e2c73c5e170fc5c798aa6232758b22749d038f3343",
   "claims": [
     {
       "id": "claim_2a60207d2ab8429f98486a7719ac4032",
@@ -14,7 +14,7 @@
     },
     {
       "id": "claim_f12953dd39a9427a8fd2cca936255bb5",
-      "statement": "A first core exists, with the command verify, and six packs. The core judges an agent's tool calls, of the packs only disclosure reads them, and there is no adapter for a harness yet.",
+      "statement": "A first core exists, with the command verify, and there are packs of checks. The core judges an agent's tool calls, of the packs only disclosure reads them, and there is no adapter for a harness yet.",
       "evidence": [
         {
           "resource": "repo://README.md#L12-L12",
@@ -33,11 +33,11 @@
           "version": "repo-lines-v1:sha256:f607ffc852d8d1ff6ab133b00257e4ce3386af3575d05d5d9747200ea8745ef2:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjYwN2ZmYzg1MmQ4ZDFmZjZhYjEzM2IwMDI1N2U0Y2UzMzg2YWYzNTc1ZDA1ZDVkOTc0NzIwMGVhODc0NWVmMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjYwN2ZmYzg1MmQ4ZDFmZjZhYjEzM2IwMDI1N2U0Y2UzMzg2YWYzNTc1ZDA1ZDVkOTc0NzIwMGVhODc0NWVmMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDdhN2Q2ZTQzZTdmNTBlZDI1ODU4MDY5MDNhZTUwOTkyMDNmYWViNjM3Nzc4NjY5OTljMzcyODE1MGFiMzhiYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGJlZjg0YTJhMTAzMzM4OGYzMDVhOWNiMWQ0NzYyZThhOGJlMTBkNWMwMTYxMjU4Y2RhM2IwODA3ZDcyZDc3MyJ9"
         },
         {
-          "resource": "repo://docs/PACKS.md#L92-L92",
-          "version": "repo-lines-v1:sha256:894ea6bf2b6c3c7e23a04899d2662ba164c7e0ff7cf62ad8d7c6a5b67a88130e:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODk0ZWE2YmYyYjZjM2M3ZTIzYTA0ODk5ZDI2NjJiYTE2NGM3ZTBmZjdjZjYyYWQ4ZDdjNmE1YjY3YTg4MTMwZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODk0ZWE2YmYyYjZjM2M3ZTIzYTA0ODk5ZDI2NjJiYTE2NGM3ZTBmZjdjZjYyYWQ4ZDdjNmE1YjY3YTg4MTMwZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTIxZjEyYTAwMThlNzU3NDg1YWE1MDExNjQzMzg4Y2M3MjUzOTEyNGIwYWZhZTQyYWZmYWNhYTNjNGEyOWNhNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGE4YmRmNGFmZTViN2NmYWMxMTM4MDY4ZDAxMzlkZmM3ZjZjYmZkZjJlYmIwOWZiZDZkNWUzYTcyNzllYjIyYSJ9"
+          "resource": "repo://docs/PACKS.md#L93-L104",
+          "version": "repo-lines-v1:sha256:a612de7ccb26004621c1869c8ecd22cf3f8e80edeae2f53943132da4a0f1ef57:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzZjVjOTE0MmFlYmRkMWQ5MzM0YmU2MjQyZGYwMWI2YTc1MTEyYmIwNDE4MzZjNTU4Y2JhOGJjZjliMTNiOWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUyMWYxMmEwMDE4ZTc1NzQ4NWFhNTAxMTY0MzM4OGNjNzI1MzkxMjRiMGFmYWU0MmFmZmFjYWEzYzRhMjljYTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdhNDNkMjgyZGI0YmI3NjI1NzA1ZTQ1YzJhMzY5YzFhNTNjNzAyOTFhZTE1ZmZlYTExZjFlNzJjOGE0MzQ4MmMifQ"
         },
         {
-          "resource": "repo://packs/disclosure/agent_verifier_disclosure/__init__.py#L219-L219",
+          "resource": "repo://packs/disclosure/agent_verifier_disclosure/__init__.py#L221-L221",
           "version": "repo-lines-v1:sha256:e78fa474b44c94982cc18d5905ad5c6d50369b1d812221948bab8452faacc6cc:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTc4ZmE0NzRiNDRjOTQ5ODJjYzE4ZDU5MDVhZDVjNmQ1MDM2OWIxZDgxMjIyMTk0OGJhYjg0NTJmYWFjYzZjYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTc4ZmE0NzRiNDRjOTQ5ODJjYzE4ZDU5MDVhZDVjNmQ1MDM2OWIxZDgxMjIyMTk0OGJhYjg0NTJmYWFjYzZjYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzExOTZjOTM1MGExYzc5OGNjNjU5NmRmOGQ1M2E4NjE2NWQxODE0MTRiM2NlNjA2ZGNmN2YzYWMwNzY2YTEwNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzZiYzQ1ODU1NmVhZjlmNjA5OGVkYjhkZDRjYjY1YmZkZjhhYzJmNzcyOWI5YmM0OTQ0NTI2Mjc5MDJjN2NlYyJ9"
         }
       ]
@@ -79,6 +79,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T17:26:53.046Z"
+    "at": "2026-12-22T17:43:51.017Z"
   }
 }

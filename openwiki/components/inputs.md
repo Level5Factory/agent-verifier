@@ -9,7 +9,7 @@ links:
     to: components-core
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T17:22:03.048Z
+    at: 2026-12-22T17:43:51.017Z
 sources:
   - id: openwiki-source-c100f9ad337946bf23753331
     resource: repo://docs/PACKS.md
@@ -47,8 +47,8 @@ This page describes what is in use today. A check never reads a file or runs git
 | `verify run EVENT` | What the branch adds to `main`, or to the branch that `--base` names: each changed file with the text it replaces, each commit message, and the branch's name |
 | `verify run EVENT --all` | Every file, without the text it replaces |
 | `verify run EVENT --push` | What the push would do to each ref: create, update, force or delete it. If the clone lacks the commit that is on the remote, it cannot tell an update from a forced push, and says `unknown`. The root commits behind the push are there too |
-| `verify run EVENT --push REMOTE ADDRESS` | The same, and if a check of the suite asks for it, all that the push sends, commit by commit. Such a check cannot do without the remote and its address. Git gives both to a pre-push hook |
-| `verify run EVENT --history` | Every commit that HEAD or any ref of this clone leads to. Beside branches and tags, that takes in the branches that it remembers of a remote, a stash and notes |
+| `verify run EVENT --push REMOTE ADDRESS` | The same, and if a check of the suite asks for it, all that the push sends, commit by commit. For such a check the run needs the remote and its address, and stops if they are missing. Git gives both to a pre-push hook. The check gets the address without a password in it |
+| `verify run EVENT --history` | Every commit that HEAD or any ref of this clone leads to. Beside branches and tags, that takes in the branches that it remembers of a remote, the newest stash but no older one, and the notes of git that no check of the suite looks at |
 | `verify run EVENT --message FILE` | Each text, from a file or from the standard input |
 
 A step of an agent, which `verify decide` and `verify serve` judge, comes another way. `protocol.py` makes the `Input` from the event alone, and reads no file for it. [The harness protocol](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PROTOCOL.md) says what a check sees of a message and of a tool call.
@@ -76,7 +76,7 @@ A branch brings its own `.gitattributes` and `.gitmodules`, and git obeys them. 
 
 ## The commits of a push
 
-What one commit adds and a later one takes out is still sent, and git keeps it. So a check that reads the surface `commits` gets what each commit brings: files, messages, people, the rest of the header, and the names of the branches and tags. `model.py` lists them. [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) says how to run it. If you change this part, keep these rules:
+What one commit adds and a later one takes out is still sent, and git keeps it. So a check that reads the surface `commits` gets what each commit brings: files, messages, people with their time zone but not the time, what else its header says beside the ids of the tree and the parents, and the names of the branches and tags. `model.py` lists them. [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) says how to run it. If you change this part, keep these rules:
 
 - **Only the destination knows what it has.** So the run asks it. The remote branches that the clone remembers may be those of another repository.
 - **What is no plain text is not passed over.** It comes as the kind `data`, once for each way to read it. What cannot be read at all is named.
@@ -87,7 +87,7 @@ What one commit adds and a later one takes out is still sent, and git keeps it. 
 
 [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) lists what is named and not checked, in files and in commits. A `when` with a path holds for such a file too, and `each` hands it over like any other. So a check that is about the file still runs, and can say that it could not look.
 
-On a detached HEAD, git does not know the branch, and a check of its name would find nothing and pass. So a run on a change, the first of the ways in, stops until `--branch` gives the name. The others do not need it, and ignore `--branch`. With `--push`, a check of the surface `push` sees the full name of each ref, such as `refs/heads/my-branch`. One of the surface `commits` sees the short name, such as `my-branch`, and nothing of a ref that is deleted.
+On a detached HEAD, git does not know the branch, and a check of its name would find nothing and pass. So a run on a change, the first of the ways in, stops until `--branch` gives the name. The others do not need it, and ignore `--branch`. With `--push`, a check of the surface `push` sees the full name of each ref, such as `refs/heads/my-branch`. One of the surface `commits` sees the short name of a branch or a tag, such as `my-branch`, the full name of any other ref, and nothing of a ref that is deleted.
 
 ## Whose configuration counts
 
