@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+from typing import Any
 
 import pytest
 
@@ -12,8 +13,8 @@ from agent_verifier import ASK, ENFORCE, SHADOW, WARN, Finding, Part, Prompt, Re
 from agent_verifier.protocol import EventError, as_input, read
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MAIL = {'event': 'before-tool', 'tool': {'name': 'mail_send', 'input': {'to': ['ana@example.com', 'bo@example.org'], 'text': 'Hi'}}}
-SENT = {'event': 'after-tool', 'tool': {**MAIL['tool'], 'output': 'sent'}}
+MAIL: dict[str, Any] = {'event': 'before-tool', 'tool': {'name': 'mail_send', 'input': {'to': ['ana@example.com', 'bo@example.org'], 'text': 'Hi'}}}
+SENT: dict[str, Any] = {'event': 'after-tool', 'tool': {**MAIL['tool'], 'output': 'sent'}}
 SAID = {'event': 'message', 'role': 'user', 'text': 'Book a table'}
 DONE = {'event': 'turn-end', 'text': 'It is booked'}
 
