@@ -2,7 +2,7 @@
 
   licences.dependencies   each package that a manifest names has a known licence, and it is allowed
   licences.imports        each Python module comes from the standard library, the project, or a package known here
-  licences.notices        no source file carries the notice of a licence that is not allowed
+  licences.notices        no source file carries the notice or the SPDX tag of a licence that is not allowed
 
 A package's licence is an SPDX expression that someone read at its source and wrote under `packages`. Nothing is
 looked up on the network, so an unknown package is a finding, not a guess. Manifests read: pyproject.toml,
@@ -36,7 +36,8 @@ NOTICES = [(ids, re.compile(GAP.join(words.split()), re.I)) for ids, words in (
     ('Elastic', 'Elastic Licen[sc]e (?:2|v)'),
     ('CC-BY-NC', 'Creative Commons Attribution Non-?Commercial'),
 )]
-IDENTIFIER = re.compile(r'SPDX-License-Identifier:[ \t]*([A-Za-z0-9(][A-Za-z0-9.+():\- ]*)')
+# Up to what closes a comment. `,`, `;`, `/` and `&` are in no SPDX expression, and are kept so that "MIT, X" is not read as MIT.
+IDENTIFIER = re.compile(r'SPDX-License-Identifier:[ \t]*["\'`]?([A-Za-z0-9(][A-Za-z0-9.+():,;/&\- \t]*)')
 NAME = re.compile(r'\s*([A-Za-z0-9][A-Za-z0-9._-]*)')
 MODULE = re.compile(r'^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[\w.]*[ \t]+import\b|import[ \t]+([A-Za-z_]\w*))', re.M)
 FIX = 'read the licence at the package\'s own source, and add the package under [pack.licences] settings.packages'
@@ -47,9 +48,10 @@ def plain(name):
     return re.sub(r'[-_.]+', '-', name).lower()
 
 
-def allows(expression, allowed):
+def allows(expression, allowed, more=False):
     """Whether an SPDX expression leaves a choice of licences that are all allowed. ValueError when it cannot be read.
-    `X WITH exception` is allowed when it is listed so, or when X is: an exception only ever adds permission."""
+    `X WITH exception` is allowed when it is listed so, or when X is: an exception only ever adds permission. With `more`,
+    other words may follow the expression, as after a tag in a comment."""
     tokens = re.findall(r'[()]|[^\s()]+', expression)
 
     def either():
@@ -81,7 +83,7 @@ def allows(expression, allowed):
         return t in allowed
 
     ok = either()
-    if tokens:
+    if tokens and not more:
         raise ValueError('%r is not an SPDX expression' % expression)
     return ok
 
@@ -91,6 +93,16 @@ def _python(specs):
         m = NAME.match(s)
         address = re.match(r'[^@\s]*://|[\w-]+@[^@\s/:]+:', s)         # git+https://..., git@host:...
         yield plain(m.group(1)) if m and not address else s.split('#egg=')[0].strip()
+
+
+def _built(d):
+    """(what it lists, the files that setuptools takes the list from) for each list that pyproject.toml leaves to the build."""
+    given = d.get('tool', {}).get('setuptools', {}).get('dynamic', {})
+    for what in ('dependencies', 'optional-dependencies'):
+        if what in d.get('project', {}).get('dynamic', []):
+            tables = [given.get(what, {})] if what == 'dependencies' else list(given.get(what, {}).values())
+            files = [t.get('file', []) for t in tables]
+            yield what, [x for f in files for x in ([f] if isinstance(f, str) else f)]
 
 
 def _pyproject(text):
@@ -107,14 +119,15 @@ def _pyproject(text):
     return list(_python(specs))
 
 
+def _lines(text):
+    """The lines of a requirements file, joined where one goes on and without their comments."""
+    return [re.sub(r'(^|\s)#.*', '', line).strip() for line in text.replace('\\\n', ' ').splitlines()]
+
+
 def _requirements(text):
     specs = []
-    for line in text.replace('\\\n', ' ').splitlines():
-        line = re.sub(r'(^|\s)#.*', '', line).strip()
+    for line in _lines(text):
         line = re.sub(r'^(?:-e|--editable)[\s=]*', '', line)
-        other = re.match(r'(?:-r|-c|--requirement|--constraint)[\s=]*(.+)', line)
-        if other and reader(posixpath.normpath(other.group(1))) is None:
-            raise ValueError('it takes in %s, whose name says no requirements, so nothing reads that' % other.group(1))
         if line and not line.startswith(('-', '.', '/', 'file:')):       # an option, or a folder of the project's own
             specs.append(line)
     return list(_python(specs))
@@ -146,10 +159,40 @@ def reader(path):
     return {'pyproject.toml': _pyproject, 'package.json': _npm, 'Cargo.toml': _cargo}.get(base)
 
 
+def elsewhere(name, text, tree):
+    """What a Python manifest takes in from a place that nothing here reads: another address, a file that is not in the
+    repository, or one whose name says no requirements. A constraint (-c) is not among them, as it installs nothing."""
+    if reader(name) is _requirements:
+        given = [m.group(1) for m in (re.match(r'(?:-r|--requirement)[\s=]*(.+)', line) for line in _lines(text)) if m]
+    elif reader(name) is _pyproject:
+        lists = list(_built(tomllib.loads(text)))
+        yield from ('%s that the build works out' % what for what, files in lists if not files)
+        given = [x for _, files in lists for x in files]
+    else:
+        given = []
+    for x in given:
+        path = posixpath.normpath(posixpath.join(posixpath.dirname(name), x.strip('"\'')))
+        if path not in tree or reader(path) is not _requirements:
+            yield x
+
+
 def _line(text, name):
     """The first line that writes a package's name, in any spelling, or 0."""
     word = re.compile(r'(?<![\w.-])%s(?![\w-])' % re.escape(name.split(':')[-1]).replace(r'\-', '[-_.]'), re.I)
     return next((n for n, line in enumerate(text.splitlines(), 1) if word.search(line)), 0)
+
+
+def homes(tree):
+    """Where Python finds a module of the project: a file of Python or a folder that holds one, without the ending. A
+    path with no ending that holds nothing here is a link or a submodule, and what it leads to cannot be seen."""
+    out, folders = set(), set()
+    for x in tree:
+        folder, _, base = x.rpartition('/')
+        above = [x[:n] for n, c in enumerate(x) if c == '/']
+        folders.update(above)
+        if re.search(r'\.(?:py|pyi|pyx|pyd|so)$', base):
+            out.update(above, [posixpath.join(folder, base.split('.')[0])])
+    return out | {x for x in tree if x not in folders and '.' not in x.rsplit('/', 1)[-1]}
 
 
 def modules_of(text):
@@ -195,25 +238,31 @@ def checks(s):
             if read is None or not p.text:
                 continue
             try:
-                names = read(p.text)
+                names, others = read(p.text), list(elsewhere(p.name, p.text, i.tree))
             except (ValueError, AttributeError, TypeError) as e:
                 yield Finding('licences.dependencies', p.name, 'the manifest cannot be read: %s' % e)
                 continue
+            for x in others:
+                yield Finding('licences.dependencies', p.name, 'it takes in %s, which nothing here reads' % x,
+                              'keep what it names in the repository, in a file whose name says requirements', _line(p.text, x))
             for name in sorted(set(names) - own):
                 why = refused(name)
                 if why:
                     yield Finding('licences.dependencies', p.name, 'the dependency ' + why, FIX, _line(p.text, name))
 
     def imports(i):
-        local = {x.rsplit('/', 1)[-1].removesuffix('.py') for x in i.tree | {p.name for p in i.parts}}
+        local = homes(i.tree)
         for p in i.parts:
             if p.kind != 'file' or not p.name.endswith(('.py', '.pyi')) or matches(p.name, s['exclude']):
                 continue
-            seen = set()
+            seen, above = set(), ['', *(p.name[:n] for n, c in enumerate(p.name) if c == '/')]
+            roots = {posixpath.normpath(posixpath.join(folder, r)) for folder in above for r in s['roots']}
             for module, line in sorted(modules_of(p.text), key=lambda x: x[1]):
-                if module in seen or module in local or module in sys.stdlib_module_names or module == '__future__':
+                if module in seen or module in sys.stdlib_module_names or module == '__future__':
                     continue
                 seen.add(module)
+                if any(posixpath.normpath(posixpath.join(r, module)) in local for r in roots):
+                    continue
                 name = modules.get(module, plain(module))
                 why = None if name in own else refused(name)
                 if why:
@@ -227,10 +276,11 @@ def checks(s):
                      for m in [notice.search(p.text)] if m]
             for m in IDENTIFIER.finditer(p.text):
                 try:
-                    if not allows(m.group(1).strip(), allowed):
-                        found.append((m, m.group(1).strip()))
-                except ValueError:              # not an expression: prose that quotes the tag
-                    continue
+                    if not allows(m.group(1), allowed, more=True):
+                        found.append((m, m.group(1)))
+                except ValueError:
+                    yield Finding('licences.notices', p.name, 'the tag of a licence cannot be read: "%s"' % m.group(1).strip(),
+                                  'write it as one SPDX expression', p.text.count('\n', 0, m.start()) + 1)
             for m, words in found:
                 yield Finding('licences.notices', p.name, 'the file carries the notice of a licence that is not allowed: '
                               '"%s"' % ' '.join(words.split()), 'remove what was copied, or allow its licence',
@@ -255,12 +305,22 @@ FIXTURES = [
     Fixture('licences.dependencies', True, _change('package.json', '{'), KNOWN),
     Fixture('licences.dependencies', True, _change('dev-requirements.txt', 'git+https://git.example/soup\n'), KNOWN),
     Fixture('licences.dependencies', True, _change('requirements/dev.txt', '-e git@git.example:kitchen/soup\n'), KNOWN),
-    Fixture('licences.dependencies', True, _change('requirements.txt', '-r more.txt\n'), KNOWN),
+    Fixture('licences.dependencies', True, _change('requirements.txt', '-r more.txt\n', 'more.txt'), KNOWN),
+    Fixture('licences.dependencies', True, _change('requirements.txt', '-r https://files.example/requirements.txt\n'), KNOWN),
+    Fixture('licences.dependencies', True, _change('requirements/dev.txt', '-r ../base.txt\n', 'base.txt'), KNOWN),
+    Fixture('licences.dependencies', True, _change('requirements/dev.txt', '-r base.txt\n'), KNOWN),
+    Fixture('licences.dependencies', True, _change('pyproject.toml', '[project]\ndynamic = ["dependencies"]\n'), KNOWN),
+    Fixture('licences.dependencies', True, _change('pyproject.toml', '[project]\ndynamic = ["dependencies"]\n[tool.setuptools.dynamic]\n'
+                                                   'dependencies = {file = ["needs.txt"]}\n', 'needs.txt'), KNOWN),
     Fixture('licences.dependencies', True, _change('pyproject.toml', '[tool.poetry.group.dev.dependencies]\nunheard-of = "1"\n'), KNOWN),
     Fixture('licences.dependencies', True, _change('package.json', '{"dependencies": {"tidy": "npm:@big/untidy@1"}}'), KNOWN),
     Fixture('licences.dependencies', True, Input('change', (), unread=('requirements.txt',)), KNOWN),
     Fixture('licences.dependencies', False, _change('requirements.txt', '-r requirements-more.txt\n-e .\n--no-index\n'
-                                                    'left_pad.py>=1 \\\n  --hash=x  # MIT\n'), KNOWN),
+                                                    'left_pad.py>=1 \\\n  --hash=x  # MIT\n', 'requirements-more.txt'), KNOWN),
+    Fixture('licences.dependencies', False, _change('requirements/dev.txt', '-r base.txt\n-c https://files.example/pins.txt\n',
+                                                    'requirements/base.txt'), KNOWN),
+    Fixture('licences.dependencies', False, _change('pyproject.toml', '[project]\ndynamic = ["version", "dependencies"]\n[tool.setuptools'
+                                                    '.dynamic]\ndependencies = {file = "requirements.txt"}\n', 'requirements.txt'), KNOWN),
     Fixture('licences.dependencies', False, _change('requirements.txt', 'left_pad.py @ https://files.example/x.whl\n'), KNOWN),
     Fixture('licences.dependencies', False, _change('pyproject.toml', '[tool.poetry.dependencies]\npython = "^3.11"\n'), KNOWN),
     Fixture('licences.dependencies', False, _change('package.json', '{"dependencies": {"x": "npm:tidy@1"}}'), KNOWN),
@@ -268,12 +328,21 @@ FIXTURES = [
     Fixture('licences.imports', True, _change('menu.py', 'import os\nimport copyleaf.text\n'), KNOWN),
     Fixture('licences.imports', True, _change('menu.py', 'def f():\n    from unheard import of\n'), KNOWN),
     Fixture('licences.imports', True, _change('menu.py', 'print "old"\nimport unheard\n'), KNOWN),
+    Fixture('licences.imports', True, _change('menu.py', 'import recipes\n', 'examples/recipes.py', 'recipes/soup.md', 'recipes.md'), KNOWN),
     Fixture('licences.imports', False, _change('menu.py', 'import os\nimport recipes\nfrom . import x\nimport left_pad_py\n',
-                                               'kitchen/recipes.py'), KNOWN),
+                                               'recipes/soup.py'), KNOWN),
+    Fixture('licences.imports', False, _change('kitchen/tests/test_menu.py', 'import recipes\nimport menu\nimport shared\n',
+                                               'kitchen/src/recipes.py', 'kitchen/menu.pyi', 'shared'), KNOWN),
+    Fixture('licences.imports', False, _change('menu.py', 'import recipes\n', 'kitchen/recipes.py'), {**KNOWN, 'roots': ['kitchen']}),
     Fixture('licences.notices', True, _change('soup.c', '/* SPDX-License-Identifier: ' + 'GPL-2.0-only */\n')),
     Fixture('licences.notices', True, _change('soup.py', '# under the GNU Lesser\n# General ' + 'Public License\n')),
-    Fixture('licences.notices', True, _change('soup.c', '/* SPDX-License-Identifier: MIT AND ' + 'EPL-2.0 */\n')),
+    Fixture('licences.notices', True, _change('soup.c', '/* SPDX-License-Identifier: ' + 'MIT AND EPL-2.0 */\n')),
+    Fixture('licences.notices', True, _change('soup.c', '// SPDX-License-Identifier: ' + 'GPL-3.0-only (see COPYING)\n')),
+    Fixture('licences.notices', True, _change('soup.py', '# SPDX-License-Identifier: ' + '"GPL-2.0-only" Copyright 2020 A. Cook\n')),
+    Fixture('licences.notices', True, _change('soup.c', '// SPDX-License-Identifier: ' + 'MIT, GPL-3.0-only\n')),
     Fixture('licences.notices', False, _change('soup.c', '/* SPDX-License-Identifier: MIT */\n')),
+    Fixture('licences.notices', False, _change('soup.html', '<!-- SPDX-License-Identifier: MIT -->\n'), {'sources': ['*.html']}),
+    Fixture('licences.notices', False, _change('soup.c', '// SPDX-License-Identifier: MIT (see LICENSE)\n')),
     Fixture('licences.notices', False, _change('soup.c', '/* SPDX-License-Identifier: ' + 'GPL-2.0-only OR MIT */\n')),
     Fixture('licences.notices', False, _change('soup.c', '/* SPDX-License-Identifier: ' + 'MPL-2.0 */\n'),
             {'allowed': [*PERMISSIVE, 'MPL-2.0']}),
@@ -284,6 +353,7 @@ pack = Pack('licences', (1, 0), checks, {
     'packages': {},                     # each package it depends on, with its SPDX expression
     'modules': {},                      # an importable module whose package has another name: yaml = "PyYAML"
     'own': [],                          # the project's own packages
+    'roots': ['.', 'src'],              # where its own modules are, seen from each folder above the file that imports them
     'sources': SOURCES,                 # the files searched for notices
     'exclude': [],                      # files that none of the checks looks at
 }, FIXTURES)

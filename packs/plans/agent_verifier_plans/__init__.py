@@ -6,7 +6,10 @@
 
 A plan is a JSON or TOML file. `packages` lists tables with an `id` and, where they apply, `needs` and `goals` (lists of
 ids) and an `issue`. `goals` is a table from an id to what it means. `standing`, also a table, names the goals that
-every package serves. Goals may also be the rows of the tables in Markdown documents: rows whose first cell is an id."""
+every package serves. Goals may also be the rows of the tables in Markdown documents: rows whose first cell is an id.
+
+A plan that cannot be read is a finding. Where a pattern of `files` or `documents` matches nothing, a check says that it
+could not look."""
 import json
 import re
 import tomllib
@@ -75,13 +78,19 @@ def _line(text, word):
 def checks(s):
     goal = re.compile(s['goal'])
 
-    def plans(i, rule):
+    def plans(i, rule, *documents):
+        """(the file, its plan, None) for each plan, and (the file, None, a finding) for each file that gives none."""
         if not s['files']:
             raise LookupError('no plan is named (set [pack.plans] settings.files)')
+        given = [*s['files'], *documents]
         have = {p.name for p in i.parts if p.kind == 'file' and p.text.strip()}
-        for name in [*s['files'], *s['documents']]:     # a pattern may match nothing, and a file named in full may not
-            if not re.search('[*?]', name) and name not in have:
-                yield Part(name, ''), None, Finding(rule, name, 'this file of the plan is missing, empty or unreadable')
+        dead = {p.name for p in i.parts if p.kind == 'file' and p.name in i.tree and p.name not in have} | set(i.unread)
+        for x in given:
+            if re.search('[*?]', x) and not any(matches(name, [x]) for name in have | dead):
+                raise LookupError('no file matches %s' % x)
+        named = {x for x in given if not re.search('[*?]', x)}
+        for name in sorted({x for x in dead if matches(x, given)} | named - have):
+            yield Part(name, ''), None, Finding(rule, name, 'this file of the plan is missing, empty or unreadable')
         for p in i.parts:
             if p.kind == 'file' and p.name in have and matches(p.name, s['files']):
                 try:
@@ -111,7 +120,7 @@ def checks(s):
 
     def goals(i):
         rule = 'plans.goals'
-        for p, d, broken in plans(i, rule):
+        for p, d, broken in plans(i, rule, *s['documents']):
             if broken:
                 yield broken
                 continue
@@ -156,9 +165,17 @@ def _plan(packages, *more, **tables):
 
 
 BED, SEED, TABLE = {'id': 'P1'}, {'id': 'P2', 'needs': ['P1']}, Part('garden.md', '| G1 | Tomatoes by June |\n')
-HERE = {'files': ['plan.json'], 'documents': ['garden*.md']}
+HERE, WITH = {'files': ['plan.json']}, {'files': ['plan.json'], 'documents': ['garden*.md']}
+GOAL = _plan([{**BED, 'goals': ['G1']}], goals={'G1': 'Tomatoes'})
 FIXTURES = [
-    Fixture('plans.goals', True, _plan([{**BED, 'goals': ['G1']}], goals={'G1': 'Tomatoes'}), {'files': ['plan.json'], 'documents': ['garden.md']}),
+    Fixture('plans.goals', False, _plan([{**BED, 'goals': ['G1']}], TABLE), WITH),
+    Fixture('plans.goals', True, _plan([BED], TABLE), WITH),
+    Fixture('plans.goals', True, GOAL, {**HERE, 'documents': ['garden.md']}),
+    Fixture('plans.goals', True, Input('change', GOAL.parts, unread=('garden.md',)), WITH),
+    Fixture('plans.needs', False, GOAL, {**HERE, 'documents': ['garden.md']}),
+    Fixture('plans.needs', True, Input('change', GOAL.parts, unread=('plan-2.json',)), {'files': ['plan*.json']}),
+    Fixture('plans.needs', True, Input('change', (*GOAL.parts, Part('plan-2.json', '')), tree=frozenset(['plan-2.json'])), {'files': ['plan*.json']}),
+    Fixture('plans.needs', False, Input('change', (*GOAL.parts, Part('plan-2.json', '', before='{}'))), {'files': ['plan*.json']}),
     *[Fixture(check, finds, i, HERE) for check, finds, i in (
     ('plans.needs', False, _plan([BED, SEED])),
     ('plans.needs', True, _plan([SEED])),
@@ -168,9 +185,7 @@ FIXTURES = [
     ('plans.needs', True, Input('change', (Part('plan.json', '{"packages": {}}'),))),
     ('plans.needs', True, Input('change', (Part('plan.json', '', before='{"packages": []}'),))),
     ('plans.needs', True, Input('change', (Part('soup.json', '{}'),))),
-    ('plans.goals', False, _plan([{**BED, 'goals': ['G1']}], TABLE)),
     ('plans.goals', False, _plan([{**BED, 'goals': ['G1']}], goals={'G1': 'Tomatoes', 'G2': 'No peat'}, standing={'G2': 'all'})),
-    ('plans.goals', True, _plan([BED], TABLE)),
     ('plans.goals', True, _plan([BED], goals={'G1': 'Tomatoes'})),
     ('plans.goals', True, _plan([{**BED, 'goals': ['G9']}])),
     ('plans.goals', True, _plan([BED], standing={'G9': 'all'})),

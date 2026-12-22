@@ -84,11 +84,17 @@ def flat(suite):
     return all_(*(when(lambda i: True, c) for c in suite.items))
 
 
-PROBE = '''import json, resource, sys, time
+# The peak is read from /proc where there is one: getrusage starts from the peak of the process that made this one.
+PROBE = '''import json, os, resource, sys, time
 start = time.perf_counter()
 from agent_verifier import cli
 cli.main(["--root", sys.argv[1], "run", "any"])
-print(json.dumps([(time.perf_counter() - start) * 1000, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
+took = (time.perf_counter() - start) * 1000
+peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+if os.path.exists("/proc/self/status"):
+    with open("/proc/self/status") as f:
+        peak = next(int(line.split()[1]) for line in f if line.startswith("VmHWM:"))
+print(json.dumps([took, peak / 1024,
                   sorted(m for m in sys.modules if m.startswith("agent_verifier_"))]))'''
 
 

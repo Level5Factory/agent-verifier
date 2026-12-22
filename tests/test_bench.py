@@ -33,6 +33,15 @@ def test_a_planted_import_at_the_start_breaks_the_gate(tmp_path):
     assert 'agent_verifier_records' in bench.early(bench.start(site, str(tmp_path), planted)[2])
 
 
+def test_planted_memory_at_the_start_breaks_the_bound(tmp_path):
+    (tmp_path / 'verifier.toml').write_text('')
+    site = bench.install(str(tmp_path / 'site'), ['records'])
+    hoard = b'x' * 200_000_000                      # the memory of the process that measures is not the start's
+    plain, planted = (bench.start(site, str(tmp_path), bench.PROBE.replace('import cli', 'import cli' + more))[1]
+                      for more in ('', '\nhoard = b"x" * 30_000_000'))
+    assert plain < len(hoard) / 2**20 and bench.broken('x', planted / plain, bench.START)
+
+
 def test_p99():
     assert bench.p99(list(range(1, 101))) == 99 and bench.p99([5]) == 5
 

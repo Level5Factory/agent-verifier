@@ -5,7 +5,7 @@ import tomllib
 
 import pytest
 
-from agent_verifier import Input, Part, cli, compile_plan, config, ext, fixtures
+from agent_verifier import Input, Part, all_, cli, compile_plan, config, ext, fixtures
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -39,6 +39,21 @@ def test_metadata(name):
 def test_this_repository_passes_its_own_suite(capsys):
     code = cli.main(['--root', ROOT, 'run', 'pre-merge', '--all'])
     assert code == 0, capsys.readouterr().out
+
+
+def test_a_plan_that_nobody_looked_at_does_not_pass():
+    pack = ext.find('plans', folder('plans'))
+    for given, inside in (('plan/*.json', 'plans/a.json'), ('garden*.md', 'plan.json')):
+        settings = {'files': [given]} if given.endswith('.json') else {'files': ['plan.json'], 'documents': [given]}
+        report = compile_plan(all_(*ext.checks_of(pack, settings)))(Input('change', (Part(inside, '{"packages": []}'),)))
+        assert report.outcome() == 'unchecked' and given in str(report.errors)
+
+
+def test_prose_is_reported_on_its_own_line():
+    checks = ext.checks_of(ext.find('guidance', folder('guidance')), {'sentence': 3})
+    text = 'A b c.\n\n```\nx\n```\n\n# Heading\n\n| a |\n\nD e f g.\nH i j k.\n'
+    report = compile_plan(all_(*checks))(Input('change', (Part('AGENTS.md', text),)))
+    assert [f.line for f in report.findings] == [11, 12]
 
 
 def test_a_plain_term_is_found_as_a_regular_expression_is():

@@ -38,7 +38,7 @@ def statements(text, shortest):
 
 def sentences(text):
     """(line, words) of each sentence of the prose: code blocks, tables and headings are left out."""
-    prose = re.sub(r'^\s*(?:\||#).*$', '', without_code(text), flags=re.M)
+    prose = re.sub(r'^[ \t]*(?:\||#).*$', '', without_code(text), flags=re.M)
     for m in re.finditer(r'\S(?:(?!\n\s*(?:\n|[-*+] |\d+\. ))[\s\S])*', prose):
         at = m.start()
         for sentence in re.split(r'(?<=[.!?])(?=\s)', m.group(0)):

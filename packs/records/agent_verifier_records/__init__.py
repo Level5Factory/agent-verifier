@@ -13,8 +13,8 @@ from agent_verifier.match import matches
 N = r'(\d[\d,]*)'
 TOTALS = [
     r'(?i)(?P<total>\d[\d,]*) (?:checks|tests|cases)\s*[:,(—–-]+\s*' + N + r' pass(?:ed)?(?:, ' + N + r' warn(?:ings?|ed)?)?, '
-    + N + r' fail(?:ed|ures?)?(?:, ' + N + r' skip(?:ped)?)?\b',
-]
+    + N + r' fail(?:ed|ures?)?(?:, ' + N + r' skip(?:ped)?)?(?:, ' + N + r' errors?)?\b(?!,? (?:and )?\d)',
+]                                       # a line that goes on with a part of another kind is left alone
 
 
 def number(text):
@@ -84,6 +84,8 @@ FIXTURES = [
     Fixture('records.totals', True, _doc('Result: 12 tests: 9 passed, 1 failed')),
     Fixture('records.totals', True, Input('message', (Part('reply', '1,200 checks — 1,199 PASS, 2 WARN, 0 FAIL', 'message'),))),
     Fixture('records.totals', False, _doc('1,200 checks — 1,198 PASS, 2 WARN, 0 FAIL\n12 tests: 9 passed, 1 failed, 2 skipped\n')),
+    Fixture('records.totals', True, _doc('12 tests: 9 passed, 1 failed, 1 errors\n')),
+    Fixture('records.totals', False, _doc('12 tests: 9 passed, 1 failed, 2 errors\n12 tests: 9 passed, 1 failed, 2 to do\n')),
     Fixture('records.numbering', True, _doc('Loaf 1: rye\nLoaf 3: oat\n'), LOAVES),
     Fixture('records.numbering', True, _doc('Loaf 1: rye\nLoaf 1: oat\n'), LOAVES),
     Fixture('records.numbering', True, _doc('Loaf 2: rye\n'), LOAVES),

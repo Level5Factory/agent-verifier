@@ -21,7 +21,7 @@ PLAIN = re.compile(r'[\w \-/@#%&=~:;,<>!"\']+', re.A)     # a term that means ju
 
 
 def listed(variable=VARIABLE):
-    """The terms of every file that the variable names. ValueError when a file cannot be used."""
+    """The terms of every file that the variable names. An OSError or a ValueError when a file cannot be used."""
     out = []
     for path in filter(None, os.environ.get(variable, '').split(os.pathsep)):
         with open(path, 'rb') as f:
