@@ -4,14 +4,14 @@ An agent pays for every line that it reads. It pays again in each later request,
 
 ## 1. How to call it
 
-- **From a git hook or a script, use `--quiet`:** `verify run pre-push --quiet --push "$@"`. It prints nothing when a check looked and all is well. A finding, a warning, a broken check, a file that nobody could read, and a run in which nothing was checked are all still told. The exit code is the same with and without it.
+- **From a git hook or a script, use `--quiet`:** `verify run pre-push --quiet --push "$@"`. It prints nothing when a check looked and all is well. A finding, a warning, a broken check, a file that nobody could read, and a run in which nothing was checked are all still told. Findings at the level `shadow` are not, because that level is for trying a rule out. The exit code is the same with and without it.
 - **Hand the agent the text, and keep the JSON for programs.** The JSON of one finding is almost twice as long, and it has no limit, because it leaves out nothing.
 - **Add the answer at the end of the conversation.** A provider's prompt cache holds the start of a request, up to the first change ([Anthropic's guide](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)). An answer put into the system prompt changes that start each time, and everything after it is paid for in full again. At the end, it leaves what came before in the cache.
 - **Know your harness's limit.** Claude Code, for one, takes 10,000 characters from a hook. Of a longer text it shows the agent [only the first 2,000](https://code.claude.com/docs/en/hooks). `verify run` alone does not fit such a hook, because only the exit code 2 holds a step back there, and the agent then reads standard error. For an agent's steps there is `verify decide`, and [`PROTOCOL.md`](PROTOCOL.md#3-the-decision) says what to hand on from its answer.
 
 ## 2. What an answer holds
 
-- The gravest findings come first, and at most 10 of each rule at each level.
+- The gravest findings come first, and at most 10 of each rule at each level. The gravest one is always there, however much else there is to say.
 - A fix that is the same for several findings is said once.
 - Of a name or a message with more than 200 characters, the middle is cut out.
 - Of up to 10 broken checks, the first error is named. The other errors and checks are counted.

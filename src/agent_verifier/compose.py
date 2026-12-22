@@ -3,7 +3,7 @@
     all_(a, b, ...)   every check runs, and the findings are joined
     gate(a, b, ...)   b runs only when a finished and found nothing at the level enforce
     when(p, a)        a runs only where the predicate p holds
-    each(split, a)    a runs on each input that split gives
+    each(split, a)    a runs on each input that split gives, all on the surface of the one it splits
     first(a, b, ...)  the first in which a check runs is the only one that does
     at(level, a)      a, with its findings set to a level
 
