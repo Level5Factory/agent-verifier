@@ -128,10 +128,8 @@ def check_steps(doc, steps):
     tiers = set(doc["routing_rubric"]["tiers"])
     for step_id, step in steps.items():
         taking_part = participants(step)
-        for kind in set(step["roles"]) - kinds:
-            yield f"{step_id}: unknown participation type '{kind}'"
-        for name in set(taking_part) - roles:
-            yield f"{step_id}: unknown role '{name}'"
+        yield from (f"{step_id}: unknown participation type '{kind}'" for kind in step["roles"] if kind not in kinds)
+        yield from (f"{step_id}: unknown role '{name}'" for name in taking_part if name not in roles)
 
         lead = step["roles"].get("lead")
         if not isinstance(lead, str):
@@ -401,8 +399,8 @@ def check_references(doc, steps):
             for reference in STEP_REFERENCE.findall(text):
                 if reference not in known:
                     yield f"{path} mentions step {reference}, which does not exist"
-    for role in set(doc["roles"]) - {"Human_Operator"}:
-        if role not in doc["system_prompts"]:
+    for role in doc["roles"]:
+        if role != "Human_Operator" and role not in doc["system_prompts"]:
             yield f"role {role} has no system prompt"
 
 

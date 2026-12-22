@@ -477,3 +477,17 @@ def test_a_record_is_held_against_one_life_cycle(doc, record):
 def test_a_badly_laid_out_record_is_a_finding(doc, record):
     record["tailoring"] = ["skip it"]
     assert any("not laid out as expected" in x for x in found(doc, record))
+
+
+@pytest.mark.parametrize("kind", ["role", "kind of taking part", "role without a prompt"])
+def test_the_problems_that_are_named_are_the_first_in_the_file(doc, kind):
+    """The order of a set differs from one run to the next. With it, another 100 of many problems were named each time."""
+    names, step = [f"baker_{n}" for n in range(100, 250)], doc["lifecycle"][0]["steps"][0]
+    if kind == "role":
+        step["roles"]["consulted"] = names
+    elif kind == "kind of taking part":
+        step["roles"].update(dict.fromkeys(names, "Planner"))
+    else:
+        doc["roles"].update(dict.fromkeys(names, {}))
+    problems = " ".join(found(doc))
+    assert "there are more problems" in problems and [name for name in names if name in problems][-1] < "baker_200"
