@@ -11,9 +11,9 @@ fills in its adoption record.
   lifecycle-definition.adoption      a project's record fits the life cycle it copied, where `adoption` names the record
 
 The format is the one of Level5Factory/agentic-lifecycle, version 2. The checks are ported from its
-scripts/validate_lifecycle.py at a07e4d3, with the wording of its findings kept. Two of its faults are put right here: it
-overlooked a failed gate written after a passed one, and took budget shares that make no sense. The checks read structure:
-whether a rule is a good one is left to people."""
+scripts/validate_lifecycle.py at a07e4d3, with the wording of its findings kept. They are stricter in some places, and
+above all follow the core rules through each profile, where the script takes all steps at once. They read structure: whether
+a rule is a good one is left to people."""
 import posixpath
 import re
 from collections import Counter
@@ -34,6 +34,7 @@ from agent_verifier.match import matches
 AUTOMATED = "automated_check"
 HUMAN = "Human_Operator"
 RELEASE_TOOLS = {"deploy_production", "publish_release", "retire_service"}
+RELEASE_STEPS = {"2.4.2", "3.1.1", "3.1.2"}
 GATE_PARTICIPATION = {"reviewer", "approver", "validator", "monitor"}
 REQUIRED_PHASES = {"0", "4"}
 ROLLBACK = ("3.1.2", "3.2.2")  # the one failed gate that leads forward: a rolled-back release
@@ -164,11 +165,20 @@ def next_steps(step, inside, end):
     return targets
 
 
-def check_flow(doc, steps):
+def ways(doc, steps):
+    """Of each profile: its name, the steps inside it, and where each of these can lead."""
+    profiles = doc["adoption"]["profiles"]
     if sum(len(step.get("transitions", [])) for step in steps.values()) > TRANSITIONS:
         raise ValueError(f"it has more than {TRANSITIONS} transitions")
-    if len(doc["adoption"]["profiles"]) > PROFILES:
-        raise ValueError(f"it has more than {PROFILES} profiles")
+    if not 0 < len(profiles) <= PROFILES:
+        raise ValueError(f"it has no profile, or more than {PROFILES} profiles")
+    for name, profile in profiles.items():
+        phases = set(profile["phases"])
+        inside = {s: step for s, step in steps.items() if phase_of(s) in phases}
+        yield name, inside, {s: next_steps(step, inside, doc["flow_rules"]["end"]) for s, step in inside.items()}
+
+
+def check_flow(doc, steps):
     end, resume = doc["flow_rules"]["end"], doc["flow_rules"]["resume"]
     order, targets = list(steps), {end, resume, *steps}
     for step_id, step in steps.items():
@@ -195,14 +205,14 @@ def check_flow(doc, steps):
         for name in step["outputs"] + step.get("optional_outputs", []):
             producers.setdefault(name, set()).add(step_id)
 
-    for name, profile in doc["adoption"]["profiles"].items():
-        phases = set(profile["phases"])
+    in_no_profile = set(steps)
+    for name, inside, edges in ways(doc, steps):
+        in_no_profile.difference_update(inside)
+        phases = set(doc["adoption"]["profiles"][name]["phases"])
         if phases - known_phases:
             yield f"profile {name}: unknown phases {sorted(phases - known_phases)}"
         if not REQUIRED_PHASES <= phases:
             yield f"profile {name}: must include phases {sorted(REQUIRED_PHASES)}"
-        inside = {s: step for s, step in steps.items() if phase_of(s) in phases}
-        edges = {s: next_steps(step, inside, end) for s, step in inside.items()}
         sources = {}
         for step_id, leads_to in edges.items():
             for target in leads_to:
@@ -217,12 +227,16 @@ def check_flow(doc, steps):
             for item in dict.fromkeys(inside[step_id]["inputs"]):
                 if item in producers and producers[item].isdisjoint(before):
                     yield f"profile {name}: {step_id} needs {item}, which no earlier step produces"
+    for step_id in sorted(in_no_profile):
+        yield f"{step_id}: is in no profile"
 
 
-def reachable_without(removed, doc, steps):
-    left = {s: step for s, step in steps.items() if s != removed}
-    edges = {s: next_steps(step, left, doc["flow_rules"]["end"]) for s, step in left.items()}
-    return reachable(doc["flow_rules"]["start"], edges)
+def reachable_unpassed(step_id, doc, inside, edges):
+    """The steps of a profile that can be reached though the gate of one never passes. What needs no passed gate still leads on."""
+    if step_id in inside:
+        left = [t for t in inside[step_id].get("transitions", []) if t.get("gate") is not None]
+        edges = {**edges, step_id: next_steps({"transitions": left}, inside, doc["flow_rules"]["end"])}
+    return reachable(doc["flow_rules"]["start"], edges) & set(inside)
 
 
 def check_core_rules(doc, steps):
@@ -236,11 +250,11 @@ def check_core_rules(doc, steps):
     if steps["0.3"].get("gate_decided_by") != [HUMAN]:
         yield f"0.3: only {HUMAN} may sign off the Phase 0 files (CR-02)"
 
-    beyond = {s for s in steps if phase_of(s) != "0"}
-    if beyond & reachable_without("0.3", doc, steps):
-        yield "work can start without passing 0.3 (CR-02)"
-    for released in sorted({"2.4.2", "3.1.1", "3.1.2"} & reachable_without("2.4.1", doc, steps)):
-        yield f"{released} can be reached without passing 2.4.1 (CR-03)"
+    for name, inside, edges in ways(doc, steps):
+        if any(phase_of(s) != "0" for s in reachable_unpassed("0.3", doc, inside, edges)):
+            yield f"profile {name}: work can start without passing 0.3 (CR-02)"
+        for released in sorted(RELEASE_STEPS & reachable_unpassed("2.4.1", doc, inside, edges)):
+            yield f"profile {name}: {released} can be reached without passing 2.4.1 (CR-03)"
 
     if not any(t["to"] == "3.2.2" and t.get("gate") == "any" for t in steps["3.2.1"].get("transitions", [])):
         yield "3.2.1: an incident must not wait for the gate"
@@ -315,6 +329,9 @@ def check_permissions(doc, steps):
         yield f"role_permissions covers {sorted(permissions)}, expected {sorted(agents)}"
     writers_of = {}
     for role, permission in permissions.items():
+        for key in ("write_paths", "append_paths", "allowed_tools", "needs_gate_log_approval"):
+            if not isinstance(permission.get(key, []), list):           # one word would be read sign by sign
+                raise TypeError(f"{key} of {role} is not a list")
         for path in permission["write_paths"]:
             writers_of.setdefault(path, set()).add(role)
     for directory, entry in doc["artifact_layout"].items():
@@ -326,6 +343,10 @@ def check_permissions(doc, steps):
         for path in permission["write_paths"] + permission["append_paths"]:
             if path not in doc["artifact_layout"]:
                 yield f"{role} may write to {path}, which is not in artifact_layout"
+        for path in permission["append_paths"]:
+            entry = doc["artifact_layout"].get(path, {"append_only": True})
+            if not entry.get("append_only") and entry["owner"] != role:
+                yield f"{role} may add to {path}, which {entry['owner']} owns"
     deciders = {role for step in steps.values() for role in step.get("gate_decided_by") or []}
     for role, permission in permissions.items():
         can_record = "audit_logs/" in permission["append_paths"], "sign_gate" in permission["allowed_tools"]
@@ -355,7 +376,7 @@ def check_policy(doc, steps):
     }
     for name, table in routes.items():
         for step_id in steps:
-            if matching_prefix(step_id, table) is None:
+            if not table.get(matching_prefix(step_id, table)):
                 yield f"{name} has no route for step {step_id}"
         for key in table:
             if not any(step_id == key or step_id.startswith(key + ".") for step_id in steps):
@@ -392,7 +413,7 @@ def check_layout(doc, overrides):
             yield f"layout_overrides puts {directory} at {path}, which is not a directory inside the project"
         for other, other_path in final.items():
             inside = path == other_path or path.startswith(other_path + "/")
-            separate = {layout[directory].get("append_only"), layout[other].get("append_only")} == {True, None}
+            separate = bool(layout[directory].get("append_only")) != bool(layout[other].get("append_only"))
             if inside and (separate or layout[directory]["owner"] != layout[other]["owner"]):
                 yield f"layout_overrides puts {directory} inside {other}, which {layout[other]['owner']} owns"
 
@@ -476,25 +497,30 @@ def hold_to_bounds(events):
     """Refuse a text that is nested so deep that building it would crash Python, or that is so long, with what its aliases
     stand for, that nobody could walk through it. An alias is written in two signs and can stand for thousands."""
     total, documents = 0, 0
-    open_now, known = [], {}            # where each collection began, from the outside in, and how long each anchor's is
+    open_now, known = [], {}            # each open collection: where it began, its anchor, the levels in it; each anchor: length, levels
     for event in events:
+        levels = 0                      # that this event brings, below those that are open
         if isinstance(event, yaml.DocumentStartEvent):
             documents += 1
         elif isinstance(event, yaml.CollectionStartEvent):
-            open_now.append((total, event.anchor))
+            open_now.append([total, event.anchor, 0])
             known.pop(event.anchor, None)
             total += 1
         elif isinstance(event, yaml.CollectionEndEvent):
-            start, anchor = open_now.pop()
-            known[anchor] = total - start
+            start, anchor, inner = open_now.pop()
+            levels = inner + 1
+            known[anchor] = total - start, levels
         elif isinstance(event, yaml.ScalarEvent):
-            known[event.anchor] = len(event.value) + 1
-            total += known[event.anchor]
+            known[event.anchor] = len(event.value) + 1, 0
+            total += len(event.value) + 1
         elif isinstance(event, yaml.AliasEvent):
             if event.anchor not in known:
                 raise ValueError(f"the alias *{event.anchor} stands for nothing, or for something that it is a part of")
-            total += known[event.anchor]
-        if len(open_now) > DEEPEST or total > LARGEST:
+            length, levels = known[event.anchor]
+            total += length
+        if open_now:
+            open_now[-1][2] = max(open_now[-1][2], levels)
+        if len(open_now) + levels > DEEPEST or total > LARGEST:
             raise ValueError(f"it is nested more than {DEEPEST} deep, or longer than {LARGEST} signs with its aliases written out")
         if documents > 1:
             raise ValueError("it holds more than one document")

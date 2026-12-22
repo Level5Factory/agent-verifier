@@ -1,149 +1,72 @@
 # The structure of a real life cycle, with every sentence taken out. ../test_port.py says where it comes from.
 version: 2.0.0
-name: A life cycle for the tests
 roles:
-  Human_Operator: {mandate: text, authority: text, constraints: text}
-  Governance: {mandate: text, authority: text, constraints: text}
-  Planner: {mandate: text, authority: text, constraints: text}
-  Researcher: {mandate: text, authority: text, constraints: text}
-  Builder: {mandate: text, authority: text, constraints: text}
-  Verifier: {mandate: text, authority: text, constraints: text}
-participation_types: {lead: text, contributor: text, consulted: text, reviewer: text, approver: Authorizes the outcome., validator: text,
-  monitor: text}
+  Human_Operator: {}
+  Governance: {}
+  Planner: {}
+  Researcher: {}
+  Builder: {}
+  Verifier: {}
+participation_types: {lead: text, contributor: text, consulted: text, reviewer: text, approver: text, validator: text, monitor: text}
 routing_rubric:
-  dimensions: {comprehension: text, action: text}
   tiers:
-    L: {label: Low, comprehension_scope: text, action_scope: text, model_tier: Fast / Flash, reasoning_effort: low}
-    M: {label: Medium, comprehension_scope: text, action_scope: text, model_tier: Standard / Balanced, reasoning_effort: medium}
-    H: {label: High, comprehension_scope: text, action_scope: text, model_tier: Frontier / Deep-Reasoning, reasoning_effort: high}
-    MAX: {label: Maximum, comprehension_scope: text, action_scope: text, model_tier: Frontier / Deep-Reasoning, reasoning_effort: max}
-  model_selection: {precedence: text, one_model_per_step: text, two_models_per_step: text, actual_models: text}
+    L: {model_tier: Fast / Flash}
+    M: {model_tier: Standard / Balanced}
+    H: {model_tier: Frontier / Deep-Reasoning}
+    MAX: {model_tier: Frontier / Deep-Reasoning}
 escalation_and_retry_policy:
   before_anything_else: {3.1.2: text}
-  after_a_cutoff: text
-  attempt_counting: text
   failure_taxonomy:
     Class_A_Transient:
-      description: text
-      triggers: [api_timeout, sandbox_flake, network_drop, lock_contention]
-      retryable: true
       max_retries: 3
       backoff_seconds: [2, 8, 30]
-      preserve_context: true
-      on_exhaustion: text
     Class_B_Gate_Failure:
-      description: text
-      triggers: [schema_validation_failed, unit_test_failed, vnv_rejected, verifier_signoff_denied]
-      retryable: true
-      max_retries: 2
-      never_retry_in_place: {3.1.2: text}
       recovery_ladder:
-        attempt_1: {name: text, action: text, promote_failed_dimension_by: 0, context_strategy: prune_to_failing_artifact_and_error_delta}
-        attempt_2: {name: text, action: text, promote_failed_dimension_by: 1, if_already_at_max: text, clear_prior_cot: true,
-          seed_with_attempt_1_diagnostics: true}
         tier_3_exhausted:
-          name: text
-          action: text
-          routing: {'0': text, '1': text, '2.1': text, '2.2': text, '2.3': text, '2.4': text, 3.1.1: text, 3.1.2: text, '3.2': text,
-            '4': text}
+          routing: {'0': text, '1': text, '2.1': text, '2.2': text, '2.3': text, '2.4': text, 3.1.1: text, 3.1.2: text, '3.2': text, '4': text}
     Class_C_Budget_Overrun:
-      description: text
-      soft_warning_threshold: 0.8
-      soft_warning_action: text
-      hard_cutoff_threshold: 1.0
-      hard_cutoff_action: text
-      routing_on_cutoff: {'0': text, '1.1': text, '1.2': text, '1.3': text, '2.1': text, '2.2': text, '2.3': text, '2.4': text,
-        '3': text, '4.1': text, '4.2': text}
-      on_repeated_overrun: text
-    Class_D_Guardrail_Breach:
-      description: text
-      triggers: [hard_guardrail_triggered, unauthorized_io, alignment_drift_critical]
-      retryable: false
-      action: IMMEDIATE_CIRCUIT_BREAKER_HALT
-      quarantine_workspace: true
-      snapshot_before_rollback: true
-      rollback_uncommitted_state: true
-      escalate_to: Governance
-      resume_authorized_by: Human_Operator
-  human_in_the_loop_triggers: [text, text, text, text, text, text, text, text]
+      routing_on_cutoff: {'0': text, '1.1': text, '1.2': text, '1.3': text, '2.1': text, '2.2': text, '2.3': text, '2.4': text, '3': text, '4.1': text,
+        '4.2': text}
+    Class_D_Guardrail_Breach: {retryable: false, resume_authorized_by: Human_Operator}
 flow_rules:
   start: '0.1'
   end: END
   resume: RESUME
-  transitions: text
-  gate_passed: text
-  starting_work: text
-  gate_failed: text
-  rework: text
-  gate_decided_by: text
-  human_decisions: text
-  optional_inputs: text
-  optional_outputs: text
-  concurrent_steps: text
-  release_scope: text
-  before_the_first_sign_off: text
   signed_files: [alignment_manifest.yaml, guardrail_policy.yaml, autonomy_matrix.yaml, lifecycle.yaml, lifecycle-adoption.yaml]
-  signed_file_changes: text
-  living_documents: text
-  several_incidents: text
-  root_files: text
-  schema_validation: text
-  optional_keys:
-    research_backlog.yaml: [threads.hypothesis_id]
-    tech_spec.yaml: [rollout_plan]
-  open_maps:
-    tech_spec.yaml: [contracts.non_functional_slas]
-    artifact_manifest.yaml: [builds.interface_hashes]
-    vnv_report.yaml: [checks.metrics]
-    ops_health_digest.yaml: [observed_metrics]
-  may_be_null:
-    anomaly_alerts.yaml: [alerts.observed_value, alerts.threshold_value]
   written_at_every_step: {gate_log.yaml: text, control_actions.yaml: text}
 external_inputs:
-  raw_user_intent: {provided_by: Human_Operator, trusted: true}
-  organizational_charter: {provided_by: Human_Operator, trusted: true}
-  mission_constraints: {provided_by: Human_Operator, trusted: true}
-  risk_taxonomy: {provided_by: Human_Operator, trusted: true}
-  available_compute_token_quotas: {provided_by: Human_Operator, trusted: true}
-  problem_domain_prompt: {provided_by: Human_Operator, trusted: true}
-  staging_environment_config: {provided_by: Human_Operator, trusted: true}
-  external_data_sources: {provided_by: outside the project, trusted: false}
-  documentation: {provided_by: outside the project, trusted: false}
-  repositories: {provided_by: outside the project, trusted: false}
-  live_token_time_telemetry: {provided_by: agent runtime, trusted: true}
-  live_execution_logs: {provided_by: agent runtime, trusted: false}
-  budget_burn_metrics: {provided_by: agent runtime, trusted: true}
-  production_telemetry_streams: {provided_by: production monitoring, trusted: false}
+  raw_user_intent: {}
+  organizational_charter: {}
+  mission_constraints: {}
+  risk_taxonomy: {}
+  available_compute_token_quotas: {}
+  problem_domain_prompt: {}
+  staging_environment_config: {}
+  external_data_sources: {}
+  documentation: {}
+  repositories: {}
+  live_token_time_telemetry: {}
+  live_execution_logs: {}
+  budget_burn_metrics: {}
+  production_telemetry_streams: {}
 adoption:
   record: governance/lifecycle-adoption.yaml
   profiles:
     full:
-      use_for: text
       phases: ['0', '1', '2', '3', '4']
     research:
-      use_for: text
       phases: ['0', '1', '4']
     research_and_development:
-      use_for: text
       phases: ['0', '1', '2', '4']
     development:
-      use_for: text
       phases: ['0', '2', '4']
     development_and_operations:
-      use_for: text
       phases: ['0', '2', '3', '4']
   core_rules: {CR-01: text, CR-02: text, CR-03: text, CR-04: text, CR-05: text, CR-06: text, CR-07: text, CR-08: text}
-  may_tailor: [text, text, text, text, text]
-  staffing: text
-  small_change:
-    allowed_when: [text, text, text]
-    effect: text
 lifecycle:
 - phase_id: '0'
-  name: text
   steps:
   - id: '0.1'
-    name: text
     roles:
       lead: Governance
       consulted: [Planner]
@@ -157,7 +80,6 @@ lifecycle:
     transitions:
     - {when: gate_passed, to: '0.2'}
   - id: '0.2'
-    name: Guardrail Calibration
     roles:
       lead: Governance
       reviewer: [Verifier]
@@ -170,7 +92,6 @@ lifecycle:
     transitions:
     - {when: gate_passed, to: '0.3'}
   - id: '0.3'
-    name: text
     roles:
       lead: Governance
       consulted: [Planner]
@@ -189,13 +110,10 @@ lifecycle:
     - {when: gate_passed, to: 1.1.1}
     - {when: gate_passed, to: 2.1.1}
 - phase_id: '1'
-  name: Research Lifecycle
   sub_phases:
   - sub_phase_id: '1.1'
-    name: text
     steps:
     - id: 1.1.1
-      name: text
       roles:
         lead: Planner
         approver: [Governance]
@@ -208,7 +126,6 @@ lifecycle:
       transitions:
       - {when: gate_passed, to: 1.1.2}
     - id: 1.1.2
-      name: Elicitation & Acquisition
       roles:
         lead: Researcher
         validator: [Verifier]
@@ -220,7 +137,6 @@ lifecycle:
       transitions:
       - {when: gate_passed, to: 1.1.3}
     - id: 1.1.3
-      name: Curation & Formulation
       roles:
         lead: Researcher
         reviewer: [Planner]
@@ -232,10 +148,8 @@ lifecycle:
       transitions:
       - {when: gate_passed, to: 1.2.1}
   - sub_phase_id: '1.2'
-    name: text
     steps:
     - id: 1.2.1
-      name: Landscape Survey
       roles:
         lead: Researcher
         reviewer: [Planner]
@@ -247,11 +161,10 @@ lifecycle:
       transitions:
       - {when: gate_passed, to: 1.2.2}
     - id: 1.2.2
-      name: text
       sub_steps:
-      - {id: 1.2.2.1, name: Deliberation, description: text}
-      - {id: 1.2.2.2, name: Elaboration, description: text}
-      - {id: 1.2.2.3, name: Investigation, description: text}
+      - {id: 1.2.2.1}
+      - {id: 1.2.2.2}
+      - {id: 1.2.2.3}
       roles:
         lead: Researcher
         validator: [Verifier]
@@ -263,7 +176,6 @@ lifecycle:
       transitions:
       - {when: gate_passed, to: 1.2.3}
     - id: 1.2.3
-      name: text
       runs_from: 1.2.1
       roles:
         lead: Planner
@@ -278,10 +190,8 @@ lifecycle:
       - {gate: failed, when: threads are still ACTIVE, to: 1.2.2}
       - {when: gate_passed, to: 1.3.1}
   - sub_phase_id: '1.3'
-    name: text
     steps:
     - id: 1.3.1
-      name: text
       roles:
         lead: Researcher
         reviewer: [Builder]
@@ -295,7 +205,6 @@ lifecycle:
       transitions:
       - {when: gate_passed, to: 1.3.2}
     - id: 1.3.2
-      name: Transition & Reuse
       roles:
         lead: Planner
         approver: [Governance]
@@ -310,13 +219,10 @@ lifecycle:
       - {when: decision is GO, to: 2.1.1}
       - {when: gate_passed, to: '4.1'}
 - phase_id: '2'
-  name: Development Lifecycle
   sub_phases:
   - sub_phase_id: '2.1'
-    name: text
     steps:
     - id: 2.1.1
-      name: text
       roles:
         lead: Planner
         reviewer: [Governance]
@@ -331,7 +237,6 @@ lifecycle:
       - {when: text, to: 2.3.1}
       - {when: gate_passed, to: 2.1.2}
     - id: 2.1.2
-      name: Functional Requirements
       roles:
         lead: Planner
         reviewer: [Verifier]
@@ -344,7 +249,6 @@ lifecycle:
       transitions:
       - {when: gate_passed, to: 2.1.3}
     - id: 2.1.3
-      name: Technical Specification
       roles:
         lead: Builder
         reviewer: [Planner, Verifier]
@@ -357,10 +261,8 @@ lifecycle:
       transitions:
       - {when: gate_passed, to: 2.2.1}
   - sub_phase_id: '2.2'
-    name: text
     steps:
     - id: 2.2.1
-      name: Work Decomposition
       roles:
         lead: Planner
         contributor: [Builder]
@@ -373,7 +275,6 @@ lifecycle:
       transitions:
       - {when: gate_passed, to: 2.2.2}
     - id: 2.2.2
-      name: text
       roles: {lead: Planner}
       gate_decided_by: [automated_check]
       estimates: {comprehension: M, action: L}
@@ -383,7 +284,6 @@ lifecycle:
       transitions:
       - {when: gate_passed, to: 2.2.3}
     - id: 2.2.3
-      name: Architecture & Design
       roles:
         lead: Builder
         approver: [Governance]
@@ -398,10 +298,8 @@ lifecycle:
       - {gate: failed, when: text, to: 2.2.1}
       - {when: gate_passed, to: 2.3.1}
   - sub_phase_id: '2.3'
-    name: text
     steps:
     - id: 2.3.1
-      name: Implementation
       roles: {lead: Builder}
       gate_decided_by: [automated_check]
       estimates: {comprehension: H, action: H, dynamic_per_ticket: true}
@@ -412,7 +310,6 @@ lifecycle:
       transitions:
       - {when: gate_passed, to: 2.3.2}
     - id: 2.3.2
-      name: text
       roles:
         lead: Planner
         contributor: [Builder]
@@ -426,7 +323,6 @@ lifecycle:
       - {gate: failed, when: text, to: 2.3.1}
       - {when: gate_passed, to: 2.3.3}
     - id: 2.3.3
-      name: text
       runs_from: 2.3.1
       roles:
         lead: Governance
@@ -439,10 +335,8 @@ lifecycle:
       transitions:
       - {when: gate_passed, to: 2.4.1}
   - sub_phase_id: '2.4'
-    name: text
     steps:
     - id: 2.4.1
-      name: text
       roles:
         lead: Verifier
         contributor: [Planner]
@@ -459,7 +353,6 @@ lifecycle:
       - {gate: failed, when: text, to: 2.3.1}
       - {when: gate_passed, to: 2.4.2}
     - id: 2.4.2
-      name: text
       roles:
         lead: Planner
         contributor: [Builder]
@@ -474,13 +367,10 @@ lifecycle:
       - {when: text, to: 2.3.1}
       - {when: gate_passed, to: '4.1'}
 - phase_id: '3'
-  name: Operations Lifecycle
   sub_phases:
   - sub_phase_id: '3.1'
-    name: Release & Deployment
     steps:
     - id: 3.1.1
-      name: Packaging & Staging
       roles:
         lead: Builder
         validator: [Verifier]
@@ -493,7 +383,6 @@ lifecycle:
       - {gate: failed, when: text, to: 2.3.1}
       - {when: gate_passed, to: 3.1.2}
     - id: 3.1.2
-      name: Production Rollout
       roles:
         lead: Builder
         approver: [Governance]
@@ -512,10 +401,8 @@ lifecycle:
       - {when: text, to: 2.3.1}
       - {when: gate_passed, to: 3.2.1}
   - sub_phase_id: '3.2'
-    name: text
     steps:
     - id: 3.2.1
-      name: text
       runs_from: 3.1.2
       runs_until: the service is retired
       roles:
@@ -534,7 +421,6 @@ lifecycle:
       - {when: text, to: '4.1'}
       - {when: gate_passed, to: 3.2.1}
     - id: 3.2.2
-      name: text
       roles:
         lead: Planner
         contributor: [Builder]
@@ -553,10 +439,8 @@ lifecycle:
       - {when: text, to: 2.3.1}
       - {when: text, to: 3.2.1}
 - phase_id: '4'
-  name: text
   steps:
   - id: '4.1'
-    name: text
     roles:
       lead: Governance
       validator: [Verifier]
@@ -569,7 +453,6 @@ lifecycle:
     transitions:
     - {when: gate_passed, to: '4.2'}
   - id: '4.2'
-    name: text
     roles:
       lead: Planner
       approver: [Governance]
@@ -600,9 +483,9 @@ artifact_layout:
     holds: [gate_log.yaml]
   planning/:
     owner: Planner
-    holds: [research_charter.md, research_backlog.yaml, knowledge_archive_entry.yaml, dev_handoff_package.yaml, problem_statement.md,
-      functional_reqs.yaml, dev_backlog.yaml, execution_dag.yaml, handoff_context_packets/, dev_closure_summary.md, maintenance_tickets.yaml,
-      decommission_plan.md, lifecycle_patch_pr.yaml]
+    holds: [research_charter.md, research_backlog.yaml, knowledge_archive_entry.yaml, dev_handoff_package.yaml, problem_statement.md, functional_reqs.yaml,
+      dev_backlog.yaml, execution_dag.yaml, handoff_context_packets/, dev_closure_summary.md, maintenance_tickets.yaml, decommission_plan.md,
+      lifecycle_patch_pr.yaml]
   research/:
     owner: Researcher
     holds: [raw_corpus_index.yaml, hypothesis_registry.yaml, landscape_matrix.md, tradeoff_log.md, theoretical_model.md, experiment_results/,
@@ -629,296 +512,97 @@ artifact_layout:
     owner: Verifier
     holds: [vnv_report.yaml, staging_verification.log, ops_health_digest.yaml, anomaly_alerts.yaml]
 artifact_templates:
-  alignment_manifest:
-    file: alignment_manifest.yaml
-    owner: Governance
-    cycle_id: cycle-001
-    objectives:
-    - id: OBJ-01
-      description: text
-      priority_weight: 1.0
-      success_criteria: [Measurable outcome 1, Measurable outcome 2]
-    invariants:
-    - {id: INV-01, rule: text, enforcement: HARD_BLOCK}
-  guardrail_policy:
-    file: guardrail_policy.yaml
-    owner: Governance
-    cycle_id: cycle-001
-    guardrails:
-    - {id: GR-01, category: text, trigger_condition: text, severity: HARD_BLOCK | SOFT_WARN, fallback: text, escalation_target: text,
-      exception_allowed: false, exception_approver: Human_Operator}
+  alignment_manifest: {file: alignment_manifest.yaml, owner: Governance, cycle_id: cycle-001}
+  guardrail_policy: {file: guardrail_policy.yaml, owner: Governance, cycle_id: cycle-001}
   autonomy_matrix:
     file: autonomy_matrix.yaml
     owner: Governance
     cycle_id: cycle-001
-    global_budget: {max_tokens: 5000000, max_wall_clock_hours: 24, contingency_reserve: 0.1}
-    operations_budget: {window_hours: 24, max_tokens_per_window: 200000}
-    cycles_per_sign_off: 1
-    retrospective_cadence_days: 30
-    all_roles_deny_read: [secrets/, .env]
+    global_budget: {contingency_reserve: 0.1}
     role_permissions:
       Researcher:
         allowed_tools: [web_search, sandbox_exec, read_corpus, write_research]
         write_paths: [research/]
         append_paths: []
-        deny_read: [src/, deploy/]
         budget_share: 0.225
       Planner:
         allowed_tools: [read_all, write_backlog, write_specs, sign_gate]
         write_paths: [planning/]
         append_paths: [audit_logs/]
-        deny_read: []
         budget_share: 0.135
       Builder:
         allowed_tools: [read_specs, write_code, run_unit_tests, deploy_staging, deploy_production, publish_release, retire_service]
         write_paths: [./*, design/, src/, tests/unit/, deploy/, release/]
         append_paths: []
-        deny_read: []
         needs_gate_log_approval: [deploy_production, publish_release, retire_service]
         budget_share: 0.36
       Verifier:
         allowed_tools: [read_all, run_vnv_suite, write_acceptance_tests, sign_gate]
         write_paths: [tests/acceptance/, verification/]
         append_paths: [audit_logs/]
-        deny_read: []
         budget_share: 0.135
       Governance:
         allowed_tools: [read_all, halt_pipeline, approve_exception, write_policy, sign_gate]
         write_paths: [governance/, .github/]
         append_paths: [audit_logs/]
-        deny_read: []
         budget_share: 0.045
   gate_log:
     file: gate_log.yaml
     owner: Governance
     entries:
-    - gate_id: GATE-001
-      cycle_id: cycle-001
-      step_id: 2.4.1
-      subject: TKT-001
-      commit: abc1234
-      attempt: 1
-      result: PASS | FAIL | STARTED
-      decided_by: Governance
-      reason: text
-      evidence: [verification/vnv_report.yaml]
-      decided_at: '2026-12-22T13:26:00Z'
+    - {cycle_id: cycle-001}
   control_actions:
     file: control_actions.yaml
     owner: Governance
     events:
-    - {event_id: CTL-001, cycle_id: cycle-001, step_id: 2.3.1, subject: TKT-001, failure_class: text, action_taken: text,
-      resolved_by: Planner, resolved: false, resolution: '', timestamp: '2026-12-22T13:26:00Z'}
-  research_backlog:
-    file: research_backlog.yaml
-    owner: Planner
-    cycle_id: cycle-001
-    threads:
-    - {thread_id: RES-001, hypothesis_id: HYP-01, status: text, token_cap: 150000, time_cap_minutes: 45, actual_tokens: 0,
-      actual_minutes: 0}
+    - {cycle_id: cycle-001}
+  research_backlog: {file: research_backlog.yaml, owner: Planner, cycle_id: cycle-001}
   raw_corpus_index:
     file: raw_corpus_index.yaml
     owner: Researcher
     cycle_id: cycle-001
     sources:
-    - {source_id: SRC-001, uri_or_ref: 'https://example.org', source_type: text, retrieved_at: '2026-12-22T13:25:00Z', license_or_terms: text,
-      compliance_verified: false, summary: text}
-  hypothesis_registry:
-    file: hypothesis_registry.yaml
-    owner: Researcher
-    cycle_id: cycle-001
-    hypotheses:
-    - hypothesis_id: HYP-01
-      statement: text
-      falsification_criteria: text
-      status: text
-      evidence: []
+    - {compliance_verified: false}
+  hypothesis_registry: {file: hypothesis_registry.yaml, owner: Researcher, cycle_id: cycle-001}
   knowledge_archive_entry:
     file: knowledge_archive_entry.yaml
     owner: Planner
     entries:
-    - archive_id: KNO-001
-      cycle_id: cycle-001
-      validated_findings: [text]
-      falsified_paths: [text]
-      reusable_artifacts: [poc_artifacts/prototype_ref]
-  dev_handoff_package:
-    file: dev_handoff_package.yaml
-    owner: Planner
-    cycle_id: cycle-001
-    decision: GO | NO_GO
-    approval_ref: ''
-    problem_scope_summary: text
-    validated_poc_refs: [poc_artifacts/]
-    known_constraints_and_risks: [text]
-  functional_reqs:
-    file: functional_reqs.yaml
-    owner: Planner
-    cycle_id: cycle-001
-    requirements:
-    - req_id: REQ-01
-      traces_to_obj: OBJ-01
-      statement: text
-      criticality: CRITICAL | STANDARD
-      acceptance_criteria: [text]
-  tech_spec:
-    file: tech_spec.yaml
-    owner: Builder
-    cycle_id: cycle-001
-    contracts:
-    - spec_id: SPEC-01
-      traces_to_req: [REQ-01]
-      interface_definition: text
-      non_functional_slas: {p99_latency_ms: 10.0, max_memory_mb: 256, max_error_rate_percent: 0.1}
-    rollout_plan:
-      stages_percent: [5, 25, 50, 100]
-      min_soak_minutes: 30
-  dev_backlog:
-    file: dev_backlog.yaml
-    owner: Planner
-    cycle_id: cycle-001
-    tickets:
-    - ticket_id: TKT-001
-      title: text
-      ticket_type: text
-      release_id: REL-001
-      traces_to: [REQ-01, SPEC-01]
-      assigned_role: Builder
-      estimates: {comprehension: M, action: H}
-      token_cap: 150000
-      time_cap_minutes: 45
-      actual_tokens: 0
-      actual_minutes: 0
-      status: text
-      status_reason: ''
-      acceptance_criteria: [text]
-      dependencies: []
-  execution_dag:
-    file: execution_dag.yaml
-    owner: Planner
-    cycle_id: cycle-001
-    execution_lanes:
-    - lane_id: LANE-A
-      tickets: [TKT-001, TKT-002]
-      depends_on_lanes: []
-    - lane_id: LANE-B
-      tickets: [TKT-003]
-      depends_on_lanes: [LANE-A]
-  artifact_manifest:
-    file: artifact_manifest.yaml
-    owner: Builder
-    cycle_id: cycle-001
-    release_id: REL-001
-    builds:
-    - ticket_id: TKT-001
-      commits: [abc1234]
-      unit_test_result: NOT_RUN | PASS | FAIL
-      interface_hashes: {src/core/engine.py: 'sha256:...'}
-  vnv_report:
-    file: vnv_report.yaml
-    owner: Verifier
-    cycle_id: cycle-001
-    release_id: REL-001
-    verified_commit: abc1234
-    summary: {overall_status: NOT_RUN | PASS | FAIL, critical_pass_rate: 0.0, regressions_detected: 0, sla_compliant: false}
-    checks:
-    - req_id: REQ-01
-      ticket_id: TKT-001
-      test_suite: tests/acceptance/test_core.py
-      result: NOT_RUN | PASS | FAIL
-      failure_delta: ''
-      metrics: {p99_latency_ms: 4.2, target_latency_ms: 10.0}
-    approval_ref: ''
-  deployment_receipt: {file: deployment_receipt.yaml, owner: Builder, cycle_id: cycle-001, release_tag: v1.0.0, built_from_commit: abc1234,
-    artifact_digest: 'sha256:...', previous_artifact_digest: 'sha256:...', traffic_rollout_percent: 0, canary_result: NOT_RUN
-      | PASS | FAIL, rolled_back: false, approval_ref: '', deployed_at: '2026-12-22T13:26:00Z'}
-  ops_health_digest:
-    file: ops_health_digest.yaml
-    owner: Verifier
-    cycle_id: cycle-001
-    window_start: '2026-12-22T12:00:00Z'
-    window_end: '2026-12-22T13:00:00Z'
-    sla_status: text
-    observed_metrics: {p99_latency_ms: 4.5, error_rate_percent: 0.01}
-    alignment_drift_detected: false
-  anomaly_alerts:
-    file: anomaly_alerts.yaml
-    owner: Verifier
-    cycle_id: cycle-001
-    alerts:
-    - {alert_id: ALT-001, severity: text, trigger_type: text, observed_value: 18.4, threshold_value: 10.0, detected_at: '2026-12-22T13:26:00Z'}
-  maintenance_tickets:
-    file: maintenance_tickets.yaml
-    owner: Planner
-    cycle_id: cycle-001
-    tickets:
-    - {maint_id: MNT-001, source_alert_id: ALT-001, triage_disposition: text, root_cause_summary: text, post_mortem_ref: '',
-      target_dev_ticket_id: TKT-014}
-  lifecycle_patch_pr:
-    file: lifecycle_patch_pr.yaml
-    owner: Planner
-    cycle_id: cycle-001
-    rule_updates:
-    - {rule_id: GR-01, scope: PROJECT | UPSTREAM, target_file: guardrail_policy.yaml, change_type: text, proposed_change: text,
-      rationale: text, upstream_issue: ''}
-    approval_ref: ''
+    - {cycle_id: cycle-001}
+  dev_handoff_package: {file: dev_handoff_package.yaml, owner: Planner, cycle_id: cycle-001}
+  functional_reqs: {file: functional_reqs.yaml, owner: Planner, cycle_id: cycle-001}
+  tech_spec: {file: tech_spec.yaml, owner: Builder, cycle_id: cycle-001}
+  dev_backlog: {file: dev_backlog.yaml, owner: Planner, cycle_id: cycle-001}
+  execution_dag: {file: execution_dag.yaml, owner: Planner, cycle_id: cycle-001}
+  artifact_manifest: {file: artifact_manifest.yaml, owner: Builder, cycle_id: cycle-001}
+  vnv_report: {file: vnv_report.yaml, owner: Verifier, cycle_id: cycle-001}
+  deployment_receipt: {file: deployment_receipt.yaml, owner: Builder, cycle_id: cycle-001}
+  ops_health_digest: {file: ops_health_digest.yaml, owner: Verifier, cycle_id: cycle-001}
+  anomaly_alerts: {file: anomaly_alerts.yaml, owner: Verifier, cycle_id: cycle-001}
+  maintenance_tickets: {file: maintenance_tickets.yaml, owner: Planner, cycle_id: cycle-001}
+  lifecycle_patch_pr: {file: lifecycle_patch_pr.yaml, owner: Planner, cycle_id: cycle-001}
 document_templates:
-  research_charter.md:
-    owner: Planner
-    sections: [Research questions, In scope and out of scope, Success criteria, Termination criteria, text, Budget]
-  landscape_matrix.md:
-    owner: Researcher
-    sections: [Comparison dimensions, Approaches compared, Scores with sources, Gaps]
-  tradeoff_log.md:
-    owner: Researcher
-    sections: [Options considered, Decision and reason, Edge cases, text]
-  theoretical_model.md:
-    owner: Researcher
-    sections: [Model, Assumptions, Predictions to test, Limits]
-  feasibility_report.md:
-    owner: Researcher
-    sections: [text, text, Negative findings, Risks and unknowns, text]
-  problem_statement.md:
-    owner: Planner
-    sections: [Problem, Who has it, Objectives it traces to, In scope and out of scope]
-  architecture_blueprint.md:
-    owner: Builder
-    sections: [Components and boundaries, Contracts, text, text, Rollback hooks, text]
-  dev_closure_summary.md:
-    owner: Planner
-    sections: [What was delivered, What was deferred and why, Estimates against actuals, Known issues]
-  decommission_plan.md:
-    owner: Planner
-    sections: [What is retired and why, Who is affected, text, Shutdown steps, Point of no return]
-  alignment_audit_report.md:
-    owner: Governance
-    sections: [Goal divergence, Weakened objectives, text, text, Corrective rule changes]
+  research_charter.md: {owner: Planner}
+  landscape_matrix.md: {owner: Researcher}
+  tradeoff_log.md: {owner: Researcher}
+  theoretical_model.md: {owner: Researcher}
+  feasibility_report.md: {owner: Researcher}
+  problem_statement.md: {owner: Planner}
+  architecture_blueprint.md: {owner: Builder}
+  dev_closure_summary.md: {owner: Planner}
+  decommission_plan.md: {owner: Planner}
+  alignment_audit_report.md: {owner: Governance}
 folder_templates:
-  experiment_results/:
-    owner: Researcher
-    must_contain: [text, text, Raw output, Metrics per run]
-  poc_artifacts/:
-    owner: Researcher
-    must_contain: [text, One command to run it, The expected result]
-  handoff_context_packets/:
-    owner: Planner
-    must_contain: [text, text, Open questions]
-  source_commits/:
-    owner: Builder
-    must_contain: [text]
-  unit_tests/:
-    owner: Builder
-    must_contain: [text]
-  acceptance_tests/:
-    owner: Verifier
-    must_contain: [text, text]
-  release_candidate_bundle/:
-    owner: Builder
-    must_contain: [The build, text, Release notes, text]
+  experiment_results/: {owner: Researcher}
+  poc_artifacts/: {owner: Researcher}
+  handoff_context_packets/: {owner: Planner}
+  source_commits/: {owner: Builder}
+  unit_tests/: {owner: Builder}
+  acceptance_tests/: {owner: Verifier}
+  release_candidate_bundle/: {owner: Builder}
 system_prompts:
-  shared_runtime_header: text
-  Governance: {role_id: Governance, template: text}
-  Planner: {role_id: Planner, template: text}
-  Researcher: {role_id: Researcher, template: text}
-  Builder: {role_id: Builder, template: text}
-  Verifier: {role_id: Verifier, template: text}
+  Governance: {template: text}
+  Planner: {template: text}
+  Researcher: {template: text}
+  Builder: {template: text}
+  Verifier: {template: text}

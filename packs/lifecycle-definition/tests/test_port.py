@@ -109,6 +109,14 @@ LIFECYCLE_FAULTS = {
         step(d, "3.2.2"), "transitions", [{**GO_ON, "to": "4.1"}, {"gate": "failed", "when": "x", "to": "3.1.2"}]),
     "2.2.2: has no transition for a passed gate": lambda d: put(step(d, "2.2.2"), "transitions", [{"gate": "failed", "when": "x", "to": "2.2.1"}]),
     # Core rules
+    "profile development_and_operations: 3.1.1 can be reached without passing 2.4.1 (CR-03)": lambda d: put(
+        step(d, "0.3")["transitions"][-1], "to", "3.1.1"),           # in the profile full, the step before it hides this one
+    "profile full: 2.4.2 can be reached without passing 2.4.1 (CR-03)": lambda d: step(d, "2.4.1").update(
+        runs_until="x", transitions=[{"gate": "any", "when": "x", "to": "2.4.2"}, *step(d, "2.4.1")["transitions"]]),
+    "profile full: work can start without passing 0.3 (CR-02)": lambda d: step(d, "0.3").update(
+        runs_until="x", transitions=[{"gate": "any", "when": "x", "to": "2.1.1"}, *step(d, "0.3")["transitions"]]),
+    "it has no profile": lambda d: d["adoption"]["profiles"].clear(),
+    "5.1: is in no profile": lambda d: put(step(d, "4.2"), "id", "5.1"),
     "core_rules must be exactly": lambda d: d["adoption"]["core_rules"].pop("CR-03"),
     "signed_files leaves out ['lifecycle-adoption.yaml'] (CR-02)": lambda d: d["flow_rules"]["signed_files"].remove("lifecycle-adoption.yaml"),
     "signed_files leaves out ['guardrail_policy.yaml'] (CR-02)": lambda d: d["flow_rules"]["signed_files"].remove("guardrail_policy.yaml"),
@@ -144,6 +152,9 @@ LIFECYCLE_FAULTS = {
     "role_permissions covers": lambda d: put(d["roles"], "Auditor", {}),
     "src/ should be writable by ['Builder'], not ['Builder', 'Verifier']": lambda d: permissions(d, "Verifier")["write_paths"].append("src/"),
     "audit_logs/ should be writable by []": lambda d: permissions(d, "Planner")["write_paths"].append("audit_logs/"),
+    "Verifier may add to src/, which Builder owns": lambda d: permissions(d, "Verifier")["append_paths"].append("src/"),
+    "allowed_tools of Governance is not a list": lambda d: put(permissions(d, "Governance"), "allowed_tools", "publish_release"),
+    "needs_gate_log_approval of Builder is not a list": lambda d: put(permissions(d, "Builder"), "needs_gate_log_approval", "deploy_production"),
     "Verifier may write to elsewhere/": lambda d: permissions(d, "Verifier")["append_paths"].append("elsewhere/"),
     "Verifier decides gates but cannot record them": lambda d: permissions(d, "Verifier")["append_paths"].clear(),
     "Planner decides gates but cannot record them": lambda d: permissions(d, "Planner")["allowed_tools"].remove("sign_gate"),
@@ -159,6 +170,7 @@ LIFECYCLE_FAULTS = {
     "more than 1": lambda d: put(permissions(d, "Builder"), "budget_share", 0.5),
     # Policy and references
     "Class B routing has no route for step 3.1.1": lambda d: failures(d, "Class_B_Gate_Failure")["recovery_ladder"]["tier_3_exhausted"]["routing"].pop("3.1.1"),
+    "Class C routing_on_cutoff has no route for step 4.2": lambda d: put(failures(d, "Class_C_Budget_Overrun")["routing_on_cutoff"], "4.2", ""),
     "Class C routing_on_cutoff has a route for 9": lambda d: put(failures(d, "Class_C_Budget_Overrun")["routing_on_cutoff"], "9", "x"),
     "one backoff time per retry": lambda d: put(failures(d, "Class_A_Transient"), "max_retries", 5),
     "template mentions step 2.7.1, which does not exist": lambda d: put(d["system_prompts"]["Builder"], "template", "Go to 2.7.1."),
@@ -222,6 +234,18 @@ def test_nothing_may_be_held_in_reserve(doc):
     assert found(doc) == []
 
 
+def test_a_role_may_add_to_its_own_folder(doc):
+    permissions(doc, "Builder")["append_paths"].append("src/")
+    assert found(doc) == []
+
+
+def test_a_folder_that_says_it_is_not_append_only_is_like_one_that_says_nothing(doc, record):
+    doc["artifact_layout"]["governance/"]["append_only"] = False
+    assert found(doc, record) == []
+    record["layout_overrides"] = {"audit_logs/": "governance/audit/"}
+    assert found(doc, record) == ["layout_overrides puts audit_logs/ inside governance/, which Governance owns"]
+
+
 def test_ordinary_numbers_are_not_step_references(doc):
     step(doc, "2.3.1")["exit_gate"] += " Responds within 1.5 seconds on Python 3.10.2, API 1.0.0, section 7.1.2 and v2.7.1."
     assert found(doc) == []
@@ -279,10 +303,16 @@ def bomb(levels):
     return 'x0: &x0 [a, b]\n' + ''.join('x%d: &x%d [%s]\n' % (n, n, ', '.join(['*x%d' % (n - 1)] * 9)) for n in range(1, levels))
 
 
+def chain(levels, times):
+    """A few short lines, each of which nests the one before it so many levels deeper. The last is a name in a mapping."""
+    return 'x0: &x0 [a]\n' + ''.join('x%d: &x%d %s*x%d%s\n' % (n, n, '[' * levels, n - 1, ']' * levels) for n in range(1, times)) \
+        + '? *x%d\n: 0\n' % (times - 1)
+
+
 @pytest.mark.parametrize('text', [
     '[' * 40_000, '- ' * 40_000, '? ' * 40_000, '{a: ' * 40_000, 'a: &a [*a]\n', 'a: *b\n', bomb(9), bomb(40),
-    'a: &a x\nb: &a [*a]\n', bomb(6) + 'x: [%s]\n' % ', '.join(['*x5'] * 9), 'a: &a %s\nb: [%s]\n' % ('x' * 30_000, ', '.join(['*a'] * 20)),
-    ('[' + 'a,' * 120_000) * 16], ids=range(12))
+    'a: &a x\nb: &a [*a]\n', chain(48, 25), chain(49, 2), bomb(6) + 'x: [%s]\n' % ', '.join(['*x5'] * 9), 'a: &a %s\nb: [%s]\n' % ('x' * 30_000, ', '.join(['*a'] * 20)),
+    ('[' + 'a,' * 120_000) * 16], ids=range(14))
 def test_a_hostile_file_is_a_finding_and_takes_no_long_time(text):
     start = time.perf_counter()                 # one that is nested so deep crashes Python in PyYAML's own parser
     assert all('nested' in why or 'alias' in why for why in found(text)) and found(text)
@@ -304,8 +334,8 @@ def test_what_python_reads_slowly_is_refused(text):
 
 
 @pytest.mark.parametrize('fits, does_not', [
-    ('[' * 50 + ']' * 50, '[' * 51 + ']' * 51), ('x' * 249_999, 'x' * 250_000), ('1' * 20, '1' * 21), ('0.' + '1' * 18, '0.' + '1' * 19),
-    ('k' * 200 + ': 0', 'k' * 201 + ': 0'), *[('\n'.join('n%d: 0' % n for n in range(500)), '\n'.join('n%d: 0' % n for n in range(501)))]], ids=range(6))
+    ('[' * 50 + ']' * 50, '[' * 51 + ']' * 51), ('[&a [[b]], %s*a%s]' % ('[' * 47, ']' * 47), '[&a [[b]], %s*a%s]' % ('[' * 48, ']' * 48)), ('x' * 249_999, 'x' * 250_000), ('1' * 20, '1' * 21), ('0.' + '1' * 18, '0.' + '1' * 19),
+    ('k' * 200 + ': 0', 'k' * 201 + ': 0'), *[('\n'.join('n%d: 0' % n for n in range(500)), '\n'.join('n%d: 0' % n for n in range(501)))]], ids=range(7))
 def test_the_limits_of_a_text(fits, does_not):
     assert read(fits) is not None
     with pytest.raises(ValueError, match='more than|longer than'):
@@ -355,9 +385,9 @@ def test_the_largest_life_cycle_takes_no_long_time(doc):
 
 
 @pytest.mark.parametrize('size, why', [
-    ((201, 1_000, 20), '200 steps'), ((200, 1_001, 20), '1000 transitions'), ((200, 1_000, 21), '20 profiles')])
+    ((201, 1_000, 20), 'more than 200 steps'), ((200, 1_001, 20), 'more than 1000 transitions'), ((200, 1_000, 21), 'no profile, or more than 20 profiles')])
 def test_a_larger_life_cycle_is_refused(doc, size, why):
-    assert any('it has more than ' + why in x for x in found(grow(doc, *size)))
+    assert any('it has ' + why in x for x in found(grow(doc, *size)))
 
 
 def test_a_long_list_of_problems_is_cut_short(doc):
