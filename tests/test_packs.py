@@ -20,6 +20,12 @@ def folder(name):
 PACKS = sorted(x for x in os.listdir(os.path.join(ROOT, 'packs')) if os.path.isfile(os.path.join(folder(x), '__init__.py')))
 
 
+@pytest.fixture(autouse=True)
+def no_terms(monkeypatch):
+    """The terms of whoever runs the tests would be looked for in the fixtures too."""
+    monkeypatch.delenv('AGENT_VERIFIER_DISCLOSURE', raising=False)
+
+
 @pytest.mark.parametrize('name', PACKS)
 def test_fixtures(name):
     assert fixtures.problems(ext.find(name, folder(name))) == []
@@ -161,16 +167,23 @@ def test_an_expression_of_licences(expression, answer):
 
 
 @pytest.mark.parametrize(('name', 'text', 'names'), [
-    ('package.json', '{"dependencies": {"a": "npm:@b/c@1", "d": "e/f#v1", "g": "git+ssh://h/i", "j": "1", "k": "file:k", "l": "file:l.tgz"}}',
-     ['npm:@b/c', 'github:e/f', 'git+ssh://h/i', 'npm:j', 'npm:k', 'file:l.tgz']),
+    ('package.json', '{"dependencies": {"a": "npm:@b/c@1", "d": "e/f#v1", "g": "git+ssh://h/i", "j": "1", "k": "file:k", "l": "file:l.tgz", "m": "../m", "n": "./n.tgz"}}',
+     ['npm:@b/c', 'github:e/f', 'git+ssh://h/i', 'npm:j', 'npm:k', 'file:l.tgz', 'npm:m', 'file:./n.tgz']),
     ('package.json', '{"overrides": {"a": "1", "b": {"c": "npm:d@1", "e": "$e"}}, "resolutions": {"f": "g/h"}, "pnpm": {"overrides": {"i": "git://j"}}}',
      ['git://j', 'github:g/h', 'npm:d']),
     ('Cargo.toml', '[dependencies]\na = "1"\nb = {package = "c"}\nd = {git = "https://e/f"}\n[patch.crates-io]\na = {git = "https://g"}\n'
      'h = {path = "h"}\n[replace]\n"i:1" = {git = "https://j"}\n', ['cargo:a', 'cargo:c', 'https://e/f', 'https://g', 'https://j']),
     ('requirements.txt', 'A_b[c]>=1\nd@https://e/f#sha256=1\ngit@g:h/i\n-e git+https://j/k@v1#egg=l\nfile:///m\n/n\n../o\n-i https://p\nq\\\nr\\\n  >=1\n',
      ['a-b', 'https://e/f', 'git@g:h/i', 'git+https://j/k@v1', 'file:///m', 'file:/n', 'qr']),
-    ('pyproject.toml', '[tool.uv]\noverride-dependencies = ["a @ https://b/c"]\n[tool.uv.sources]\nd = [{git = "https://e"}, {path = "f"}]\n'
-     'g = {workspace = true}\n[tool.poetry.dependencies]\npython = "3"\nh = {url = "https://i"}\n', ['https://b/c', 'https://i', 'https://e'])])
+    ('pyproject.toml', '[tool.uv]\noverride-dependencies = ["a @ https://b/c"]\nconstraint-dependencies = ["x"]\n[tool.uv.sources]\n'
+     'd = [{git = "https://e"}, {path = "f"}, {git = "https://f"}]\ng = {workspace = true}\n', ['https://b/c', 'https://e', 'https://f']),
+    ('pyproject.toml', '[tool.poetry.dependencies]\npython = "3"\nh = {url = "https://i"}\nj = [{version = "1"}, {git = "https://k"}, {git = "https://l"}]\n'
+     '[tool.poetry.group.x.dependencies]\nm = "1"\n[tool.poetry.dev-dependencies]\nn = "1"\n', ['https://i', 'j', 'https://k', 'https://l', 'm', 'n']),
+    ('pyproject.toml', '[build-system]\nrequires = ["a"]\n[project]\ndependencies = ["b"]\noptional-dependencies.x = ["c"]\n[dependency-groups]\n'
+     'd = ["d", {include-group = "e"}]\ne = [{include-group = "f"}]\n[tool.pdm.dev-dependencies]\nx = ["g"]\n', ['a', 'b', 'c', 'g', 'd']),
+    ('pyproject.toml', '[tool.hatch.envs.x]\nextra-dependencies = ["a"]\noverrides.env.CI.dependencies = [{value = "b", if = ["1"]}]\n[tool.hatch.build]\n'
+     'hooks.custom.dependencies = ["c"]\n[[tool.x.y]]\ndependencies = ["d"]\n[tool.hatch.build.targets.wheel]\nrequire-runtime-dependencies = true\n',
+     ['a', 'b', 'c', 'd'])])
 def test_what_a_dependency_is_judged_as(name, text, names):
     assert ext.find('licences', folder('licences')).checks.__globals__['reader'](name)(text) == names
 
@@ -232,8 +245,7 @@ def test_a_finding_of_disclosure_hides_the_term_unless_it_may_show_it():
     assert all('heron"' in f.why.lower() for f in shown)
 
 
-def test_disclosure_without_terms_could_not_check(monkeypatch):
-    monkeypatch.delenv('AGENT_VERIFIER_DISCLOSURE', raising=False)
+def test_disclosure_without_terms_could_not_check():
     pack, text = ext.find('disclosure', folder('disclosure')), Input('message', (Part('reply', 'Soup.', 'message'),))
     report = compile_plan(*ext.checks_of(pack))(text)
     assert report.outcome() == 'unchecked' and 'AGENT_VERIFIER_DISCLOSURE' in str(report.errors)

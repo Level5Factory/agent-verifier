@@ -104,10 +104,10 @@ def _python(specs):
         yield address.group(1).split('#')[0] if address else plain(name.group(1)) if name else s
 
 
-def _from(name, given):
-    """The address that a table takes a package from, or else the package's name."""
-    tables = [x for x in (given if isinstance(given, list) else [given]) if isinstance(x, dict)]
-    return next((x[k] for x in tables for k in ('git', 'url') if k in x), name)
+def _from(given, name=''):
+    """The address of each source that a table gives for a package, or the package's name for a source without one."""
+    for x in given if isinstance(given, list) else [given]:
+        yield next((x[k] for k in ('git', 'url') if k in x), name) if isinstance(x, dict) else name
 
 
 def _built(d):
@@ -121,21 +121,29 @@ def _built(d):
             yield what, [x for f in files for x in ([f] if isinstance(f, str) else f)]
 
 
+def _lists(table):
+    """The requirements in every list and table of dependencies, however deep: each tool has places of its own for them."""
+    for key, value in table.items():
+        if not re.search('(?<!constraint-)dependencies$', key):
+            for x in value if isinstance(value, list) else [value]:
+                yield from _lists(x) if isinstance(x, dict) else ()
+        elif isinstance(value, list):                   # hatch may write {value = "soup", if = [...]}
+            yield from (x.get('value', '') if isinstance(x, dict) else x for x in value)
+        elif isinstance(value, dict):                   # names and versions, as in poetry, or groups of requirements
+            for name, x in value.items():
+                if isinstance(x, list) and all(isinstance(y, str) for y in x):
+                    yield from x
+                elif name != 'python':
+                    yield from _from(x, name)
+
+
 def _pyproject(text):
     d = tomllib.loads(text)
-    project = d.get('project', {})
-    specs = list(project.get('dependencies', [])) + list(d.get('build-system', {}).get('requires', []))
-    tool = d.get('tool', {})
-    poetry = tool.get('poetry', {})
-    groups = [*project.get('optional-dependencies', {}).values(), *d.get('dependency-groups', {}).values(),
-              *tool.get('pdm', {}).get('dev-dependencies', {}).values(), *(tool.get('uv', {}).get(k, []) for k in ('dev-dependencies', 'override-dependencies')),
-              *(e.get(k, []) for e in tool.get('hatch', {}).get('envs', {}).values() for k in ('dependencies', 'extra-dependencies')),
-              *(t.get('dependencies', {}) for t in [poetry, *poetry.get('group', {}).values()]), poetry.get('dev-dependencies', {})]
-    for group in groups:                                # a list of requirements, or poetry's table from names to versions
-        specs += [_from(x, group[x]) for x in group if x != 'python'] if isinstance(group, dict) else \
-            [x for x in group if not isinstance(x, dict)]
-    sources = tool.get('uv', {}).get('sources', {})
-    return [*_python(specs), *(x for x in (_from('', given) for given in sources.values()) if x)]
+    tools = {k: v for k, v in d.get('tool', {}).items() if k != 'setuptools'}       # its lists are of files: see _built
+    specs = [*d.get('build-system', {}).get('requires', []), *_lists(d.get('project', {})), *_lists(tools),
+             *(x for group in d.get('dependency-groups', {}).values() for x in group if isinstance(x, str)),
+             *(x for source in tools.get('uv', {}).get('sources', {}).values() for x in _from(source))]
+    return list(_python(x for x in specs if x))
 
 
 def _lines(text):
@@ -165,6 +173,7 @@ def _npm(text):
     def judged(name, spec):
         if spec.startswith('npm:'):                     # the registry's package of another name
             return 'npm:' + re.sub(r'(?<=.)@.*', '', spec[4:])
+        spec = 'file:' * bool(re.match(r'(?:\.\.?|~)?/', spec)) + spec
         if not re.search('[:/]', spec) or re.match('(?:workspace|catalog|file|link|portal):', spec) and not ARCHIVE.search(spec):
             return 'npm:' + name
         return (spec if ':' in spec else 'github:' + spec).split('#')[0]     # an address, or the short form of one on GitHub
@@ -186,9 +195,9 @@ def _cargo(text):
     for t in tables:
         for kind in ('dependencies', 'dev-dependencies', 'build-dependencies'):
             for name, spec in t.get(kind, {}).items():
-                out.append(_from('cargo:' + (spec.get('package', name) if isinstance(spec, dict) else name), spec))
+                out += _from(spec, 'cargo:' + (spec.get('package', name) if isinstance(spec, dict) else name))
     swaps = [*d.get('patch', {}).values(), d.get('replace', {})]
-    return out + [x for x in (_from('', spec) for t in swaps for spec in t.values()) if x]
+    return out + [x for t in swaps for spec in t.values() for x in _from(spec) if x]
 
 
 def reader(path):
