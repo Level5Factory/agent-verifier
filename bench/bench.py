@@ -4,8 +4,7 @@
 
 A time is the 99th percentile over many runs in one process on one core, after the suite is compiled. Two costs of
 flexibility are held too: a nested suite against the same checks written flat, and the start of the command with every
-pack here installed and none configured against the start with none installed. A command that began to look for packs
-that no suite names, or to load them, would break the second."""
+pack here installed and none configured against the start with none installed."""
 import json
 import os
 import statistics
@@ -26,13 +25,9 @@ NESTED, START = 1.25, 1.25                      # how much slower than the plain
 SENTENCE = 'The order of table %d ships on Monday, and [the notes](docs/notes-%d.md) say who packs it. '
 
 
-def text(size, line=6):
-    """Plain prose of about `size` bytes, in paragraphs of `line` sentences."""
-    out, n = [], 0
-    while sum(map(len, out)) < size:
-        out.append(''.join(SENTENCE % (n + k, n + k) for k in range(line)) + '\n\n')
-        n += line
-    return ''.join(out)[:size]
+def text(size):
+    """Plain prose of `size` bytes, in paragraphs of six sentences."""
+    return ''.join(SENTENCE % (n, n) + '\n\n' * (n % 6 == 5) for n in range(size // 80))[:size]
 
 
 def checks(name, **settings):
@@ -45,6 +40,7 @@ TERMS = {'terms': ['blue heron %d' % n for n in range(180)] + [r'\bproject[- ]%d
 
 def workloads():
     """name -> (suite, input, bound in milliseconds)"""
+    os.environ.pop('AGENT_VERIFIER_DISCLOSURE', None)           # the terms of whoever measures would be looked for too
     message = all_(*checks('disclosure', **TERMS), *checks('records'))
     change = all_(*checks('disclosure', **TERMS), *checks('records'), *checks('guidance'), *checks('licences'))
     small = text(2_000)
@@ -101,7 +97,7 @@ start = time.perf_counter()
 from agent_verifier import cli
 code = cli.main(["--root", sys.argv[1], "run", "any"])
 took = (time.perf_counter() - start) * 1000
-peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024 if sys.platform == "darwin" else 1)
 if os.path.exists("/proc/self/status"):
     with open("/proc/self/status") as f:
         peak = next(int(line.split()[1]) for line in f if line.startswith("VmHWM:"))
@@ -118,18 +114,18 @@ def install(folder, packs):
         info = os.path.join(folder, module + '-0.dist-info')
         os.makedirs(info)
         os.symlink(os.path.join(ROOT, 'packs', name, module), os.path.join(folder, module))
-        with open(os.path.join(info, 'METADATA'), 'w') as f:
-            f.write('Metadata-Version: 2.1\nName: agent-verifier-%s\nVersion: 0\n' % name)
-        with open(os.path.join(info, 'entry_points.txt'), 'w') as f:
-            f.write('[agent_verifier.packs]\n%s = %s:pack\n' % (name, module))
+        for file, line in (('METADATA', 'Metadata-Version: 2.1\nName: agent-verifier-%s\nVersion: 0\n' % name),
+                           ('entry_points.txt', '[agent_verifier.packs]\n%s = %s:pack\n' % (name, module))):
+            with open(os.path.join(info, file), 'w') as f:
+                f.write(line)
     return folder
 
 
 def start(site, root, probe=PROBE):
     """One start of the command in a process of its own: its time in ms, its memory in MB, the packs' modules loaded,
-    and the packs that the command finds when it looks for them."""
+    and the packs that the command finds when it looks for them. What is installed beside this Python stays out (-S)."""
     env = {**os.environ, 'PYTHONPATH': os.pathsep.join([os.path.join(ROOT, 'src'), site])}
-    r = subprocess.run([sys.executable, '-c', probe, root], env=env, capture_output=True, text=True, check=True)
+    r = subprocess.run([sys.executable, '-S', '-c', probe, root], env=env, capture_output=True, text=True, check=True)
     return json.loads(r.stdout.splitlines()[-1])
 
 
@@ -140,7 +136,7 @@ def starts(folder, runs=40):
         pass
     sites = [install(os.path.join(folder, 'none'), []), install(os.path.join(folder, 'every'), PACKS)]
     got = [[start(site, folder) for site in sites] for _ in range(runs)]
-    assert set(PACKS) <= set(got[0][1][3]), got[0][1][3]                # or both starts would be the bare core's
+    assert [x[3] for x in got[0]] == [[], PACKS], got[0]                # or the two starts would be the same
     return *[[min(turn[k][x] for turn in got) for x in (0, 1)] for k in (0, 1)], got[0][1][2]
 
 
