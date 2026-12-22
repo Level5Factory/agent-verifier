@@ -1,0 +1,105 @@
+"""The command `verify`.
+
+    verify run EVENT [--base REF | --all | --push | --message FILE...]
+                          check a change, the whole repository, a push, or texts about to be sent
+    verify test [PACK...] run the fixtures of the packs, those that suites name when none is given
+    verify packs          the packs installed, and the packs configured
+
+Exit codes: 0 pass; 1 a finding at the level enforce (or at --fail-on); 2 wrong use, or a configuration that cannot be
+used; 3 a check could not finish, or none looked at the input; 4 nothing is configured, so nothing was checked. Whoever
+holds something back until a pass must accept 0 alone."""
+import argparse
+import sys
+
+from agent_verifier import compose, config, ext, fixtures, output
+from agent_verifier.edge import repository
+from agent_verifier.model import LEVELS, level_number
+
+
+def _parser():
+    p = argparse.ArgumentParser(prog='verify', description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--root', default='.', help='the repository, which holds verifier.toml')
+    sub = p.add_subparsers(dest='command', required=True)
+    run = sub.add_parser('run', help='run the suite of an event')
+    run.add_argument('event')
+    what = run.add_mutually_exclusive_group()
+    what.add_argument('--base', default='main', help='check what the branch adds to this one (default: main)')
+    what.add_argument('--all', action='store_true', help='check every file of the repository')
+    what.add_argument('--push', action='store_true', help='check a push, read as git gives it to a pre-push hook')
+    what.add_argument('--message', nargs='+', metavar='FILE', help='check texts about to be sent (- is standard input)')
+    run.add_argument('--format', choices=('text', 'json'), default='text')
+    run.add_argument('--fail-on', choices=LEVELS[1:], default='enforce', help='the lowest level that fails the run')
+    test = sub.add_parser('test', help='run the fixtures of packs')
+    test.add_argument('pack', nargs='*')
+    sub.add_parser('packs', help='list packs')
+    return p
+
+
+def _nothing(why):
+    print('nothing was checked: %s' % why)
+    return output.NOTHING
+
+
+def _run(args, conf):
+    suite = config.suite(conf, args.event)
+    if suite is None:
+        return _nothing('%s has no [suite.%s]' % (config.NAME, args.event))
+    if args.message:
+        i = repository.message(args.message, args.event, sys.stdin)
+    elif args.push:
+        i = repository.push(args.root, sys.stdin, args.event)
+    elif args.all:
+        i = repository.repository(args.root, args.event)
+    else:
+        needs = sorted({n for c in compose.checks_in(suite) for n in c.needs})
+        i = repository.change(args.root, args.base, args.event, needs)
+    report, level = compose.compile_plan(suite)(i), level_number(args.fail_on)
+    show = output.as_json if args.format == 'json' else output.as_text
+    print(show(report, i.unread, level))
+    return output.exit_code(report, level)
+
+
+def _test(args, conf):
+    names = args.pack
+    if not names:
+        for event in conf.suites:
+            config.suite(conf, event)
+        names = sorted(conf.loaded)
+    if not names:
+        return _nothing('no suite names a pack')
+    count = bad = 0
+    for name in names:
+        pack = config.pack(conf, name)
+        count += len(pack.fixtures)
+        for line in fixtures.problems(pack):
+            bad += 1
+            print(line)
+    print('fixtures: %d pack(s), %d fixture(s), %d problem(s)' % (len(names), count, bad))
+    return output.FAILED if bad else output.PASSED
+
+
+def _packs(conf):
+    have = ext.installed()
+    named = sorted(conf.packs) if conf else []
+    print('installed: %s' % (', '.join(have) or 'none'))
+    print('configured in %s: %s' % (config.NAME, ', '.join(named) or 'none'))
+    return output.PASSED
+
+
+def main(argv=None):
+    args = _parser().parse_args(argv)
+    try:
+        conf = config.load(args.root)
+        if args.command == 'packs':
+            return _packs(conf)
+        if conf is None:
+            return _nothing('there is no %s in %s' % (config.NAME, args.root))
+        return _run(args, conf) if args.command == 'run' else _test(args, conf)
+    except (config.ConfigError, ext.PackError, repository.RepositoryError, OSError, UnicodeDecodeError) as e:
+        print('verify: %s' % e, file=sys.stderr)
+        return output.MISUSED
+
+
+if __name__ == '__main__':
+    sys.exit(main())

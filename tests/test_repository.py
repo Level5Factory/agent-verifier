@@ -1,0 +1,159 @@
+"""The edge, against real git repositories, and the command from end to end."""
+import io
+import json
+import subprocess
+
+import pytest
+
+from agent_verifier import cli
+from agent_verifier.edge import repository
+
+ZERO = '0' * 40
+
+
+class Repo:
+    def __init__(self, path):
+        self.path = path
+        path.mkdir(exist_ok=True)
+        self.git('init', '-q', '-b', 'main')
+        self.git('config', 'user.name', 'A Cook')
+        self.git('config', 'user.email', 'cook@example.com')
+        self.git('config', 'commit.gpgsign', 'false')
+
+    def git(self, *args):
+        return subprocess.run(['git', '-C', str(self.path), *args], capture_output=True, text=True, check=True).stdout.strip()
+
+    def write(self, name, data):
+        (self.path / name).parent.mkdir(parents=True, exist_ok=True)
+        (self.path / name).write_bytes(data if isinstance(data, bytes) else data.encode())
+
+    def commit(self, message, **files):
+        for name, data in files.items():
+            self.write(name.replace('_', '.'), data)
+        self.git('add', '-A')
+        self.git('commit', '-q', '--allow-empty', '-m', message)
+        return self.git('rev-parse', 'HEAD')
+
+
+@pytest.fixture
+def repo(tmp_path):
+    r = Repo(tmp_path / 'kitchen')
+    r.commit('Start', soup_md='Leek\n', old_md='Old\n', still_md='Still\n')
+    return r
+
+
+def test_a_change(repo):
+    repo.git('checkout', '-q', '-b', 'lunch')
+    repo.git('rm', '-q', 'old.md')
+    repo.commit('Add salt\n\nA pinch.', soup_md='Leek\nSalt\n')
+    repo.write('café menu.md', 'New\n')
+    repo.write('photo.png', b'\x89PNG\0\0')
+    repo.write('latin.txt', 'caf\xe9'.encode('latin-1'))
+    i = repository.change(str(repo.path), 'main', 'x', needs=['still.*'])
+    files = {p.name: (p.text, p.before) for p in i.parts if p.kind == 'file'}
+    assert files == {'soup.md': ('Leek\nSalt\n', 'Leek\n'), 'old.md': ('', 'Old\n'), 'café menu.md': ('New\n', None),
+                     'still.md': ('Still\n', 'Still\n')}
+    assert [p.text.strip() for p in i.parts if p.kind == 'commit'] == ['Add salt\n\nA pinch.']
+    assert [p.text for p in i.parts if p.kind == 'branch'] == ['lunch']
+    assert i.unread == ('latin.txt', 'photo.png')
+    assert 'photo.png' in i.tree and i.event == 'x'
+
+
+def test_the_whole_repository(repo):
+    repo.write('a/b/deep.md', 'Deep\n')
+    (repo.path / 'soup.md').unlink()
+    i = repository.repository(str(repo.path))
+    assert [p.name for p in i.parts] == ['a/b/deep.md', 'old.md', 'still.md']
+    assert {'a', 'a/b', 'a/b/deep.md'} <= i.tree
+
+
+def test_a_push(repo):
+    first = repo.git('rev-parse', 'HEAD')
+    second = repo.commit('Two')
+    repo.git('checkout', '-q', '-b', 'side', first)
+    side = repo.commit('Side')
+    lines = ['refs/heads/x %s refs/heads/%s %s' % x for x in (
+        (second, 'new', ZERO), (second, 'on', first), (side, 'back', second), (ZERO, 'gone', first), (second, 'far', 'ab' * 20))]
+    i = repository.push(str(repo.path), lines)
+    assert [(p.name[11:], p.text) for p in i.parts if p.kind == 'ref'] == [
+        ('new', 'created'), ('on', 'updated'), ('back', 'forced'), ('gone', 'deleted'), ('far', 'unknown')]
+    assert [p.text for p in i.parts if p.kind == 'root'] == [first]
+    with pytest.raises(repository.RepositoryError):
+        repository.push(str(repo.path), ['one two'])
+
+
+PACK = '''
+from agent_verifier import Check, Finding, Fixture, Input, Pack, Part
+def checks(s):
+    def salt(i):
+        if any('BREAK' in p.text for p in i.parts):
+            raise RuntimeError('broken')
+        return [Finding('kitchen.salt', p.name, 'has salt', 'use less', 2) for p in i.parts if 'Salt' in p.text]
+    return [Check('kitchen.salt', salt, frozenset({'change', 'message'}))]
+def change(text):
+    return Input('change', (Part('f', text),))
+pack = Pack('kitchen', (1, 0), checks, fixtures=[Fixture('kitchen.salt', %s, change('Salt'))])
+'''
+
+
+@pytest.fixture
+def run(repo, capsys, monkeypatch):
+    repo.write('checks.py', PACK % 'True')
+    repo.write('verifier.toml', '[pack.kitchen]\npath = "checks.py"\nlevel = "enforce"\n[suite.x]\nall = ["kitchen"]\n')
+    repo.commit('Checks')
+    repo.git('checkout', '-q', '-b', 'lunch')
+
+    def go(*args, stdin=''):
+        monkeypatch.setattr('sys.stdin', io.StringIO(stdin))
+        code = cli.main(['--root', str(repo.path), *args])
+        out = capsys.readouterr()
+        return code, out.out + out.err
+    return go
+
+
+def test_exit_codes(run, repo):
+    assert run('run', 'x')[0] == 0
+    repo.write('soup.md', 'Leek\nSalt\n')
+    code, out = run('run', 'x')
+    assert code == 1 and 'soup.md:2: enforce: has salt [kitchen.salt]' in out and 'fix: use less' in out
+    repo.write('soup.md', 'BREAK\n')
+    code, out = run('run', 'x')
+    assert code == 3 and 'kitchen.salt could not finish: RuntimeError: broken' in out
+    assert run('run', 'x', '--base', 'nowhere')[0] == 2
+    assert run('run', 'y')[0] == 4
+    assert run('run', 'x', '--push')[0] == 3                # no check of the suite reads a push
+    repo.write('verifier.toml', 'packs = 3')
+    assert run('run', 'x')[0] == 2
+    (repo.path / 'verifier.toml').unlink()
+    code, out = run('run', 'x')
+    assert code == 4 and 'nothing was checked' in out
+
+
+def test_the_lowest_level_that_fails(run, repo):
+    repo.write('verifier.toml', (repo.path / 'verifier.toml').read_text().replace('enforce', 'warn'))
+    repo.write('soup.md', 'Salt\n')
+    assert run('run', 'x')[0] == 0
+    assert run('run', 'x', '--fail-on', 'warn')[0] == 1
+
+
+def test_messages_and_json(run, repo):
+    code, out = run('run', 'x', '--message', '-', '--format', 'json', stdin='Salt, please')
+    d = json.loads(out)
+    assert code == 1 and d['outcome'] == 'fail' and d['ran'] == 1
+    assert d['findings'] == [{'rule': 'kitchen.salt', 'level': 'enforce', 'where': 'message', 'line': 2, 'why': 'has salt',
+                              'fix': 'use less'}]
+    assert run('run', 'x', '--message', str(repo.path / 'absent'))[0] == 2
+
+
+def test_fixtures(run, repo):
+    assert run('test')[0] == 0
+    repo.write('checks.py', PACK % 'False')
+    code, out = run('test', 'kitchen')
+    assert code == 1 and 'nothing shows that it can fail' in out and 'gives a finding' in out
+
+
+def test_packs(run, repo):
+    code, out = run('packs')
+    assert code == 0 and out.endswith('configured in verifier.toml: kitchen\n')
+    run('run', 'x')
+    assert repo.git('status', '--short') == ''              # loading a pack leaves nothing behind

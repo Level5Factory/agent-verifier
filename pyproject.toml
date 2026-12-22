@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-verifier"
+version = "0.1.0a1"
+description = "Verification and validation for the workflow of any AI agent, assembled from opt-in packs."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "PyYAML>=6"]          # PyYAML for the tests of packs/lifecycle-definition
+
+[project.scripts]
+verify = "agent_verifier.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "packs", "docs/roadmap"]
+pythonpath = ["src", "docs/roadmap"]
+addopts = "--import-mode=importlib"
