@@ -14,7 +14,7 @@ from agent_verifier import cli, serve
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src')
 PACK = '''
-import os, sys
+import os, subprocess, sys
 print('loading')
 from agent_verifier import ENFORCE, Check, Finding, Pack
 with open(os.path.join(os.path.dirname(__file__), 'words.txt')) as f:
@@ -27,6 +27,8 @@ def said(i):
         if p.text == 'leave': os._exit(0)
         if p.text == 'exit': sys.exit(1)
         if p.text == 'print': print('printed', flush=True); os.system('echo printed')
+        if p.text == 'read': subprocess.run([sys.executable, '-c', 'import sys; sys.stdin.read()'])
+        if p.text == 'safe' and os.environ.get('PYTHONSAFEPATH'): yield Finding('words.said', p.name, 'another environment', level=ENFORCE)
         while p.text == 'loop': pass
         for w in words:
             if w in p.text: yield Finding('words.said', p.name, 'it says %s' % w, level=ENFORCE)
@@ -67,12 +69,12 @@ def run(home, data, *args):
 
 
 def test_it_answers_each_line_as_decide_does(home):
-    lines = [said('Hi'), said('a secret'), b'', CALL, b'{"event": 1', b'\xff', b'[]', said(''), said('print'), said('exit'),
+    lines = [said('Hi'), said('a secret'), b'', CALL, b'{"event": 1', b'\xff', b'[]', said(''), said('print'), said('exit'), said('read'), said('safe'),
              b'{"event": "message", "role": "user", "text": "Hi"}', said('x' * 300_000), said('the end')]
     r = run(home, b'\n'.join(lines), 'serve')           # the last one has no end of line
     assert r.returncode == 0 and b'printed' in r.stderr
     answers = [json.loads(line) for line in r.stdout.splitlines()]
-    assert [a['decision'] for a in answers] == ['allow', 'deny', None, 'deny', None, None, None, None, 'allow', None, None, 'allow', 'allow']
+    assert [a['decision'] for a in answers] == ['allow', 'deny', None, 'deny', None, None, None, None, 'allow', None, 'allow', 'allow', None, 'allow', 'allow']
     for line, answer in list(zip(lines, answers, strict=True))[:4]:
         assert json.loads(run(home, line + b'\n', 'decide').stdout) == answer
 
@@ -116,7 +118,7 @@ def test_what_changes_is_read_again(home, ask):
 
 
 def test_the_packs_are_loaded_before_the_first_event(home, ask, capfd):
-    (home / 'words.py').write_text(PACK.replace('import os, sys\n', 'import os, sys\nsys.path.insert(0, os.path.dirname(__file__))\nimport more_words\n')
+    (home / 'words.py').write_text(PACK.replace('import os, subprocess, sys\n', 'import os, subprocess, sys\nsys.path.insert(0, os.path.dirname(__file__))\nimport more_words\n')
                                    .replace('f.read().split()', 'more_words.words'))
     (home / 'more_words.py').write_text('words = ["secret"]\n')
     py_compile.compile(str(home / 'more_words.py'))     # so that the source is not opened
@@ -154,6 +156,16 @@ def test_a_worker_that_cannot_start_is_told(ask, monkeypatch, capfd):
     assert ask('Hi') == (None, 'unchecked', 'the verifier failed: BlockingIOError: no process left')
     monkeypatch.undo()
     assert ask('Hi')[0] == 'allow'
+
+
+def test_the_folder_it_starts_in_gives_no_code(home, tmp_path_factory):
+    for name in ('multiprocessing', 'pickle', 'signal', 'socket', 'agent_verifier'):        # what an agent could plant there
+        (home / (name + '.py')).write_text('print("planted")\nraise SystemExit(5)\n')
+    command = tmp_path_factory.mktemp('bin') / 'verify'                                     # started as `verify`, and not with -m
+    command.write_text('import sys\nfrom agent_verifier.cli import main\nif __name__ == "__main__":\n    sys.exit(main())\n')
+    r = subprocess.run([sys.executable, str(command), 'serve'], input=said('a secret') + b'\n' + said('Hi'), capture_output=True, cwd=home,
+                       env={'PYTHONPATH': SRC})
+    assert ([json.loads(line)['decision'] for line in r.stdout.splitlines()], r.stderr) == (['deny', 'allow'], b'loading\n')
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='only POSIX can start a command so')

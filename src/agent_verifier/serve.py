@@ -16,6 +16,7 @@ from agent_verifier import compose, config, ext, output, protocol
 from agent_verifier.check import told
 
 LIMIT = 10.0                                            # seconds for one event, the loading of the packs included
+SAFE_PATH = 'PYTHONSAFEPATH'
 ASK, ANEW = b'?', b'!'                                  # before an event: answer it if nothing has changed, answer it now
 
 
@@ -125,9 +126,28 @@ def _bell(seconds):
         signal.setitimer(signal.ITIMER_REAL, seconds)
 
 
-def _work(pipe, home, named, limit):
+@contextlib.contextmanager
+def _safe_path():
+    """Python processes that start in here take no module from the current folder, where an agent may write."""
+    before = os.environ.get(SAFE_PATH)
+    os.environ[SAFE_PATH] = '1'
+    try:
+        yield before
+    finally:
+        _restore(before)
+
+
+def _restore(before):
+    os.environ.pop(SAFE_PATH, None)
+    if before is not None:
+        os.environ[SAFE_PATH] = before
+
+
+def _work(pipe, home, named, limit, before):
     """The worker. It ends when nobody can ask any more, and when a file that it has loaded is no longer the same."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)        # an interruption is for the process that serves
+    _restore(before)
+    os.dup2(os.open(os.devnull, os.O_RDONLY), 0)        # the events are not for a command that a check starts
     quiet()
     if sys.stdout:                                      # what a check says must not be lost when the process is ended
         sys.stdout.reconfigure(line_buffering=True)
@@ -154,11 +174,10 @@ class Worker:
         import multiprocessing                          # here, because `verify decide` would pay for it at each start
         context, self.limit = multiprocessing.get_context('spawn'), limit
         self.pipe, there = context.Pipe()
-        self.process, self.listens = context.Process(target=_work, args=(there, home, named, limit)), False
-        try:
+        self.listens = False
+        with there, _safe_path() as before:
+            self.process = context.Process(target=_work, args=(there, home, named, limit, before))
             self.process.start()
-        finally:
-            there.close()
 
     def _next(self, until):
         if not self.pipe.poll(max(0, until - time.monotonic())):
