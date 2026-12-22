@@ -467,14 +467,15 @@ def commits(root, lines, to, event='', remote='', theirs=None):
 
     The list `theirs` takes the branches and tags there whose commits this clone lacks: it may take some of them for new."""
     refs = [(ref, local) for local, ref, _ in _rows(lines) if local.strip('0')]
+    shown = re.sub('(?<=://)[^/]*@', '', to)            # no check needs the password, and a finding could print it
     if refs:
         rows = _destination(root, to, remote)
         here = _about(root, [at for at, _ in rows], {'GIT_NO_LAZY_FETCH': '1'})
         if theirs is not None:
             theirs += [name for at, name in rows if at not in here and name.startswith(('refs/heads/', 'refs/tags/'))]
-        yield from _sent(root, refs, sorted(here), to, event)
+        yield from _sent(root, refs, sorted(here), shown, event)
     else:
-        yield from _sent(root, refs, (), to, event)
+        yield from _sent(root, refs, (), shown, event)
 
 
 def _destination(root, to, remote):

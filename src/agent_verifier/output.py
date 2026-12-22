@@ -6,6 +6,7 @@ import json
 import posixpath
 import re
 from collections import Counter
+from dataclasses import replace
 from itertools import groupby
 
 from agent_verifier.model import ENFORCE, LEVELS, SHADOW
@@ -34,6 +35,19 @@ def _name(text):
     """A name to begin a line with. Some hosts take a line that begins with a sign as a command, so that one is quoted."""
     text = plain(text)
     return text if re.match(r'[\w./-]', text) else '"%s"' % text
+
+
+def without_hidden(report, unread=()):
+    """The report and the names of what was not read, without the names that a finding hides, whoever wrote them down."""
+    names = sorted({f.hides for f in report.findings if f.hides}, key=len, reverse=True)
+
+    def clean(text):
+        for name in names:
+            for form in (name, plain(name), repr(name)[1:-1]):
+                text = text.replace(form, '(hidden)')
+        return text
+    found = [replace(f, where=clean(f.where), why=clean(f.why), fix=clean(f.fix), hides='') for f in report.findings]
+    return replace(report, findings=found, errors=[(check, clean(e)) for check, e in report.errors]), tuple(map(clean, unread))
 
 
 def _short(text):

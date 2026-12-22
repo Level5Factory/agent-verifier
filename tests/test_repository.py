@@ -812,6 +812,12 @@ def test_a_branch_of_somebody_else_cannot_switch_the_check_off(shop, sign):
     assert 'Add salt\n' in texts(repository.history(str(shop.path)), 'commit')
 
 
+@pytest.mark.parametrize('to', ['https://git.example/a/b@c', 'https://me:key@git.example/a/b@c', 'https://key@git.example/a/b@c'])
+def test_no_check_sees_the_password_of_an_address(shop, to):
+    [i] = repository.commits(str(shop.path), ['(delete) %s refs/heads/x %s' % (ZERO, GONE)], to)
+    assert i.to == 'https://git.example/a/b@c'
+
+
 def test_the_address_of_the_push_is_the_one_that_is_asked(shop, tmp_path, monkeypatch):
     inside, outside = str(tmp_path / 'shop.git'), str(tmp_path / 'out' / 'shop.git')
     shop.git('clone', '-q', '--bare', inside, outside)

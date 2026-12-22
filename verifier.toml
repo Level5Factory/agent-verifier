@@ -27,3 +27,7 @@ all = ["licences", "plans", "guidance", "records"]
 
 [suite.pre-push]
 all = ["git-safety"]
+
+# For a pre-push hook of whoever keeps a list of private terms (docs/PACKS.md, section 3). Without a list it does not pass.
+[suite.leaks]
+all = ["disclosure"]

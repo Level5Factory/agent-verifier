@@ -13,16 +13,17 @@ class Check:
     """A check: `run` takes an input and gives its findings, with no input or output of its own.
 
     `reads` names the surfaces it applies to. `needs` holds patterns of files it must see even where a change leaves
-    them alone. They come to this check alone, as parts whose `before` equals their text. `alone` says that it judges each part by itself. Only then does it get a
-    push that comes in pieces, because what it compares could lie in another piece. `provenance` says where the rule comes from."""
+    them alone. They come to this check alone, as parts whose `before` equals their text. `provenance` says where the rule comes
+    from. `alone` says that it judges each part by itself. Only then does it get a push that comes in pieces, because what it
+    compares could lie in another piece."""
     name: str
     run: Callable[[Input], Iterable[Finding]]
     reads: frozenset[str]
     level: int = WARN
     cost: str = 'textual'
     needs: tuple[str, ...] = ()
-    alone: bool = False
     provenance: str = ''
+    alone: bool = False
 
     def __post_init__(self):
         if self.cost not in COSTS:

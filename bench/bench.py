@@ -35,7 +35,7 @@ def checks(name, **settings):
     return ext.checks_of(ext.find(name, folder), settings)
 
 
-TERMS = {'terms': ['blue heron %d' % n for n in range(180)] + [r'\bproject[- ]%d\b' % n for n in range(20)]}
+TERMS = {'required': False, 'terms': ['blue heron %d' % n for n in range(180)] + [r're:\bproject[- ]%d\b' % n for n in range(20)]}
 
 
 def workloads():
