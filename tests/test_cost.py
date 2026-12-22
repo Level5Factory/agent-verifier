@@ -10,18 +10,27 @@ import sys
 
 import pytest
 
-from agent_verifier import ENFORCE, WARN, Finding, Report, cli
+from agent_verifier import ASK, ENFORCE, SHADOW, WARN, Finding, Report, cli
 from agent_verifier.output import as_json, as_text
 
 SOURCE = os.path.dirname(os.path.dirname(cli.__file__))
 HARNESS = 10_000                # characters after which at least one harness cuts off what a hook says
 ONE = Finding('shop.dates', 'notes/monday.md', 'the order has no date', 'add the day it ships', 12, ENFORCE)
-LONG = 'x' * 5_000
+LONG = 'x' * 500                # more than a short text shows of one name or message
 
 
 def many(count, rules=1, text='', level=ENFORCE):
     return [Finding('shop.rule-%d%s' % (r, text), 'notes/%d.md%s' % (n, text), 'the order has no date' + text,
                     'add the day it ships' + text * (r + 1), n, level) for r in range(rules) for n in range(count)]
+
+
+def crowded(filler):
+    """Long lines of every sort. The last line that gets room may go far beyond it, and `filler` moves where that happens."""
+    odd = '@' + LONG                                    # a name that begins with a sign gets quotes too
+    findings = [Finding('%d%s' % (n, LONG), odd, LONG, '%d%s' % (n, LONG), 1_000, (ENFORCE, ASK, WARN)[n % 3]) for n in range(30)]
+    errors = [('shop.x', 'e' * filler)] + [('@%d%s' % (n, LONG), LONG) for n in range(11) for _ in range(2)]
+    return as_text(Report([*findings, Finding('shop.x', 'f', 'odd', level=SHADOW)], errors, 4, 9_999, 9_999),
+                   ['@%d.%d%s' % (n, n % 50, LONG) for n in range(100)])
 
 
 ANSWERS = {
@@ -34,9 +43,10 @@ ANSWERS = {
     '1,000 pictures and one odd text': as_text(Report(ran=4), ['img/%d.png' % n for n in range(1_000)] + ['src/odd.py']),
     '300 rules with a fix each, and 10 files unread': as_text(
         Report(many(1, 300, 'x' * 60), ran=4), ['%d%s' % (n, LONG) for n in range(10)]),
-    'the worst of everything': as_text(
+    'too much of everything': as_text(
         Report(many(50, 50, LONG), [('shop.%d%s' % (n, LONG), LONG) for n in range(100)], 4),
         ['%d.%d%s' % (n, n % 100, LONG) for n in range(1_000)]),
+    'the longest that a search found': max((crowded(n) for n in range(1, 204, 2)), key=len),
 }
 # The length of each. A test fails when an answer grows, and also when it shrinks, so that what was won is kept.
 COST = {
@@ -48,7 +58,8 @@ COST = {
     'a check that breaks on 1,000 files': 131,
     '1,000 pictures and one odd text': 182,
     '300 rules with a fix each, and 10 files unread': 8_671,
-    'the worst of everything': 8_580,
+    'too much of everything': 8_580,
+    'the longest that a search found': 9_423,
 }
 
 
@@ -57,7 +68,7 @@ def test_no_answer_costs_more_than_is_recorded():
     assert now == COST, 'an answer changed its length. If it grew, make it shorter, or say in the pull request what the ' \
         'agent gets for it. Then record the new length in COST'
     assert max(now.values()) < HARNESS
-    assert ': enforce: ' in ANSWERS['the worst of everything']     # the gravest finding is shown, whatever else there is
+    assert ': enforce: ' in ANSWERS['too much of everything']     # the gravest finding is shown, whatever else there is
 
 
 def test_what_is_left_out_is_counted():
