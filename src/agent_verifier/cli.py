@@ -1,6 +1,6 @@
 """The command `verify`.
 
-    verify run EVENT [--base REF [--branch NAME] | --all | --push | --message FILE...]
+    verify run EVENT [--base REF [--branch NAME] | --all | --push | --message FILE...] [--quiet | --full | --format json]
                           check a change, the whole repository, a push, or texts about to be sent
     verify decide         read one event of an agent's work as JSON (a message, a tool call before or after it runs, the end
                           of a turn) from standard input, and answer allow, warn, ask or deny (docs/PROTOCOL.md)
@@ -47,7 +47,10 @@ def _parser():
     what.add_argument('--push', action='store_true', help='check a push, read as git gives it to a pre-push hook')
     what.add_argument('--message', nargs='+', metavar='FILE', help='check texts about to be sent (- is standard input)')
     run.add_argument('--branch', type=_given, help='the name of the branch, where git does not know it because HEAD is detached')
-    run.add_argument('--format', choices=('text', 'json'), default='text')
+    shape = run.add_mutually_exclusive_group()
+    shape.add_argument('--quiet', action='store_true', help='print nothing when all is well, for hooks and scripts')
+    shape.add_argument('--full', action='store_true', help='print every finding above the level shadow, every error and every name')
+    shape.add_argument('--format', choices=('text', 'json'), default='text', help='json holds everything, for programs')
     run.add_argument('--fail-on', choices=LEVELS[1:], default='enforce', help='the lowest level that fails the run')
     sub.add_parser('decide', help='answer one event of an agent, given as JSON on standard input')
     test = sub.add_parser('test', help='run the fixtures of packs')
@@ -56,10 +59,13 @@ def _parser():
     return p
 
 
+def _encoding():
+    return getattr(sys.stdout, 'encoding', None) or 'utf-8'
+
+
 def _say(text):
     """Print a text, with what the output cannot hold written out."""
-    encoding = getattr(sys.stdout, 'encoding', None) or 'utf-8'
-    print(text.encode(encoding, 'backslashreplace').decode(encoding))
+    print(text.encode(_encoding(), 'backslashreplace').decode(_encoding()))
 
 
 def _nothing(why, form='text'):
@@ -81,8 +87,11 @@ def _run(args, conf):
         needs = sorted({n for c in compose.checks_in(suite) for n in c.needs})
         i = repository.change(args.root, args.base, args.event, needs, args.branch)
     report, level = compose.compile_plan(suite)(i), level_number(args.fail_on)
-    show = output.as_json if args.format == 'json' else output.as_text
-    _say(show(report, i.unread + i.still_unread, level))
+    unread = i.unread + i.still_unread
+    if args.format == 'json':
+        _say(output.as_json(report, unread, level))
+    elif not (args.quiet and output.all_well(report, unread)):
+        _say(output.as_text(report, unread, level, args.full, _encoding()))
     return output.exit_code(report, level)
 
 
