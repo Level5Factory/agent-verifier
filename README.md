@@ -36,6 +36,8 @@ echo "Dear NAME," | verify run reply --message -      # the template's one check
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | the design |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | the work ahead |
 
+For a short way in, start with the wiki: [`openwiki/quickstart.md`](openwiki/quickstart.md).
+
 ## Licence
 
 Licensed under either of

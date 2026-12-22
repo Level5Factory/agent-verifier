@@ -1,0 +1,54 @@
+---
+type: guide
+id: quickstart
+title: Quickstart
+description: What agent-verifier is, what exists today, and which page or file to open for each task.
+tags: [quickstart, overview]
+links:
+  - rel: references
+    to: concepts-design
+verified:
+  - by: openwiki/0.11.0
+    at: 2026-12-22T13:35:07.668Z
+sources:
+  - id: openwiki-source-8037e2358a2c4f9b2c722a11
+    resource: repo://AGENTS.md
+  - id: openwiki-source-e8e61d605125cac4d909755e
+    resource: repo://docs/ARCHITECTURE.md
+  - id: openwiki-source-8cd5c62d14fd22cf07af9d15
+    resource: repo://docs/roadmap/check_roadmap.py
+  - id: openwiki-source-8f2f2b694d3e56097352152e
+    resource: repo://docs/roadmap/test_check_roadmap.py
+  - id: openwiki-source-23775c3de52f3ab95a13cb8b
+    resource: repo://README.md
+generated: { by: "coding-agent", at: "2026-12-22T13:35:07.668Z" }
+---
+
+# Quickstart
+
+agent-verifier checks what an AI agent says and does against rules that a project chooses, and whether the agent's work meets its purpose. It is for any agent and any project.
+
+## What exists today
+
+The design comes before the code. The main branch holds:
+
+- the architecture and the roadmap, in `docs/`;
+- a probe that checks the roadmap, with its tests;
+- the workflows that check, review and merge pull requests.
+
+There is no verifier to install or run yet.
+
+## Where to go for a task
+
+| Task | Start here |
+| --- | --- |
+| Learn the ideas and the words of the design | [The design in short](concepts/design.md) |
+| Question or change the design | [The architecture](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md) |
+| Pick up a work package, or change the roadmap | [The roadmap and its probe](processes/roadmap-and-probe.md) |
+| Open a pull request | [Checks and merging](processes/checks-and-merging.md) |
+| See the repository for packs that are kept outside this one. It has no packs yet | [agent-verifier-packs](https://github.com/Level5Factory/agent-verifier-packs) |
+| Update this wiki | [How this wiki is written](INSTRUCTIONS.md) |
+
+## Before a change
+
+Read [`AGENTS.md`](https://github.com/Level5Factory/agent-verifier/blob/main/AGENTS.md). Two of its rules are easy to miss: a check never goes into the core, and nothing from another project that is private or a client's appears in this repository, not even in a commit message.

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "pages": {
+    "/openwiki/concepts/design.md": {
+      "pageVersion": "sha256:3338682491612af71fd9efe69c14ef2f7bd0a714fb67b20dc4d253221ba18db2",
+      "completedBy": "coding-agent",
+      "completedRunId": "3428bbd0-7366-4d11-af6a-b44386bf0e1c",
+      "gitHead": "b989a335725f8358d4621c64c4998a4009ef6513",
+      "sourceFingerprint": "sha256:2c7affb31086a1d275c9acd7436fb0093683489fbd52cc0c5116c5c357299bcf"
+    },
+    "/openwiki/processes/checks-and-merging.md": {
+      "pageVersion": "sha256:36b3ee33609f678e5d3f5146496fa32a33b8187de2308d5135f5be5e11ed4bcb",
+      "completedBy": "coding-agent",
+      "completedRunId": "3428bbd0-7366-4d11-af6a-b44386bf0e1c",
+      "gitHead": "b989a335725f8358d4621c64c4998a4009ef6513",
+      "sourceFingerprint": "sha256:2c7affb31086a1d275c9acd7436fb0093683489fbd52cc0c5116c5c357299bcf"
+    },
+    "/openwiki/processes/roadmap-and-probe.md": {
+      "pageVersion": "sha256:9de5f751d1d1d1e1ed8b1920c4796d85384f2e6a76ae6c5f143e841537a6eb5a",
+      "completedBy": "coding-agent",
+      "completedRunId": "3428bbd0-7366-4d11-af6a-b44386bf0e1c",
+      "gitHead": "b989a335725f8358d4621c64c4998a4009ef6513",
+      "sourceFingerprint": "sha256:2c7affb31086a1d275c9acd7436fb0093683489fbd52cc0c5116c5c357299bcf"
+    },
+    "/openwiki/quickstart.md": {
+      "pageVersion": "sha256:ccbd17e0917cf367f57312cd5d5280f81e674a2de7fc5f6375bc89b91b838a25",
+      "completedBy": "coding-agent",
+      "completedRunId": "3428bbd0-7366-4d11-af6a-b44386bf0e1c",
+      "gitHead": "b989a335725f8358d4621c64c4998a4009ef6513",
+      "sourceFingerprint": "sha256:2c7affb31086a1d275c9acd7436fb0093683489fbd52cc0c5116c5c357299bcf"
+    }
+  }
+}
