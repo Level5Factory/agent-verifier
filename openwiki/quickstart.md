@@ -11,7 +11,7 @@ links:
     to: components-core
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T14:33:24.378Z
+    at: 2026-12-22T14:36:41.751Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
@@ -23,6 +23,7 @@ sources:
     resource: repo://docs/roadmap/test_check_roadmap.py
   - id: openwiki-source-23775c3de52f3ab95a13cb8b
     resource: repo://README.md
+generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T14:36:41.751Z" }
 ---
 
 # Quickstart

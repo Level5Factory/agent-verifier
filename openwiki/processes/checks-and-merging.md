@@ -9,7 +9,7 @@ links:
     to: processes-roadmap-and-probe
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T14:33:24.378Z
+    at: 2026-12-22T14:36:41.751Z
 sources:
   - id: openwiki-source-cd9ba4e69e55e460553a85cc
     resource: repo://.github/workflows/checks.yml
@@ -19,6 +19,7 @@ sources:
     resource: repo://AGENTS.md
   - id: openwiki-source-8963e00a520ba6fd54c2ab71
     resource: repo://REVIEW.md
+generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T14:36:41.751Z" }
 ---
 
 # Checks and merging

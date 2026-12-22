@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:ca7012178105a05e50805d52ab62ccf2f85e8cd64db0511b39dfd641f83c8f33",
+  "pageVersion": "sha256:781792e8acc89392614f779139cac664999c715229692afbda855c5a01b700d7",
   "claims": [
     {
       "id": "claim_eed2cc15915f43b4909a3261b5b0ee15",
@@ -205,7 +205,7 @@
       ]
     },
     {
-      "id": "claim_21f763bcd2c041cdaed3ced3455e5934",
+      "id": "claim_270469d3784642008b2e967d9508baca",
       "statement": "The core's modules have layers of their own, in an order that a test lists.",
       "evidence": [
         {
@@ -217,6 +217,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T14:33:24.378Z"
+    "at": "2026-12-22T14:36:41.751Z"
   }
 }
