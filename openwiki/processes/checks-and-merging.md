@@ -9,7 +9,7 @@ links:
     to: processes-roadmap-and-probe
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T14:29:11.757Z
+    at: 2026-12-22T14:33:24.378Z
 sources:
   - id: openwiki-source-cd9ba4e69e55e460553a85cc
     resource: repo://.github/workflows/checks.yml
@@ -19,7 +19,6 @@ sources:
     resource: repo://AGENTS.md
   - id: openwiki-source-8963e00a520ba6fd54c2ab71
     resource: repo://REVIEW.md
-generated: { by: "coding-agent", at: "2026-12-22T14:29:11.757Z" }
 ---
 
 # Checks and merging
@@ -32,7 +31,7 @@ This page describes what is in use today.
 
 ## Run the checks first
 
-[`CONTRIBUTING.md`](https://github.com/Level5Factory/agent-verifier/blob/main/CONTRIBUTING.md) has the commands. [The roadmap and its probe](roadmap-and-probe.md) says what the probe finds.
+[`CONTRIBUTING.md`](https://github.com/Level5Factory/agent-verifier/blob/main/CONTRIBUTING.md) has the commands. [The core and its command](../components/core.md) says what the tests want a change to the core to keep, and [the roadmap and its probe](roadmap-and-probe.md) what the probe finds.
 
 ## What runs on GitHub
 
