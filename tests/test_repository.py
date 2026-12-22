@@ -339,6 +339,8 @@ def test_a_push(repo):
     second = repo.commit('Two')
     repo.git('checkout', '-q', '-b', 'side', first)
     side = repo.commit('Side')
+    (repo.path / '.git' / 'info').mkdir(exist_ok=True)
+    (repo.path / '.git' / 'info' / 'grafts').write_text('%s %s\n' % (side, second))        # as if it came after the second
     lines = ['refs/heads/x %s refs/heads/%s %s' % x for x in (
         (second, 'new', ZERO), (second, 'on', first), (side, 'back', second), (ZERO, 'gone', first), (second, 'far', 'ab' * 20))]
     i = repository.push(str(repo.path), lines)
@@ -736,15 +738,25 @@ def test_the_names_and_the_messages_of_tags(shop):
     inputs = sent(shop, ('v2', 'refs/tags/v2'), ('plain', 'refs/tags/light'), ('main', 'refs/other/x'))
     assert texts(inputs, 'branch') == ['v2', 'light', 'refs/other/x'] and texts(inputs, 'header') == ['tag v2', 'tag v1']
     assert texts(inputs, 'commit') == ['Of a tag\n', 'With salt\n'] and len(texts(inputs, 'person')) == 2
+
+
+def test_a_tag_that_leads_to_no_commit_does_not_pass_for_read(shop):
+    shop.commit('Add salt')
     shop.git('tag', 'file', 'HEAD:soup.md')
-    shop.git('tag', '-a', 'folder', '-m', 'x', 'HEAD^{tree}')
-    for tag in ('file', 'folder'):
-        with pytest.raises(repository.RepositoryError, match='no commit'):
-            sent(shop, (tag, 'refs/tags/x'))
+    shop.git('tag', '-a', 'folder', '-m', 'Of a folder', 'HEAD^{tree}')
+    file, folder = 'blob ' + shop.git('rev-parse', 'file')[:9], 'tree ' + shop.git('rev-parse', 'HEAD^{tree}')[:9]
+    for tag, unread, said in (('file', file, []), ('folder', folder, ['Of a folder\n'])):
+        [i] = sent(shop, (tag, 'refs/tags/x'))
+        assert i.unread == (unread,) and texts([i], 'branch') == ['x'] and texts([i], 'commit') == said
+    [i] = repository.history(str(shop.path))
+    assert set(i.unread) == {file, folder} and {'Add salt\n', 'Of a folder\n'} <= set(texts([i], 'commit'))
+    (shop.path / '.git' / 'refs' / 'tags' / 'gone').write_text(GONE + '\n')
+    with pytest.raises(repository.RepositoryError):
+        list(repository.history(str(shop.path)))
 
 
 def test_what_is_no_plain_file(shop, monkeypatch):
-    monkeypatch.setattr(repository, 'HELD', 200)
+    monkeypatch.setattr(repository, 'SENT', 200)
     shop.write('large.txt', 'x' * 201)
     shop.write('lfs.psd', 'version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize 5\n' % ('a' * 64))
     (shop.path / 'link').symlink_to('../salt/x')
@@ -765,6 +777,7 @@ def test_what_is_no_plain_file(shop, monkeypatch):
     ('\ufeffcaf\xe9'.encode('utf-16-be'), 'file', ['caf\xe9']), ('\ufeffcaf\xe9'.encode('utf-32-be'), 'file', ['caf\xe9']),
     (b'\0Salt \xff caf\xc3\xa9', 'data', ['Salt', 'caf\xe9']), (b'\xff\xfex', 'data', ['x']), ('\ufeffcaf\xe9\n'.encode('utf-32'), 'file', ['caf\xe9']),
     ('caf\xe9\n'.encode('utf-16') + b'more\n', 'data', ['caf\xe9', 'more']), ('caf\xe9\n'.encode('utf-16') + b'more', 'data', ['caf\xe9', 'more']),
+    ('caf\xe9'.encode('utf-16') + '\u0421\u043e\u043b\u044c'.encode(), 'file', ['caf\xe9', '\u0421\u043e\u043b\u044c']), ('caf\xe9'.encode('utf-16') + b'ox', 'file', ['caf\xe9', 'ox']),
     *(('Caf\xe9 \u0421\u043e\u043b\u044c'.encode(x), 'data', ['Caf\xe9 \u0421\u043e\u043b\u044c']) for x in ('utf-16-le', 'utf-16-be', 'utf-32-le', 'utf-32-be')),
     *((b'x' * n + 'Salt \u0421\u043e\u043b\u044c'.encode(x), 'data', ['Salt \u0421\u043e\u043b\u044c']) for x in ('utf-16-le', 'utf-16-be') for n in (8192, 8193))])
 def test_a_word_is_there_in_one_reading_of_a_file(shop, data, kind, words):
@@ -824,8 +837,8 @@ def test_a_guard_decides_for_the_whole_push(shop, monkeypatch, when, size):
     shop.commit('Add salt', soup_md='Leek\n' * 15)
     shop.commit('Add', bread_md='salt\n' * 15)
     shop.commit('With salt', pie_png='\0')
-    salt = Check('salt', lambda i: [Finding('salt', p.name, 'x') for p in i.parts if 'salt' in p.text], frozenset({'commits'}), 3)
-    leek = Check('leek', lambda i: [Finding('leek', p.name, 'x') for p in i.parts if 'Leek' in p.text], frozenset({'commits'}), 3)
+    salt = Check('salt', lambda i: [Finding('salt', p.name, 'x') for p in i.parts if 'salt' in p.text], frozenset({'commits'}), 3, alone=True)
+    leek = Check('leek', lambda i: [Finding('leek', p.name, 'x') for p in i.parts if 'Leek' in p.text], frozenset({'commits'}), 3, alone=True)
     guarded = when_(config._condition(when, 'x', ()), salt)
     suites = [guarded, compose.first(guarded, leek), compose.gate(guarded, leek), compose.gate(leek, guarded)]
     whole = [compose.over(suite, sent(shop, MAIN)) for suite in suites]
@@ -906,7 +919,7 @@ def checks(s):
         return [Finding('kitchen.salt', p.name, 'has salt, in %s to %s' % (i.event, i.to)) for p in i.parts if 'salt' in p.text.lower()]
     def refs(i):
         return [Finding('kitchen.refs', p.name, p.text, level=1) for p in i.parts if p.kind == 'ref']
-    return [Check('kitchen.salt', salt, frozenset({'commits'}), 3), Check('kitchen.refs', refs, frozenset({'push'}))]
+    return [Check('kitchen.salt', salt, frozenset({'commits'}), 3, alone=True), Check('kitchen.refs', refs, frozenset({'push'}))]
 pack = Pack('kitchen', (1, 2), checks)
 '''
 
@@ -950,7 +963,7 @@ def test_a_check_gets_the_side_of_a_push_that_it_reads(shop, push, items, ran, c
     shop.commit('Add salt')
     got, out, _ = push('main')
     assert got == code and 'checks ran %d time(s)' % ran in out and ('refs/heads/main: warn: updated' in out) == ('kitchen.salt' not in items)
-    assert ('another kind' in out) == (items == ['kitchen'])
+    assert 'another kind' not in out
 
 
 def test_a_clone_that_is_behind_is_told_so(shop, push, tmp_path):

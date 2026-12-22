@@ -64,7 +64,7 @@ Whatever holds a merge or a push back must accept 0 alone. What an agent's harne
 
 An empty input is never a pass, because whatever was to write it may have failed: a text without a word, a branch that adds nothing, a push that names no ref. Git makes such a push when all is up to date, and with this hook it then says that the push failed, though there was nothing to push. It also does when a branch is behind and git refuses it anyway.
 
-A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link and a submodule are not checked. The output counts them and names some, with `--full` it names each one, and the run can still pass. Among the commits of a push or of `--history`, only a file of Git LFS, one larger than 64 MB and a message in an encoding that Python does not know are left out. A link counts as the path that it holds. A file that is no text comes as `data`, once for each way to read it. A word can be found in it, but not where it is compressed, as in an office document or an archive.
+A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link and a submodule are not checked. The output counts them and names some, with `--full` it names each one, and the run can still pass. Among the commits of a push or of `--history`, only a file of Git LFS, one larger than 64 MB, a message in an encoding that Python does not know and a tag's file or folder that no commit holds are left out. A link counts as the path that it holds. A file that is no text comes as `data`, once for each way to read it. A word can be found in it, but not where it is compressed, as in an office document or an archive.
 
 The output is short, because agents read it, and it says what it leaves out. [`COST.md`](COST.md) has the details, and `--quiet` for hooks.
 
@@ -75,7 +75,8 @@ The output is short, because agents read it, and it says what it leaves out. [`C
 3. Name each check `<pack>.<rule>`, and give it:
    - the surfaces it reads: `change`, `push`, `commits`, `message` or `tool`, which is a tool call of an agent ([`PROTOCOL.md`](PROTOCOL.md) shows what it holds);
    - its level: a new rule starts at `SHADOW` or `WARN`, until its false alarms are known;
-   - `needs`, if it must see files that a change leaves alone. The check then gets them as parts whose `before` equals their text, and no other check gets them.
+   - `needs`, if it must see files that a change leaves alone. The check then gets them as parts whose `before` equals their text, and no other check gets them;
+   - `alone=True`, if it judges each part by itself. A push of more than 5,000 commits or 16 MB of files comes in pieces, and only such a check gets them. Any other then ends as "could not check", because what it compares could lie in another piece.
 
    A file that could not be read is named in the input's `unread`, and not among its parts. A check that is about such a file finds nothing in it, so it should say so, with a finding or an exception.
 4. List every setting with its default. A value must have the type of its default, and an unknown setting is refused.

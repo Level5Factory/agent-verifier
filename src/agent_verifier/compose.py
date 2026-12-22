@@ -158,11 +158,14 @@ def _told(e):
 
 
 def _leaf(c):
-    reads, run, level, name, needs = c.reads, c.run, c.level, c.name, c.needs
+    reads, run, level, name, needs, alone = c.reads, c.run, c.level, c.name, c.needs, c.alone
 
     def step(i, out):
         if i.surface not in reads:
             out.other += 1
+            return
+        if i.piece and not alone:
+            out.errors.append((name, 'it needs the whole push at once, and this one is too large for that: push fewer commits at a time'))
             return
         out.ran += 1
         try:
@@ -268,7 +271,7 @@ def _step(c):
             if not inputs:
                 skip(i, out)
             for x in inputs:
-                inner(x, out)
+                inner(replace(x, piece=True) if i.piece else x, out)
         return run_each
     level, inner = c.level, _step(c.item)
 
@@ -318,10 +321,11 @@ def over(suite, inputs):
     """One report of a suite on several inputs. Those that are pieces of one whole get the report of that whole. For that,
     every check runs on every piece, and only then `gate`, `first` and the guards decide which of them count. They see the
     whole without its texts, because it is too large to hold."""
-    suite, out, first_piece = normal(suite), Report(), None
+    suite, out, first_piece, surfaces = normal(suite), Report(), None, set()
     plan, ends = as_written(suite), _ends(suite)
     steps, reports, parts, tree, unread = [_step(c) for c in ends], [Report() for _ in ends], [], set(), []
     for i in inputs:
+        surfaces.add(i.surface)
         if not i.piece:
             _join(out, plan(i))
             continue
@@ -337,6 +341,8 @@ def over(suite, inputs):
                 report.ran, report.other = min(report.ran, 1), min(report.other, 1)
         whole = replace(first_piece, parts=tuple(parts), tree=frozenset(tree), unread=tuple(unread), piece=False)
         _step(_known(suite, iter(reports)))(whole, out)
+    if len(surfaces) > 1:                               # one kind of input is for one check, the other for another
+        out.other = sum(not c.reads & surfaces for c in checks_in(suite))
     return _settled(out)
 
 

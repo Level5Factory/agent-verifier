@@ -11,14 +11,14 @@ from agent_verifier.model import Input, Part
 
 GIT = ('git', '--no-replace-objects')     # what git was told to show in the place of an object is not what it sends
 LARGEST = 4 * 1024 * 1024               # a larger file is named as unread, not read
-HELD = 64 * 1024 * 1024                 # of the files that a push sends, how much one input holds; a larger file is named as unread
+SENT = 64 * 1024 * 1024                 # the same for a file that a push sends
+HELD = 16 * 1024 * 1024                 # of such files, how much one input holds, unless one file alone is larger
 COMMITS = 5000                          # that one input holds
 SUBMODULE = '160000'                    # git's mode for one
 ENCODING = 'working-tree-encoding'      # the attribute that makes git show another text than it keeps
 POINTER = re.compile(rb'version https://git-lfs\.\w+\.com/spec/v1\n(ext-\d-\w+ sha256:[0-9a-f]{64}\n)*'
                      rb'oid sha256:[0-9a-f]{64}\nsize \d+\n')           # what Git LFS leaves in the place of a file
 MARKS = ((b'\xff\xfe\0\0', 'utf-32'), (b'\0\0\xfe\xff', 'utf-32'), (b'\xff\xfe', 'utf-16'), (b'\xfe\xff', 'utf-16'))    # at a text's start
-PLAIN = re.compile(rb'[\t\n\r -~]{4}')      # in a text with such a mark, a sign that something else was added to it
 KINDS = ('commit', 'tag', 'tree', 'blob')   # of the objects that git keeps
 PERSON = re.compile(r'(.*?)(?: -?\d+ ([+-]\d+))?', re.S)                  # who, when and the time zone
 LOOSE = 'agent-verifier.loose'          # how to read a name or a message that is no UTF-8: byte by byte
@@ -42,12 +42,16 @@ class Empty(ValueError):
     """There is nothing to look at. A check would find nothing in it and pass, though whatever was to write it may have failed."""
 
 
-def _git(root, *args, text=True, stdin=None, env=(), strict=False):
-    """What git answers. `strict` refuses an answer to which it adds a warning, such as one that it left something out."""
+def _run(root, *args, stdin=None, env=()):
     try:
-        r = subprocess.run([*GIT, '-C', root, *args], capture_output=True, input=stdin, env={**os.environ, **NO_GRAFTS, **dict(env)})
+        return subprocess.run([*GIT, '-C', root, *args], capture_output=True, input=stdin, env={**os.environ, **NO_GRAFTS, **dict(env)})
     except OSError as e:
         raise RepositoryError('git could not be run: %s' % e) from e
+
+
+def _git(root, *args, text=True, stdin=None, env=(), strict=False):
+    """What git answers. `strict` refuses an answer to which it adds a warning, such as one that it left something out."""
+    r = _run(root, *args, stdin=stdin, env=env)
     if r.returncode or strict and r.stderr:
         raise RepositoryError('git %s: %s' % (args[0], r.stderr.decode('utf-8', 'replace').strip() or 'exit status %d' % r.returncode))
     return r.stdout.decode('utf-8', 'replace') if text else r.stdout
@@ -315,11 +319,10 @@ def push(root, lines, event=''):
         roots |= set(_git(root, 'rev-list', '--max-parents=0', local).split())
         if not remote.strip('0'):
             state = 'created'
-        elif subprocess.run([*GIT, '-C', root, 'cat-file', '-e', remote + '^{commit}'], capture_output=True).returncode:
+        elif _run(root, 'cat-file', '-e', remote + '^{commit}').returncode:
             state = 'unknown'
         else:
-            newer = subprocess.run([*GIT, '-C', root, 'merge-base', '--is-ancestor', remote, local], capture_output=True)
-            state = 'forced' if newer.returncode else 'updated'
+            state = 'forced' if _run(root, 'merge-base', '--is-ancestor', remote, local).returncode else 'updated'
         parts.append(Part(remote_ref, state, kind='ref'))
     parts += [Part('root', r, kind='root') for r in sorted(roots)]
     return Input('push', tuple(parts), event=event, source=root, time_ns=time.time_ns())
@@ -391,8 +394,6 @@ def _readings(data):
             out.append(('file', data.decode(marked)))
         except UnicodeDecodeError:
             out.append(('data', data.decode(marked, 'replace')))
-        if out[0][0] == 'file' and not PLAIN.search(data):
-            return out
     out += [('data', data.decode(x, 'replace')) for x in ('utf-8', 'latin-1')]
     out += [('data', data[start:].decode(x, 'replace')) for x in ('utf-16-le', 'utf-16-be') for start in (0, 1)]
     if data.count(0) * 4 >= len(data):                  # each sign has a zero there
@@ -431,8 +432,9 @@ def _sent(root, refs, there, to, event):
 
     while level:
         about = _about(root, level)
-        if any(about.get(at, ('',))[0] not in ('commit', 'tag') for at in level):
-            raise RepositoryError('a branch or a tag leads to something that is no commit, which cannot be checked')
+        if set(level) - set(about):
+            raise RepositoryError('git does not have what a branch or a tag leads to')
+        unread += ['%s %s' % (kind, at[:9]) for at, (kind, _) in about.items() if kind in ('tree', 'blob')]
         starts += [at for at, (kind, _) in about.items() if kind == 'commit']
         tags = _objects(root, [at for at, (kind, _) in about.items() if kind == 'tag'])
         heads('tag', tags)
@@ -445,7 +447,7 @@ def _sent(root, refs, there, to, event):
         sizes = _sizes(root, {x for _, _, new, old in changed for x in (new, *(old or ())) if x})
         groups = list(_groups(changed, sizes, seen))
         for group in groups:
-            data = _objects(root, sorted({x for _, _, new, old in group for x in (new, *(old or ())) if x and sizes[x] <= HELD}))
+            data = _objects(root, sorted({x for _, _, new, old in group for x in (new, *(old or ())) if x and sizes[x] <= SENT}))
             for commit, path, new, old in group:
                 if new and (new not in data or POINTER.fullmatch(data[new])):
                     unread.append(path)

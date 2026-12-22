@@ -71,7 +71,7 @@ class Input:
     such as its stage or its task, and `prompts` which instructions it has. A harness gives them (docs/PROTOCOL.md).
 
     On the surface `commits`, `tree` holds only the paths that these commits change, and `to` is the address that they go to.
-    One that is too large to hold at once comes as several inputs, and each of them is a `piece`."""
+    One that is too large to hold at once comes as several inputs, and each of them is a `piece`, for the checks that are `alone`."""
     surface: str
     parts: tuple[Part, ...] = ()
     event: str = ''

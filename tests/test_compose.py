@@ -14,7 +14,7 @@ CHANGE = frozenset({'change'})
 def word(name, level):
     def run(i):
         return [Finding('t.' + name, p.name, 'has ' + name, level=level) for p in i.parts if name in p.text]
-    return Check('t.' + name, run, CHANGE)
+    return Check('t.' + name, run, CHANGE, alone=True)
 
 
 def broken(i):
@@ -22,7 +22,7 @@ def broken(i):
 
 
 LEAVES = [word('a', SHADOW), word('b', WARN), word('c', ASK), word('d', ENFORCE), word('e', ENFORCE),
-          Check('t.broken', broken, CHANGE), Check('t.other', lambda i: [], frozenset({'message'}))]
+          Check('t.broken', broken, CHANGE, alone=True), Check('t.other', lambda i: [], frozenset({'message'}))]
 
 
 def has(letter):
@@ -214,6 +214,21 @@ def test_a_whole_in_pieces_gets_the_report_of_the_whole(monkeypatch):
         assert got == want, (a, i, pieces)
         seen.add((len(pieces), want.outcome()))
     assert len(seen) > 6
+
+
+def test_a_check_that_compares_parts_does_not_pass_a_push_in_pieces():
+    def run(i):
+        return [Finding('t.both', 'here', 'has both')] if {'a', 'b'} <= {p.text for p in i.parts} else []
+    both, whole = Check('t.both', run, CHANGE), Input('change', (Part('f0', 'a'), Part('f1', 'b')))
+    pieces = [replace(whole, parts=(p,), piece=True) for p in whole.parts]
+    for a in (both, gate(both, LEAVES[0]), first(both, LEAVES[0]), at(ASK, both), each(lambda i: [Input(i.surface, i.parts)], both)):
+        assert [f.rule for f in over(a, [whole]).findings if f.rule == 't.both'] and over(a, pieces).outcome() == 'unchecked'
+    assert over(when(names('f7'), both), pieces).outcome() == 'pass'
+
+
+def test_a_check_is_for_another_kind_of_input_only_if_it_reads_none():
+    inputs = [Input('change', (Part('f0', 'x'),)), Input('message', (Part('m', 'x'),))]
+    assert [over(all_(*LEAVES[:2], LEAVES[6], *more), inputs).other for more in ((), (Check('t.push', broken, frozenset({'push'})),))] == [0, 1]
 
 
 def test_inputs_that_are_no_pieces_get_a_report_each():
