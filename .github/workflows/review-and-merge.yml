@@ -1,0 +1,33 @@
+# Claude reviews each pull request, and it merges once the review and all checks pass.
+# Guide: https://github.com/Level5Factory/common-agent-infrastructure-operations/blob/main/docs/review-and-merge.md
+name: review and merge
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  call:
+    permissions:
+      contents: write
+      issues: write # so that the merge closes the issues that it names
+      pull-requests: write
+      actions: read
+      checks: read
+      statuses: read
+    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/review-and-merge.yml@main
+    with:
+      checks: |
+        build: checks / build
+        types: checks / types
+        tests: roadmap
+        tests: checks / tests
+        lint: checks / lint
+        secrets: checks / secrets
+        security: checks / security
+      by-hand: pyproject.toml
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
