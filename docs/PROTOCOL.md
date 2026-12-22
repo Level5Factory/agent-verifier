@@ -193,9 +193,9 @@ This finds the `rm` in `ls && rm x`, `echo "$(rm x)"`, `sudo -u ana rm x`, `find
 What it does not do:
 
 - **It reads a line as `bash` does.** Say `commands(text, plain=True)` for a line that goes to `sh`, which is a smaller shell on some systems. It is not for PowerShell or `cmd`.
-- **It never guesses.** A line with a mistake, or one that shells read in different ways, is a `ShellError`. If your check lets it pass, the decision is `null`: nobody could check.
+- **It never guesses.** A line with a mistake, one that shells read in different ways, or a text that the shell reads once more as code, as in `let 'a[$(rm x)]'`, is a `ShellError`. If your check lets it pass, the decision is `null`: nobody could check.
 - **It follows what starts another command only where it knows how**: a shell with `-c` or with its script behind `<<`, `eval`, `trap`, `env`, `sudo`, `doas`, `su`, `runuser`, `xargs`, `find -exec`, `timeout`, `nice`, `nohup`, `watch`, `time`, `exec`, `command` and a few like them. It does not look into `ssh`, `docker exec` or `python -c`.
-- **It cannot see what only the run brings**: a script in a file, an alias, the text that `echo` hands to `sh`, the value of a variable. All that is in the line itself is found, also what an `if` may never reach.
+- **It cannot see what only the run brings**: a script in a file, an alias, the text that `echo` hands to `sh`, the value of a variable, what `find` puts for `{}`, the words that `xargs` adds. All that is in the line itself is found, also what an `if` may never reach.
 
 ## 6. Good to know
 
