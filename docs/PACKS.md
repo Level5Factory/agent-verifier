@@ -94,13 +94,14 @@ Each is a distribution of its own under `packs/`. The top of its module says wha
 
 | Pack | Checks | Settings | Where it comes from |
 | --- | --- | --- | --- |
-| `licences` | `licences.dependencies`, `licences.imports`, `licences.notices` | `allowed`, `packages`, `modules`, `own`, `roots`, `sources`, `exclude` | the maintainers' own check, rewritten |
+| `licences` | `licences.dependencies`, `licences.imports`, `licences.notices`, `licences.versions` | `allowed`, `packages`, `versions`, `modules`, `own`, `roots`, `sources`, `exclude` | the maintainers' own check, rewritten |
 | `disclosure` | `disclosure.terms`, `disclosure.people` | `terms`, `required`, `seen`, `show`; the private terms come from lists that `AGENT_VERIFIER_DISCLOSURE` names | the maintainers' own check, rewritten; the form of the lists and how words are matched: [common-agent-infrastructure-operations](https://github.com/Level5Factory/common-agent-infrastructure-operations) at `d2ed3c3`, `tools/leaks.py` |
 | `git-safety` | `git-safety.branches`, `git-safety.history` | `protected`, `protected_tags`, `direct`, `roots` | the maintainers' own check, rewritten |
 | `readings` | `readings.done` | `by`, `says` | the maintainers' own rule, written new |
 | `plans` | `plans.needs`, `plans.goals`, `plans.issues` | `files`, `documents`, `goal`, `outside` | the maintainers' own check, rewritten |
 | `guidance` | `guidance.references`, `guidance.losses`, `guidance.prose` | `documents`, `past`, `shortest`, `intended`, `sentence`, `passage`, `words` | [prompt-engineering](https://github.com/Level5Factory/prompt-engineering) at `61382a2`: `verify.py`, `probe.py` and `prose_scan.py`, rewritten |
 | `records` | `records.totals`, `records.numbering`, `records.copies` | `documents`, `totals`, `series`, `copies` | the same, `verify.py`, rewritten |
+| `test-reports` | `test-reports.counts` | `skipped`, `least` | the maintainers' own rule, written new |
 | `lifecycle-definition` | `lifecycle-definition.steps`, `lifecycle-definition.flow`, `lifecycle-definition.core-rules`, `lifecycle-definition.artifacts`, `lifecycle-definition.permissions`, `lifecycle-definition.policy`, `lifecycle-definition.references`, `lifecycle-definition.adoption` | `files`, `adoption` | [agentic-lifecycle](https://github.com/Level5Factory/agentic-lifecycle) at `a07e4d3`, `MIT OR Apache-2.0`: `validate_lifecycle.py`, ported |
 
 The three files that `guidance` and `records` come from left prompt-engineering shortly before it took its licences, in `3a9c081`. The owner of both repositories agreed on 2026-12-22 that what is taken from them is published here under `MIT OR Apache-2.0` (#45). The maintainers' own checks, behind `licences`, `disclosure`, `git-safety` and `plans`, belong to the same owner, who agreed to publish them here in this rewritten form. So does common-agent-infrastructure-operations, a public repository under `MIT OR Apache-2.0`. The tests of `lifecycle-definition` use the structure of agentic-lifecycle's own life cycle, which is public under the same licences, rather than an invented one, because the planted faults were written for it.
@@ -150,19 +151,56 @@ done
 ```
 
 - Each line of a note is "nothing found", alone or with the names of branches and tags, as in "nothing found, claude/soup, v1 too". Any other word may tell of a fault, so with it the note no longer counts.
-- A note belongs to one commit. Whatever changes the commit takes the note away, so only what is new is read again. After a rebase that changed nothing, as `git range-diff` shows, `git notes --ref=leaks/reader copy OLD NEW` is enough. Leave git's setting `notes.rewriteRef` alone: with it, git copies a note to a commit that says something else.
+- A note belongs to one commit. Whatever changes the commit takes the note away, so only what is new is read again. After a rebase that changed nothing, as `git range-diff` shows, `git notes --ref=leaks/reader copy OLD NEW` is enough. Git can copy such notes by itself, also to a commit that says something else: no run passes while the setting `notes.rewriteRef` or the variable `GIT_NOTES_REWRITE_REF` says so.
 - The name of a branch or tag goes out too, so the note on its last commit has to name it. A tag with a message is an object of its own, so it needs its own note: `git notes --ref=leaks/reader add -m "nothing found, v1 too" v1`.
 - A text goes by its own id: `git notes --ref=leaks/reader add -m "nothing found" "$(git hash-object draft.md)"`, then `verify run going-out --message draft.md`. Where the file has the line ends of Windows, the finding names the id to use.
 - In a `gate` nobody is asked to read what the first pack refuses anyway.
-- Git keeps notes in the clone, and a push takes them along only if it is told to.
+- Git keeps notes in the clone, and a push takes them along only if it is told to. With `--history`, a suite with `readings` leaves the readers' notes out for all its packs, and `verify run leaks --history` looks through them too.
+
+**The version that a licence was read at.** A new version can come under another licence. With `versions = true`, `licences` asks again at each new version, and it also asks for the packages that only a lock file names:
+
+```toml
+[pack.licences.settings]
+versions = true
+
+[pack.licences.settings.packages]
+soup = { licence = "MIT", version = "1.2.0" }
+"npm:tidy" = { licence = "ISC", version = ["1.0.0", "2.1.3"] }
+"https://git.example/stew" = { licence = "MIT", version = "9f2c0e1d5b7a4c3e8f6071829304a5b6c7d8e9f0" }
+salt = { licence = "MIT", version = "*" }
+```
+
+- The version in use is the one in `uv.lock`, `poetry.lock`, `Cargo.lock`, `package-lock.json` or `npm-shrinkwrap.json`, or a pin in a Python manifest: `soup==1.2.0`, or in Poetry's own tables also `soup = "1.2.0"`. Without a lock file, a manifest that asks for the package more than once has to pin it each time.
+- A lock file counts for the manifests in its own folder and in those below it. One that covers a project outside its folder does not count for that one.
+- These lock files are refused, as nothing here reads them: `pdm.lock`, `Pipfile.lock`, `pylock.toml`, `pylock.*.toml`, `*.py.lock`, `yarn.lock`, `pnpm-lock.yaml`, `bun.lock` and `bun.lockb`. No other kind is noticed.
+- A package that comes from a git repository or another address goes by the address in the lock file. The version of one from git is the commit. An address in a manifest that names its commit or its file is recorded with `version = "*"`, as another commit or file is another address.
+- A folder in the repository that is a package too is compared only if `packages` names it.
+- `"*"` stands for any version. A library that takes a range of versions and keeps no lock file has to say so.
+
+**How many tests were skipped.** A run of tests can be green although most of them were skipped. `test-reports` counts them in the report that the test runner writes:
+
+```toml
+[pack.test-reports]
+settings = { skipped = 5, least = 300 }        # at most 5 skipped, and at least 300 that ran
+
+[suite.tests]
+all = ["test-reports"]
+```
+
+```sh
+pytest --junitxml=report.xml
+verify run tests --message report.xml          # several reports count together
+```
+
+It reads JUnit XML, which most test runners can write. Whatever is no such report ends as "could not check", so give it a suite of its own.
 
 A check that is told nothing to look for never passes for one that looked:
-- `records.numbering`, `records.copies` and `git-safety.history` exist only where `series`, `copies` and `roots` say what to look at, and `git-safety.branches` only where something is protected. `lifecycle-definition.adoption` exists only where `adoption` names the project's adoption record.
+- `records.numbering`, `records.copies` and `git-safety.history` exist only where `series`, `copies` and `roots` say what to look at, `licences.versions` only with `versions`, and `git-safety.branches` only where something is protected. `lifecycle-definition.adoption` exists only where `adoption` names the project's adoption record.
 - A setting that can match nothing is refused, such as `./docs/*.md` for a file or `refs/heads/main` for a branch.
 - A run ends as "could not check" when `disclosure` has no list of private terms, when a file that `files` or `adoption` names for `lifecycle-definition` is not there, when `by` names no reader for `readings`, when `guidance` finds no file named as `documents` says and `records` none that it can read, and when `plans` has no `files`, a pattern that matches none, documents in which no row is a goal, or a plan with no goals at all. For such a plan, name `plans.needs` and `plans.issues` in the suite.
 
 Known limits:
-- `licences` reads no licence itself. It holds a project to the licences that someone read and wrote down, and it does not notice when a new version changes its licence. It reads the manifests that the top of its module names, and no other kind. In `pyproject.toml` it reads the standard tables, the files that setuptools takes a list from, and each list or table under `tool` whose name ends in `dependencies`, as those of poetry, pdm, uv and hatch do, but none for constraints. It does not read lock files, so it does not see what a dependency itself depends on. A package that is taken from an address, such as a git repository, is judged by that address, so `packages` has to name it so. Any other name stands for the package of that name on the usual index: `licences` does not see an option or another file that says otherwise, such as `--index-url`, `.npmrc` or a catalogue of pnpm. It also does not look at a constraint file (`-c`), which installs nothing, though it can change where a package comes from.
+- `licences` reads no licence itself. It holds a project to the licences that someone read and wrote down, and it notices a new version only with `versions`. It reads the manifests that the top of its module names, and no other kind. In `pyproject.toml` it reads the standard tables, the files that setuptools takes a list from, and each list or table under `tool` whose name ends in `dependencies`, as those of poetry, pdm, uv and hatch do, but none for constraints. It sees what a dependency itself depends on only with `versions`, in a lock file. Where npm's `overrides` send a package to a file at another address, only `licences.dependencies` tells you, so do not run `licences.versions` alone. No manifest tells the version of a module that is imported and named nowhere, so nothing asks again for that one. A package that is taken from an address, such as a git repository, is judged by that address, so `packages` has to name it so. Any other name stands for the package of that name on the usual index: `licences` does not see an option or another file that says otherwise, such as `--index-url`, `.npmrc` or a catalogue of pnpm. It also does not look at a constraint file (`-c`), which installs nothing, though it can change where a package comes from.
 - `licences.imports` reads import statements only. It takes a module for the project's own when Python could find it from a folder above the file that imports it, or from the folders that `roots` names there. It cannot see into a link or a submodule of the module's name, and takes it for the project's own too. It reads a file with Python's own parser, which is slow on a name of many thousand parts (`a.a.a.` and so on), and nothing here limits that.
 - `plans` holds each plan on its own, so keep a plan in one file. Two that divide the goals of one document between them are each told of the goals that the other covers.
 - `records.totals` knows lines such as "12 tests: 9 passed, 1 failed, 2 skipped". It leaves a line alone that goes on with a part of a kind it does not know. Neither `totals` nor `series` tells you that its pattern fits no line.
@@ -171,3 +209,4 @@ Known limits:
 - `lifecycle-definition` refuses a file that could crash the run or stall it. It can be nested 50 deep and hold 250,000 signs once its aliases are written out, with 500 names in a mapping, 200 signs in a name and 20 in a number. A life cycle can have 200 steps, 1,000 transitions and 20 profiles. That is several times what agentic-lifecycle itself needs. It also refuses a mapping that takes in another with `<<`, and a `%TAG` directive. Each check names the first 100 problems of a file, and says when there are more. It knows the sign-off (0.3), the verification (2.4.1), the steps of a release (2.4.2, 3.1.1 and 3.1.2) and the watch (3.2.1 and 3.2.2) by the ids that the format gives them. In a text it takes only an id of three parts or more for a step, because 4.2 can be any number. It does not know which step was interrupted, so it follows no way past `RESUME`.
 - `git-safety` runs in the clone that pushes, so whoever skips the hook skips the check. It does not read an agent's shell commands yet (V6).
 - `readings` sees that a note is there, and not who left it or how well they read. `verify decide` looks for no notes, so `readings` ends there as "could not check": leave it out of the suites for an agent's messages.
+- `test-reports` counts what the runner calls skipped. pytest also counts a test there that was expected to fail, or of which a part was skipped. It names no test that a filter such as `-k` left out, so `least` is what tells you of those. A test in the list counts once, whatever number of tests the report gives; that number counts only where the report lists none. A failed test is no finding, because the runner itself fails on it.

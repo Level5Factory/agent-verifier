@@ -69,6 +69,8 @@ def workloads():
         'a push of 100 commits that two have read': (all_(*checks('readings', by=['one', 'two'])), Input(
             'commits', tuple(Part('commit %d' % n, 'x', 'commit', commit=str(n)) for n in range(100)),
             notes={str(n): (('one', 'nothing found'), ('two', 'nothing found')) for n in range(100)}), CALL_MS),
+        'a report of 1,000 tests': (all_(*checks('test-reports')), Input('message', (Part(
+            'report.xml', '<testsuite>%s</testsuite>' % ('<testcase classname="kitchen" name="soup"/>' * 1_000), 'message'),)), CALL_MS),
     }
 
 

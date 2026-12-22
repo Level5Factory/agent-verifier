@@ -65,6 +65,12 @@ def test_a_change(repo):
     assert 'photo.png' in i.tree and i.event == 'x'
 
 
+def test_an_object_that_git_does_not_have_is_an_error(repo):
+    for read in (repository._objects, repository._sizes):
+        with pytest.raises(repository.RepositoryError, match='git has no object abab'):
+            read(str(repo.path), ['ab' * 20])
+
+
 def test_a_detached_head_needs_the_name_of_its_branch(repo):
     repo.git('checkout', '-q', '--detach')
     repo.commit('Begin')

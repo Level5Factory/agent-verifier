@@ -518,8 +518,21 @@ def history(root, event='', notes=()):
     yield from _sent(root, refs, (), '', event)
 
 
+def _copied(root):
+    """The refs of the notes that git copies when a commit is changed, for each pattern as git itself reads it."""
+    given = [x for x in os.environ.get('GIT_NOTES_REWRITE_REF', '').split(':') if x]
+    with contextlib.suppress(RepositoryError):          # git ends with 1 where nothing is set
+        given += [x for x in _git(root, 'config', '--get-all', 'notes.rewriteRef').splitlines() if x.startswith('refs/notes/')]     # and leaves others alone
+    return {ref for x in given for ref in (_git(root, 'rev-parse', '--symbolic-full-name', '--glob=' + x).splitlines() if re.search(r'[?*[]', x) else [x])}
+
+
 def noted(root, inputs, names):
     """The inputs with what the notes of these names say of the commits, tags and messages in them."""
+    copied = _copied(root)
+    for name in names:
+        if NOTES + name in copied:
+            raise RepositoryError('git can copy the notes %s to a commit that has changed, so nobody knows which one they are about: take git\'s '
+                                  'setting notes.rewriteRef away, and the variable GIT_NOTES_REWRITE_REF' % name)
     form, notes = _git(root, 'rev-parse', '--show-object-format').strip(), {}
     for name in names:
         for row in _git(root, 'notes', '--ref=' + NOTES + name, 'list').splitlines():
