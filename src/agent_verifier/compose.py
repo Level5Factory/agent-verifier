@@ -133,6 +133,23 @@ def _with_needs(i, needs):
                    unread=i.unread + tuple(name for name in i.still_unread if matches(name, needs)), still_unread=())
 
 
+def _sound(f, level):
+    """A finding of a check at this level, with a level of its own. One that is not made as `Finding` says is a fault of its
+    check, and must not cost the findings of the others."""
+    texts, own = (f.rule, f.where, f.why, f.fix), level if f.level is None else f.level
+    if (not all(isinstance(t, str) for t in texts)
+            or not isinstance(f.line, int) or not isinstance(own, int) or own not in range(len(LEVELS))):
+        raise TypeError('%r is not a finding with texts, a line and a level' % (f,))
+    return f if f.level is not None else replace(f, level=level)
+
+
+def _told(e):
+    """What to say of an exception that a check, a guard or a split raised. Only a person's own interruption goes on."""
+    if isinstance(e, KeyboardInterrupt):
+        raise e
+    return '%s: %s' % (type(e).__name__, e)
+
+
 def _leaf(c):
     reads, run, level, name, needs = c.reads, c.run, c.level, c.name, c.needs
 
@@ -142,11 +159,10 @@ def _leaf(c):
             return
         out.ran += 1
         try:
-            found = [f if f.level is not None else replace(f, level=level) for f in run(_with_needs(i, needs))]
-        except (Exception, SystemExit) as e:        # a broken check is reported, and never taken for a pass
-            out.errors.append((name, '%s: %s' % (type(e).__name__, e)))
-        else:
-            out.findings += found
+            for f in run(_with_needs(i, needs)):
+                out.findings.append(_sound(f, level))   # at once: what it found holds even if it breaks later
+        except BaseException as e:                  # a broken check is reported, and never taken for a pass
+            out.errors.append((name, _told(e)))
     return step
 
 
@@ -162,8 +178,8 @@ def _asked(fn, i, out, what):
     """What a guard or a split answers, or None when it fails, which is reported like a broken check."""
     try:
         return fn(i)
-    except (Exception, SystemExit) as e:
-        out.errors.append((what, '%s: %s' % (type(e).__name__, e)))
+    except BaseException as e:
+        out.errors.append((what, _told(e)))
         return None
 
 
@@ -220,8 +236,11 @@ def _step(c):
         return run_first
     if isinstance(c, When):
         tests, inner, skip = c.tests, _step(c.item), _skipper(c.item)
+        reads = frozenset().union(*(x.reads for x in checks_in(c.item)))
 
         def run_when(i, out):
+            if i.surface not in reads:              # the guard has nothing to decide, and may not be able to
+                return skip(i, out)
             for t in tests:
                 answer = _asked(lambda j, t=t: bool(t(j)), i, out, 'when')
                 if not answer:

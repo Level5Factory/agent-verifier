@@ -1,0 +1,152 @@
+# The harness protocol: judge an agent's steps
+
+A harness is the program that runs an agent. It tells the verifier what the agent is about to do or has done, and gets a decision back: `allow`, `warn`, `ask` or `deny`. Both are JSON, and the names belong to no harness.
+
+**What works today:** the command `verify decide`, which reads one event and answers it. **Planned** in [issue 6](https://github.com/Level5Factory/agent-verifier/issues/6): a process that stays running, an adapter for a first harness, and a reader for shell commands.
+
+## 1. Try it
+
+```toml
+# verifier.toml: one suite for each event that you want checked
+[pack.my-pack]
+path = "my_pack"
+
+[suite.before-tool]
+all = [{ when = { tool = "mail_*" }, run = "my-pack" }]     # only for the tools with such a name
+
+[suite.turn-end]
+all = ["my-pack"]
+```
+
+```sh
+echo '{"event": "turn-end", "text": "Dear NAME,"}' | verify decide
+```
+
+`my_pack` is a copy of the [template](../templates/pack), whose one check looks for placeholders. `verifier.toml` is read from the folder that the command starts in, and from no folder above it. To start it elsewhere, name the folder: `verify --config FOLDER decide`.
+
+## 2. The event
+
+```json
+{
+  "version": 1,
+  "event": "after-tool",
+  "tool": {
+    "name": "mail_send",
+    "input": {"to": ["ana@example.com"], "text": "Dear Ana, your table is booked."},
+    "output": "sent",
+    "failed": false
+  },
+  "session": "a name for the conversation",
+  "time_ns": 1797932911000000000,
+  "context": {"stage": ["booking"], "role": ["host"]},
+  "prompts": [{"id": "handbook/bookings", "text": "Give the date and the place.", "source": "handbook.md", "lines": [12, 12], "rule": "my-pack.bookings"}]
+}
+```
+
+| `event` | When | What it needs |
+| --- | --- | --- |
+| `message` | a message is on its way to its reader, such as a person's to the agent | `role`, which says who wrote it: `user` or `agent`; `text` |
+| `before-tool` | the agent wants to use a tool | `tool` with `name` and `input` |
+| `after-tool` | the tool has run | `tool` with `name`, `input` and `output`, and `failed` if the harness knows it |
+| `turn-end` | the agent has finished its response | `text`; `role` is `agent` unless given |
+
+These fields are for every event, and none has to be there:
+
+| Field | What it holds |
+| --- | --- |
+| `version` | the version of this format, now `1`; without it, `1` |
+| `session` | a name for the conversation, the same for all of its events |
+| `time_ns` | when it happened, in nanoseconds since 1970; without it, the time at which the verifier reads the event |
+| `context` | what the agent works on: names of your own, each with a list of values |
+| `prompts` | the instructions that the agent was given and that are in force. Each needs an `id`, and may have `text`, `title`, `source`, `lines` (its first and last line in the source, counted from 1), `digest` (a mark that changes with the text), `for` (the context it is for, in the form of `context`), `kind` (a word of your own) and `rule` (the check that enforces it) |
+
+- **Give the tool's input and output as they are**, parsed and whole. A text that holds JSON is checked as text, so what is escaped in it stays hidden. If the output is not known, do not send the event: a check that saw no output would find nothing in it.
+- **An unknown field is no fault.** The answer names it under `ignored`, such as `sesion` or `tool.output`, so that a slip is seen. A field of the wrong form is a fault, and so is a name that comes twice in one object. The event then gets no decision, and `ignored` is empty.
+- **`context` and `prompts` are for the checks.** The verifier itself draws nothing from them. That a prompt names a `rule` does not mean that the rule was checked: only a suite decides that.
+
+## 3. The decision
+
+```json
+{
+  "version": 1,
+  "decision": "deny",
+  "outcome": "fail",
+  "why": "",
+  "findings": [{"rule": "my-pack.bookings", "level": "enforce", "where": "tool/input/text", "line": 1, "why": "the message gives no date", "fix": "say the day and the time"}],
+  "shadow": [],
+  "errors": [],
+  "ran": 1,
+  "skipped": 0,
+  "other": 0,
+  "ignored": []
+}
+```
+
+The answer is one line, and every field is always there. A later release may add fields without a new `version`, so ignore those that you do not know.
+
+| `decision` | The gravest finding | What the harness does |
+| --- | --- | --- |
+| `allow` | none | goes on. This is no approval: the harness's own permissions still apply |
+| `warn` | at the level `warn` | goes on, and shows the agent the findings |
+| `ask` | at the level `ask` | holds the step until a person agrees |
+| `deny` | at the level `enforce` | does not take the step, and tells the agent why |
+| `null`, with the outcome `unchecked` | | nobody knows. The harness goes on or holds the step, as its user has set, and says that the step was not checked |
+| `null`, with the outcome `nothing` | | goes on: nobody asked for a check here |
+
+Where a step cannot be held:
+- **After a tool** the findings go to the agent, for `ask` as for `deny`. What has run cannot be undone.
+- **At a turn's end** the agent gets the findings and puts it right, for `ask` as for `deny`. Set a limit, such as one more round, and then tell the person.
+- **A message from a person** that is denied does not reach the agent, so tell the person why, and not the agent.
+- **With nobody to ask**, treat `ask` as `deny`.
+
+| Field | What it holds |
+| --- | --- |
+| `outcome` | `pass` (`allow` and `warn`), `fail` (`ask` and `deny`), `unchecked` (the event or the configuration cannot be used, something could not finish, or no check reads this kind of event) or `nothing` (there is no `verifier.toml`, no suite for this event, or the text is empty) |
+| `why` | why there is no decision |
+| `findings` | what is wrong: the `rule`, its `level`, `where` it is in the event and on which `line` (0 when it is about no line), `why`, and the `fix` |
+| `shadow` | findings of rules on trial. Log them, and do not show them to the agent |
+| `errors` | each `check` that could not finish, with its `error` |
+| `ran`, `skipped`, `other` | how often a check ran, was kept from running by a guard or a gate, and was for another kind of input |
+
+`where` is a [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) without its first slash, such as `text` or `tool/input/to/0`.
+
+A check that breaks gives `null`, unless a finding holds the step back anyway. That finding then stands, and `errors` names the broken check. Where `errors` is not empty beside `ask`, tell the person so, because the broken check might have denied the step. If your user holds what could not be checked, hold it.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | there is a decision, which may be `deny` |
+| 2 | no decision: the event or the configuration cannot be used |
+| 3 | no decision: a check or the verifier itself could not finish, or no check reads this kind of event |
+| 4 | no decision: there is no `verifier.toml`, no suite for this event, or the text is empty |
+
+With 2, 3 and 4 the last line on standard error says why. **4 is not a failure.** A harness that stops asking after several failures must not count it, or the events that have a suite are no longer checked either. A folder named with `--config` that holds no `verifier.toml` is a slip, and gives 2.
+
+The verifier has no time limit, so set one. If no line of JSON comes in time, or none at all, whatever the exit code, treat it as `null` with the outcome `unchecked`.
+
+## 4. For whoever writes a check
+
+An event becomes an `Input` (`src/agent_verifier/model.py`), and the suite of its name runs.
+
+| Event | `surface` | Parts |
+| --- | --- | --- |
+| `message`, `turn-end` | `message` | one, named `text`, of the kind `message` |
+| `before-tool`, `after-tool` | `tool` | one per value in the tool's input and output, of the kind `input` or `output`. Its name is where it stands, such as `tool/input/to/0`. What is not text is written as JSON. A key is only in the name, so a check that looks for words reads the names too |
+
+`i.tool` holds the tool's `name` and `failed`, and `i.event`, `i.role`, `i.context` and `i.prompts` the rest. A pack that reads the surface `tool` states the interface `(1, 1)`.
+
+```python
+def recipients(i):
+    for part in i.parts:
+        if (part.name + '/').startswith('tool/input/to/') and not part.text.endswith('@example.com'):
+            yield Finding('my-pack.recipients', part.name, 'it is sent outside', 'ask before you send it', level=ASK)
+```
+
+`agent_verifier.protocol.as_input` makes such an input from an event, for a fixture: `as_input({...})[0]`.
+
+## 5. Good to know
+
+- **A guard that never fits is quiet.** With `when = { tool = "Mail" }`, a tool called `mail_send` is allowed, and only `skipped` shows that a check was kept from it. Try each guard with an event that has to be denied. `*` stands for any text, a slash included.
+- **A guard by `path` cannot judge a tool call yet.** It gives no decision there.
+- **An agent that can write to `verifier.toml` or to a pack can loosen its own checks.** Keep them out of its reach, and name their folder with `verify --config FOLDER decide`.
+- **Each call starts a process**, which takes about 0.1 s. The process that stays running is to bring a tool call under 10 ms.
+- **Let only one program ask about each step.** If your harness and an extension both do, the step is checked twice.

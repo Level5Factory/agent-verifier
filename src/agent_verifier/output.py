@@ -44,6 +44,11 @@ def as_text(report, unread=(), level=ENFORCE):
     return '\n'.join(lines)
 
 
+def finding(f):
+    """A finding as programs read it."""
+    return {'rule': f.rule, 'level': LEVELS[f.level], 'where': f.where, 'line': f.line, 'why': f.why, 'fix': f.fix}
+
+
 def nothing_as_json(why):
     return json.dumps({'version': 1, 'outcome': 'nothing', 'why': why}, indent=2)
 
@@ -55,8 +60,7 @@ def as_json(report, unread=(), level=ENFORCE):
         'ran': report.ran,
         'skipped': report.skipped,
         'other': report.other,
-        'findings': [{'rule': f.rule, 'level': LEVELS[f.level], 'where': f.where, 'line': f.line, 'why': f.why,
-                      'fix': f.fix} for f in report.findings],
+        'findings': [finding(f) for f in report.findings],
         'errors': [{'check': c, 'error': e} for c, e in report.errors],
         'unread': list(unread),
     }, indent=2)

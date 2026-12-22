@@ -1,13 +1,15 @@
 """The records that every layer shares. Fixed fields, fixed types, no input or output.
 
 An input is a surface (what kind of thing is looked at) and its parts (the named texts in it). A message is one part.
-A change is one part per file, commit message and branch name. A push is one part per ref and per root commit."""
+A change is one part per file, commit message and branch name. A push is one part per ref and per root commit. A tool
+call is one part per value in the tool's input and, once it ran, in its output."""
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 SHADOW, WARN, ASK, ENFORCE = 0, 1, 2, 3
 LEVELS = ('shadow', 'warn', 'ask', 'enforce')
-SURFACES = ('change', 'push', 'message')
-KINDS = ('file', 'commit', 'branch', 'message', 'ref', 'root')          # of the parts
+SURFACES = ('change', 'push', 'message', 'tool')
+KINDS = ('file', 'commit', 'branch', 'message', 'ref', 'root', 'input', 'output')           # of the parts
 
 
 def level_number(name):
@@ -27,12 +29,38 @@ class Part:
 
 
 @dataclass(frozen=True, slots=True)
+class ToolCall:
+    """A tool that an agent calls, by the name that its harness gives it. `failed` is None before the tool ran, and when
+    the harness does not say. What goes into the tool and what comes out are the parts of the input."""
+    name: str
+    failed: bool | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Prompt:
+    """An instruction that the agent was given and that is in force. `context` says what it is for, `kind` is a word of its
+    author's, and `rule` names the check that enforces it, if there is one."""
+    id: str
+    text: str = ''
+    title: str = ''
+    source: str = ''
+    lines: tuple[int, ...] = ()
+    digest: str = ''
+    context: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    kind: str = ''
+    rule: str = ''
+
+
+@dataclass(frozen=True, slots=True)
 class Input:
     """What is checked. `tree` holds every path that exists around the parts, and `unread` the parts that are not
     text, so that a check can tell "absent" from "not looked at".
 
     `still` holds the files that a change leaves alone and some check `needs`, and `still_unread` those that are not
-    text. No guard looks at them. Each check gets the ones that it needs itself among its parts and `unread`."""
+    text. No guard looks at them. Each check gets the ones that it needs itself among its parts and `unread`.
+
+    `tool` is the call that the surface `tool` is about. `role` says who wrote a message, `context` what the agent works on,
+    such as its stage or its task, and `prompts` which instructions it has. A harness gives them (docs/PROTOCOL.md)."""
     surface: str
     parts: tuple[Part, ...] = ()
     event: str = ''
@@ -43,6 +71,10 @@ class Input:
     unread: tuple[str, ...] = ()
     still: tuple[Part, ...] = ()
     still_unread: tuple[str, ...] = ()
+    tool: ToolCall | None = None
+    role: str = ''
+    context: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    prompts: tuple[Prompt, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

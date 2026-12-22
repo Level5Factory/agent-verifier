@@ -117,7 +117,7 @@ def test_a_suite_that_cannot_be_built(make, text, why):
 
 
 @pytest.mark.parametrize('old, new, why', [
-    ('(1, 0)', '(2, 0)', 'written for interface 2.0, and this is 1.0'),
+    ('(1, 0)', '(2, 0)', 'written for interface 2.0, and this is 1.1'),
     ('(1, 0)', '(1, 9)', 'written for interface 1.9'),
     ("Pack('kitchen'", "Pack('cellar'", 'calls itself cellar'),
     ('pack = Pack', 'other = Pack', 'defines no `pack`'),

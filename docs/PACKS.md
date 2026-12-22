@@ -29,6 +29,7 @@ all = ["my-pack"]
 verify run pre-merge                    # what this branch adds to main
 verify run pre-merge --all              # every file, without commit messages and the branch's name
 verify run reply --message draft.md     # a text about to be sent
+verify decide                           # one step of an agent, such as a tool call, as JSON (PROTOCOL.md)
 verify test                             # the fixtures of the packs in use
 verify --config ../trusted run pre-merge     # verifier.toml and its packs from another folder
 ```
@@ -52,7 +53,9 @@ A change is read as it stands, with what is not committed yet. So commit or put 
 | 3 | could not check: a check or the verifier itself broke, or no check reads this kind of input |
 | 4 | nothing was checked, because nothing is configured or the input is empty |
 
-Whatever holds a merge or a push back must accept 0 alone. An agent's hook may let work go on after 3 and 4, and must say so.
+`verify decide` ends with 0 whenever it gives a decision, and that may be `deny`. Read the decision, not the code.
+
+Whatever holds a merge or a push back must accept 0 alone. What an agent's harness does without a decision is in [`PROTOCOL.md`](PROTOCOL.md), section 3.
 
 An empty input is never a pass, because whatever was to write it may have failed: a text without a word, a branch that adds nothing, a push that names no ref. Git makes such a push when all is up to date, and with this hook it then says that the push failed, though there was nothing to push.
 
@@ -63,7 +66,7 @@ A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link
 1. Copy `templates/pack/`, and put your pack's name in place of `my-pack` and `my_pack`.
 2. Write the checks. A check is a function from an `Input` to its `Finding`s. It reads no file and runs no command: what it needs is in the input. `src/agent_verifier/model.py` describes the records.
 3. Name each check `<pack>.<rule>`, and give it:
-   - the surfaces it reads: `change`, `push` or `message`;
+   - the surfaces it reads: `change`, `push`, `message` or `tool`, which is a tool call of an agent ([`PROTOCOL.md`](PROTOCOL.md) shows what it holds);
    - its level: a new rule starts at `SHADOW` or `WARN`, until its false alarms are known;
    - `needs`, if it must see files that a change leaves alone. The check then gets them as parts whose `before` equals their text, and no other check gets them.
 
@@ -74,4 +77,4 @@ A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link
 
 A check that cannot do its work raises an exception. The run then ends as "could not check", which is never a pass.
 
-**Versions.** A pack states the version of the interface it was written for, now `(1, 0)`. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
+**Versions.** A pack states the version of the interface it was written for, now `(1, 1)`, which added the surface `tool`. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.

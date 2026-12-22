@@ -2,17 +2,24 @@
 
     verify run EVENT [--base REF [--branch NAME] | --all | --push | --message FILE...]
                           check a change, the whole repository, a push, or texts about to be sent
+    verify decide         read one event of an agent's work as JSON (a message, a tool call before or after it runs, the end
+                          of a turn) from standard input, and answer allow, warn, ask or deny (docs/PROTOCOL.md)
     verify test [PACK...] run the fixtures of the packs, those that suites name when none is given
     verify packs          the packs installed, and the packs configured
 
 Exit codes: 0 pass; 1 a finding at the level enforce (or at --fail-on); 2 wrong use, or a configuration that cannot be
 used; 3 a check or the verifier itself could not finish, or no check looked at the input; 4 nothing was checked,
-because nothing is configured or the input is empty. Whoever holds something back until a pass must accept 0 alone."""
+because nothing is configured or the input is empty. Whoever holds something back until a pass must accept 0 alone.
+For `decide`, 0 means that there is a decision, which may be deny, and with 2, 3 and 4 there is none."""
 import argparse
+import contextlib
+import json
+import os
 import sys
+import time
 import traceback
 
-from agent_verifier import compose, config, ext, fixtures, output
+from agent_verifier import compose, config, ext, fixtures, output, protocol
 from agent_verifier.edge import repository
 from agent_verifier.model import LEVELS, level_number
 
@@ -41,6 +48,7 @@ def _parser():
     run.add_argument('--branch', type=_given, help='the name of the branch, where git does not know it because HEAD is detached')
     run.add_argument('--format', choices=('text', 'json'), default='text')
     run.add_argument('--fail-on', choices=LEVELS[1:], default='enforce', help='the lowest level that fails the run')
+    sub.add_parser('decide', help='answer one event of an agent, given as JSON on standard input')
     test = sub.add_parser('test', help='run the fixtures of packs')
     test.add_argument('pack', nargs='*')
     sub.add_parser('packs', help='list packs')
@@ -77,6 +85,53 @@ def _run(args, conf):
     return output.exit_code(report, level)
 
 
+def _decision(home, named):
+    """The answer to the event on standard input, as a record."""
+    i, ignored = protocol.read(sys.stdin.buffer.read(), time.time_ns())
+    conf = config.load(home)
+    suite = conf and config.suite(conf, i.event)
+    if conf is None and named:                          # somebody chose this folder, so it is a slip and no choice
+        raise config.ConfigError('there is no %s in %s' % (config.NAME, home))
+    if suite is None:
+        why = '%s has no [suite.%s]' % (config.NAME, i.event) if conf else 'there is no %s in %s' % (config.NAME, home)
+        return protocol.no_answer('nothing', why, ignored)
+    if i.surface == 'message' and not i.parts[0].text.strip():
+        return protocol.no_answer('nothing', 'the text is empty', ignored)
+    return protocol.answer(compose.compile_plan(suite)(i), ignored)
+
+
+def _own_output():
+    """The standard output, for the answer alone. What anything else writes there until the process ends, be it a check or a
+    command that it starts, goes to standard error."""
+    out = os.fdopen(os.dup(1), 'w', encoding='ascii')
+    os.dup2(2 if sys.stderr else os.open(os.devnull, os.O_WRONLY), 1)
+    return out
+
+
+def _decide(home, named):
+    """Answer one event. Whatever goes wrong, the answer is still JSON, and says that there is no decision."""
+    code = output.PASSED
+    with _own_output() as out:
+        try:
+            answer = _decision(home, named)
+            line = json.dumps(answer)                   # in ASCII and on one line, so that any reader can take it
+            if answer['decision'] is None:
+                code = output.CODES.get(answer['outcome'], output.NOTHING)
+        except BaseException as e:
+            used = isinstance(e, (protocol.EventError, config.ConfigError, ext.PackError, OSError))
+            if not used:                                # a fault of the verifier's own
+                traceback.print_exc()
+            answer = protocol.no_answer('unchecked', str(e) if used else 'the verifier failed: %s: %s' % (type(e).__name__, e))
+            line, code = json.dumps(answer), output.MISUSED if used else output.UNCHECKED
+        print(line, file=out)
+    with contextlib.suppress(OSError, ValueError):      # the answer is out, and its code must stand
+        sys.stdout.flush()                              # so that what a check printed comes before the reason
+    if code:
+        with contextlib.suppress(OSError, ValueError):
+            print('verify: no decision: %s' % output.plain(answer['why']), file=sys.stderr)
+    return code
+
+
 def _test(args, conf):
     names = args.pack
     if not names:
@@ -107,6 +162,8 @@ def _packs(conf):
 def main(argv=None):
     args = _parser().parse_args(argv)
     home = args.root if args.config is None else args.config
+    if args.command == 'decide':
+        return _decide(home, args.config is not None)
     try:
         conf = config.load(home)
         if args.command == 'packs':
