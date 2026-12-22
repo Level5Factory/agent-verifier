@@ -18,4 +18,6 @@ Versions follow [Semantic Versioning](https://semver.org). While the version is 
 - The pack author's guide and a template.
 - The pack interface is 1.2, with the surface `commits`: what a push sends, commit by commit, and with `--history` every commit that the clone has. `--push` takes the remote and its address, so the event comes before it. No run follows git's replace refs and grafts any more, as they show another history than the one that is sent.
 - `disclosure` looks through all that a push sends, reads its private terms from plain lists, and holds commits to the names and time zones that a list allows. A regular expression among the terms now starts with `re:`. A finding can name what the command must not print (`hides`).
-- The pack `readings`: a push waits until each reader that a team names has left a note of git on each commit. A check of any pack can see the notes that it names.
+- The pack `readings`: a push waits until each reader that a team names has left a note of git on each commit. No run passes where git copies such notes to changed commits by itself. A check of any pack can see the notes that it names.
+- `licences` can ask for the version at which each licence was read (`versions`), and then reads lock files too.
+- The pack `test-reports`: a report of tests shows no more skipped tests, and no fewer that ran, than a team allows.
