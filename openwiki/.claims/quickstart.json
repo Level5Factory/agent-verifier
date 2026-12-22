@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:ccbd17e0917cf367f57312cd5d5280f81e674a2de7fc5f6375bc89b91b838a25",
+  "claims": [
+    {
+      "id": "claim_2a60207d2ab8429f98486a7719ac4032",
+      "statement": "agent-verifier checks what an agent says and does against rules chosen in configuration, and whether the agent's work meets its purpose, for any agent in any project.",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L3-L3",
+          "version": "repo-lines-v1:sha256:446cc0fe21ec5df7b05b64b3907a25f7aac5cb47670c3ce1149e045f02acda17:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDQ2Y2MwZmUyMWVjNWRmN2IwNWI2NGIzOTA3YTI1ZjdhYWM1Y2I0NzY3MGMzY2UxMTQ5ZTA0NWYwMmFjZGExNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDQ2Y2MwZmUyMWVjNWRmN2IwNWI2NGIzOTA3YTI1ZjdhYWM1Y2I0NzY3MGMzY2UxMTQ5ZTA0NWYwMmFjZGExNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTYxMjQyNjIzYWU3MGM1YzhlNGQ2MGNjN2JhMzFlY2FkMzhjYzZkNjY0ODgwZWJhMzVmNzhiZjk0MDNhYTAwOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmViMjEzOTM2YjhmOGE0YTJiYTM0YzY4OGIwMTczZDlkYWEyOGY3NjNhZDFjMDFiODljMjEyOTgxNmRhZGE4NCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_f12953dd39a9427a8fd2cca936255bb5",
+      "statement": "The design comes before any code: the architecture is written for review before any code, and states that there is no code yet.",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L10-L10",
+          "version": "repo-lines-v1:sha256:9b8f39e737c9a41650c0a893653c1e65f97fd662e8de7dd1f0338ad4aed56b47:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWI4ZjM5ZTczN2M5YTQxNjUwYzBhODkzNjUzYzFlNjVmOTdmZDY2MmU4ZGU3ZGQxZjAzMzhhZDRhZWQ1NmI0NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWI4ZjM5ZTczN2M5YTQxNjUwYzBhODkzNjUzYzFlNjVmOTdmZDY2MmU4ZGU3ZGQxZjAzMzhhZDRhZWQ1NmI0NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTI3MjhmOGM2ZGIxNTYzM2ZhYmVkYzQ5ZTdjZjE2ZWI4ZjY4ZTUwOWU5YmFjYmYyNDkxY2E3YmU2YmM2Y2NiZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmFhOWVkOWQwODU5OWQ0MzI2MWFjYzc1ZWI5MGRkYmY4ZWNmYWI2ODAxMGY2OTQ4YmIyY2ZkYTYxYTM0MTBjMCJ9"
+        },
+        {
+          "resource": "repo://docs/ARCHITECTURE.md#L1-L8",
+          "version": "repo-lines-v1:sha256:93cde80eaf6943d2814e2812d577872a08dadc82fd37d71528d7c2562bf75142:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWIxMTRlNTc2NDU1MzkyYWMwYjgyYmNlYzJhMGZjZGNmNThhMmU5MmI5ZDE1ZGVjZmQ1MGY0NDk5YWEyZDY1ZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNWQ1ZDYyNzA4ZTNmZjQ2OWFjOTFhYjhhOThjY2EyMjQzODA4MTg4ZWY2OTQxNTg4OGIzMjFlMjdiOGM1MjBjOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGJlZjg0YTJhMTAzMzM4OGYzMDVhOWNiMWQ0NzYyZThhOGJlMTBkNWMwMTYxMjU4Y2RhM2IwODA3ZDcyZDc3MyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_7b559665f8b243bc8c89e0819f1a309a",
+      "statement": "The roadmap's probe checks docs/ROADMAP.md against docs/roadmap/packages.json, and has its own tests with planted faults.",
+      "evidence": [
+        {
+          "resource": "repo://docs/roadmap/check_roadmap.py#L1-L10",
+          "version": "repo-lines-v1:sha256:f1261a744ede58936bba733f9a557f72e010126364c4b77c316f83b615a0e3bb:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhkODE1NTI2ODIxZGU5NjRmYzYwOTUzZTg4MWE4ODI0NDY4YjBlNDc2NTRiMzRjY2ViY2JmMThkM2QyOGI3OTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxZTFjNTcwM2ViOTllYWNkYzAwYzhjM2IyZmUzZGY4YTk5ZGQ5MjczNjYwNTM3MTcxNGU3MzBjY2EzZGQ1ZTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcyYjc1Y2U1YzQzMWQ3ODZjN2M3YTAxYTM5MDI4MjQ5ZTk1NmQ3YThlM2MwYjM3OWU1OTliOTk1MTAzOGJlMDMifQ"
+        },
+        {
+          "resource": "repo://docs/roadmap/test_check_roadmap.py#L1-L10",
+          "version": "repo-lines-v1:sha256:fb09cbb2fae62bee3c1f009b80b143837e173386b7f68f3a7494d84d1d0fecbe:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg1NTk5OTcyYjA3NTVhZmUxNGZmNjFlZjNjNDU0Njc1MGE3MGFmZDM3MTk3NjcyMmE3NmE3MGIxMDIyZTljMDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEwZGFiNjcxMGJhZTQ0NTdmNTgxMmQ2Njk5YmU2ZGIyMmE1YjdiZGE4MzEwMTlhNGI3ZDJiNDc5NDVmN2E4MWQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4b70702232bd424aab9e7d9511263194",
+      "statement": "A change that puts a check into the core is refused, because every check is a pack that runs only when configuration names it.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L7-L7",
+          "version": "repo-lines-v1:sha256:4d77773648a26c8e719c4c589357d72ccd9bd704d386259558e95d300baa8af7:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNGQ3Nzc3MzY0OGEyNmM4ZTcxOWM0YzU4OTM1N2Q3MmNjZDliZDcwNGQzODYyNTk1NThlOTVkMzAwYmFhOGFmNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNGQ3Nzc3MzY0OGEyNmM4ZTcxOWM0YzU4OTM1N2Q3MmNjZDliZDcwNGQzODYyNTk1NThlOTVkMzAwYmFhOGFmNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzM2NGViZTE1Nzg5NjQ4MjBkNDAwZjgyMjY4YmIzYjEwNDM0Y2E1YTljNjVmMDhhMjNmYmNmOTljZDJiNjdlYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGVlMDU4YjE0MjVlNzkxM2NiMjQyMDRlYWI3YzgyMjVjOTFhYjg3NmQ1MzQzZWEyMGMyMWUzZDQ0N2NjZGY2ZCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_014d2c48c1d244289b8aec0fba2e3a4a",
+      "statement": "Nothing from any other project that is private or a client's may appear in the repository's files, commit messages, branch names, issues, pull requests or comments.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L9-L9",
+          "version": "repo-lines-v1:sha256:d4e3bb62360751b5fdafddd4cd142e9ef6c038c9e2c934c2a96cb1671063338b:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDRlM2JiNjIzNjA3NTFiNWZkYWZkZGQ0Y2QxNDJlOWVmNmMwMzhjOWUyYzkzNGMyYTk2Y2IxNjcxMDYzMzM4YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDRlM2JiNjIzNjA3NTFiNWZkYWZkZGQ0Y2QxNDJlOWVmNmMwMzhjOWUyYzkzNGMyYTk2Y2IxNjcxMDYzMzM4YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWQ2ZjQzMDQ5Y2RlZmFlMTI5MGQ4ZjkwYmNjMGE5YjM1NWVhZDA4NDczZTk1OTk4Njg4NjllY2FjNzhlNTBiNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWE5MjU0OGUwMDc5NDBhNjIzNTcwZTNkNGEzODM4YjNjZTJlYTE5NDQ3OWY1NTQyYTYyMTEwY2NmNjcwN2M4NCJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-22T13:35:07.668Z"
+  }
+}

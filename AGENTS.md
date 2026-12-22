@@ -15,3 +15,21 @@ agent-verifier adds verification and validation to any agent's workflow, in any 
   - each package's own tests;
   - from V2 on, the licence check and the benchmarks' gate.
 - **The merge.** Mark a pull request ready when it is finished. Claude then reviews it by these rules and [`REVIEW.md`](REVIEW.md), and it merges by itself once the review and every check pass. A person merges what changes more than 300 lines, and changes to the workflows, `pyproject.toml`, the lock files and the rules for agents, this file included. Do not merge by hand to get past a failed review or check. The label `hold` keeps a pull request open.
+- **The wiki.** The agent that finishes a piece of work updates [`openwiki/`](openwiki/quickstart.md) as [`openwiki/INSTRUCTIONS.md`](openwiki/INSTRUCTIONS.md) says, and never starts it afresh. OpenWiki's own section below is about using the wiki. It takes nothing away from the checks above.
+
+<!-- OPENWIKI:START -->
+
+## OpenWiki
+
+This repository has a generated `openwiki/` evidence index. It is optional just-in-time context, not required startup reading.
+
+- Do not enumerate, preload, or search wikis at task start. Use retrieval when the user asks for it, when unfamiliar architecture or dependency behavior materially affects the task, or when source inspection leaves an important uncertainty. Stop once the question is grounded.
+- When those conditions apply and OpenWiki retrieval tools are available, use `openwiki_search` for just-in-time context and `openwiki_read` for the relevant complete sections. If search returns `workspace_required`, ask which listed workspace to use and retry with its ID.
+- Use `openwiki_list_workspaces` or `openwiki_list_wikis` when workspace membership itself needs to be discovered.
+- If the retrieval tools are unavailable, read `openwiki/quickstart.md` and follow its links to the relevant pages.
+- Treat source code and tests as authoritative. A brief's unknowns and review items are verification gaps, not automatic requirements.
+- Prefer the narrowest quiet validation that proves the changed behavior. Preserve complete failure output.
+
+Use the repository's documented maintenance process to refresh generated pages after source changes. Check its configuration and completed runs before relying on automatic updates. Do not hand-edit generated OpenWiki pages unless explicitly asked; prefer updating source code/docs and letting OpenWiki regenerate.
+
+<!-- OPENWIKI:END -->
