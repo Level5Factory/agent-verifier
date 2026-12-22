@@ -91,6 +91,7 @@ def test_a_fault_of_a_plan_is_reported_on_its_own_line():
     ('licences', {'packages': {'soup': 5}}), ('licences', {'packages': {'soup': 'MIT AND'}}),
     *(('licences', {'packages': {'soup': x}}) for x in ({'version': '1'}, {'licence': 'MIT', 'version': 1}, {'licence': 'MIT', 'version': [1]}, {'licence': 'MIT', 'at': '1'}, {'licence': 'MIT AND'})),
     ('test-reports', {'skipped': -1}), ('test-reports', {'least': 0}),
+    ('lifecycle-definition', {'files': []}), ('lifecycle-definition', {'files': ['./lifecycle.yaml']}), ('lifecycle-definition', {'adoption': ['/a.yaml']}),
     ('git-safety', {'protected': ['refs/heads/main']}), ('disclosure', {'seen': ['./assets/**']}), ('git-safety', {'protected_tags': ['/v*']})])
 def test_a_setting_that_cannot_work_is_refused(name, settings):
     with pytest.raises(ext.PackError):
@@ -121,9 +122,10 @@ LONG = [(before, sign, after) for before, after in (
         for sign in (' ', 'a', '1', '(', '*', '-', '`', '\\')]
 
 
-@pytest.mark.parametrize('name', ['AGENTS.md', 'a.py', 'requirements.txt'])
+@pytest.mark.parametrize('name', ['AGENTS.md', 'a.py', 'requirements.txt', 'lifecycle.yaml'])
 def test_no_text_takes_long(name):
-    given = {'disclosure': {'terms': ['blue heron'], 'required': False}, 'records': {'documents': ['**']}, 'guidance': {}, 'licences': {'versions': True}}
+    given = {'disclosure': {'terms': ['blue heron'], 'required': False}, 'records': {'documents': ['**']}, 'guidance': {}, 'licences': {'versions': True},
+             'lifecycle-definition': {'adoption': ['*']}}
     plan = compile_plan(all_(*(c for pack, s in given.items() for c in ext.checks_of(ext.find(pack, folder(pack)), s))))
     for before, unit, after in [('', x, '') for x in UNITS] + LONG:
         start = time.perf_counter()

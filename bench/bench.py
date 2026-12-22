@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import replace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'src'))
@@ -30,9 +31,12 @@ def text(size):
     return ''.join(SENTENCE % (n, n) + '\n\n' * (n % 6 == 5) for n in range(size // 80))[:size]
 
 
+def folder(name):
+    return os.path.join(ROOT, 'packs', name, 'agent_verifier_' + name.replace('-', '_'))
+
+
 def checks(name, **settings):
-    folder = os.path.join(ROOT, 'packs', name, 'agent_verifier_' + name.replace('-', '_'))
-    return ext.checks_of(ext.find(name, folder), settings)
+    return ext.checks_of(ext.find(name, folder(name)), settings)
 
 
 TERMS = {'required': False, 'terms': ['blue heron %d' % n for n in range(180)] + [r're:\bproject[- ]%d\b' % n for n in range(20)]}
@@ -40,7 +44,6 @@ TERMS = {'required': False, 'terms': ['blue heron %d' % n for n in range(180)] +
 
 def workloads():
     """name -> (suite, input, bound in milliseconds)"""
-    os.environ.pop('AGENT_VERIFIER_DISCLOSURE', None)           # the terms of whoever measures would be looked for too
     message = all_(*checks('disclosure', **TERMS), *checks('records'))
     change = all_(*checks('disclosure', **TERMS), *checks('records'), *checks('guidance'), *checks('licences'))
     small = text(2_000)
@@ -50,6 +53,7 @@ def workloads():
     packages = [{'id': 'P%d' % n, 'needs': ['P%d' % (n - 1)] * (n > 1), 'goals': ['G%d' % n]} for n in range(1, 31)]
     goals = {'G%d' % n: 'Table %d' % n for n in range(1, 31)}
     rows = '\n'.join('| %s | %s |' % x for x in goals.items())
+    cycle = next(f.input for f in ext.find('lifecycle-definition', folder('lifecycle-definition')).fixtures if len(f.input.parts) == 2)
     return {
         'a message of 20 KB': (message, Input('message', (Part('reply', text(20_000), 'message'),)), MESSAGE_MS),
         'a message of 2 KB': (message, Input('message', (Part('reply', small, 'message'),)), CALL_MS),
@@ -60,6 +64,7 @@ def workloads():
                                                      tree=frozenset(['src/a.py', 'AGENTS.md'])), CALL_MS),
         'one plan of 2 KB written': (plan, Input('change', (Part('plan.json', json.dumps({'packages': packages, 'goals': goals})),
                                                             Part('notes.md', rows)), tree=frozenset(['plan.json', 'notes.md'])), CALL_MS),
+        'one life cycle of 4 KB written': (all_(*checks('lifecycle-definition', adoption=['lifecycle-adoption.yaml'])), cycle, CALL_MS),
         'a push of 20 branches': (push, Input('push', refs), CALL_MS),
         'a push of 100 commits that two have read': (all_(*checks('readings', by=['one', 'two'])), Input(
             'commits', tuple(Part('commit %d' % n, 'x', 'commit', commit=str(n)) for n in range(100)),
@@ -72,7 +77,8 @@ def workloads():
 def times(suite, i, runs=400):
     """The time of each run in milliseconds, after a few that warm up."""
     plan, out = compile_plan(suite), []
-    for n in range(runs + 20):
+    for n in range(runs + 20):          # each time with a new text, so that nothing remembered from the last run helps
+        i = replace(i, parts=tuple(replace(p, text=p.text + ' ') if p.kind in ('file', 'message') else p for p in i.parts))
         start = time.perf_counter()
         report = plan(i)
         out.append((time.perf_counter() - start) * 1000)
@@ -130,7 +136,7 @@ def start(site, root, probe=PROBE):
     """One start of the command in a process of its own: its time in ms, its memory in MB, the packs' modules loaded,
     and the packs that the command finds when it looks for them. What is installed beside this Python stays out (-S)."""
     env = {**os.environ, 'PYTHONPATH': os.pathsep.join([os.path.join(ROOT, 'src'), site])}
-    r = subprocess.run([sys.executable, '-S', '-c', probe, root], env=env, capture_output=True, text=True, check=True)
+    r = subprocess.run([sys.executable, '-S', '-c', probe, root], env=env, stdout=subprocess.PIPE, text=True, check=True)
     return json.loads(r.stdout.splitlines()[-1])
 
 
@@ -156,6 +162,7 @@ def early(modules):
 
 
 def main():
+    os.environ.pop('AGENT_VERIFIER_DISCLOSURE', None)           # the terms of whoever measures would be looked for too
     failures = []
     print('%-44s %9s %9s %9s' % ('', 'median', 'p99', 'bound'))
     for name, (suite, i, bound) in workloads().items():
