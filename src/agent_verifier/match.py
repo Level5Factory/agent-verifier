@@ -27,3 +27,8 @@ def idle(globs):
 
 def matches(path, globs):
     return any(pattern(g).fullmatch(path) for g in globs)
+
+
+def named(name, globs):
+    """The same for a name that is no path, such as a tool's: there `*` crosses a slash too."""
+    return matches(name.replace('/', '\0'), [g.replace('/', '\0') for g in globs])

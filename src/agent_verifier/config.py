@@ -15,7 +15,8 @@
     ]
 
 An item is a name, or a table with one of: `all`, `gate`, `first` (lists of items), or `when`, `each`, `at` with `run`
-(an item). `when` takes `event` (the name of a suite), `surface`, `path` and `kind`, and holds when each one given matches. Its item then sees the
+(an item). `when` takes `event` (the name of a suite), `surface`, `path`, `kind` and `tool` (the name of a tool that an agent calls, as
+its harness spells it, or a pattern such as `mail_*`, where `*` crosses a slash too), and holds when each one given matches. Its item then sees the
 whole input, not only what matched. `each = "part"` runs its item on one part at a time. For both, a file that could not
 be read counts too, and one that only comes because a check `needs` it does not."""
 import os
@@ -23,7 +24,7 @@ import tomllib
 from dataclasses import dataclass, field, replace
 
 from agent_verifier import compose, ext
-from agent_verifier.match import idle, matches
+from agent_verifier.match import idle, matches, named
 from agent_verifier.model import KINDS, SURFACES, level_number
 
 NAME = 'verifier.toml'
@@ -95,7 +96,7 @@ def _strings(value, where):
 
 
 def _condition(table, where, events):
-    _keys(table, ('event', 'surface', 'path', 'kind'), where)
+    _keys(table, ('event', 'surface', 'path', 'kind', 'tool'), where)
     if not table:
         raise ConfigError('%s is empty' % where)
     want = {k: _strings(v, '%s.%s' % (where, k)) for k, v in table.items()}
@@ -109,10 +110,13 @@ def _condition(table, where, events):
                           'is in a folder is folder/**)' % (where, ', '.join(odd)))
 
     def holds(i):                                       # a file that could not be read is there too, for its check to miss
+        if ('event' in want and i.event not in want['event'] or 'surface' in want and i.surface not in want['surface']
+                or 'tool' in want and not (i.tool and named(i.tool.name, want['tool']))):
+            return False
+        if 'path' in want and i.surface == 'tool':      # to answer no would skip the item, and nobody would notice
+            raise ValueError('a guard by path cannot tell yet which files a tool call is about')
         names = [p.name for p in i.parts if i.surface != 'change' or p.kind == 'file']      # a commit and a branch have no path
-        return (('event' not in want or i.event in want['event'])
-                and ('surface' not in want or i.surface in want['surface'])
-                and ('path' not in want or any(matches(name, want['path']) for name in (*names, *i.unread)))
+        return (('path' not in want or any(matches(name, want['path']) for name in (*names, *i.unread)))
                 and ('kind' not in want or any(kind in want['kind'] for kind in (*(p.kind for p in i.parts), *('file' for _ in i.unread)))))
     return holds
 

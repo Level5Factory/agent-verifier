@@ -7,10 +7,10 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from agent_verifier.check import Check
+from agent_verifier.check import Check, told
 from agent_verifier.model import Input
 
-INTERFACE = (1, 0)
+INTERFACE = (1, 1)
 GROUP = 'agent_verifier.packs'
 
 
@@ -95,7 +95,7 @@ def find(name, path=None):
     except PackError:
         raise
     except (Exception, SystemExit) as e:                # a pack that exits must not end the run with its own status
-        raise PackError('pack %s could not be loaded: %s: %s' % (name, type(e).__name__, e)) from e
+        raise PackError('pack %s could not be loaded: %s' % (name, told(e))) from e
     if not isinstance(pack, Pack):
         raise PackError('pack %s: `pack` is a %s, not a Pack' % (name, type(pack).__name__))
     if pack.name != name:

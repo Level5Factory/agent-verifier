@@ -9,7 +9,7 @@ agent-verifier adds verification and validation to the workflow of any AI agent,
 
 ## Try it
 
-It is an early version, and its interfaces may still change. It checks files, changes, pushes and messages. It does not judge an agent's tool calls yet.
+It is an early version, and its interfaces may still change. It checks files, changes, pushes, messages and an agent's tool calls. It has no adapter for a harness yet, so whoever runs the agent asks it, [as described here](docs/PROTOCOL.md).
 
 ```sh
 git clone https://github.com/Level5Factory/agent-verifier
@@ -29,6 +29,7 @@ verify run pre-merge --all
 | Read | For |
 | --- | --- |
 | [`docs/PACKS.md`](docs/PACKS.md) | the packs here, how to use them, and how to write one |
+| [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | how to have each step of an agent judged, before and after it happens |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | the design |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | the work ahead |
 

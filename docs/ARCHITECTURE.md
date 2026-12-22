@@ -140,7 +140,7 @@ Every record has named fields of fixed types (porting rule 1).
 | --- | --- |
 | Input | its surface (message, record, tool call, diff, file), its text or payload, its time in nanoseconds, its session and its source |
 | Item | a part of a message: heading, declared kind, inferred kind with its probability, span |
-| ToolCall | the tool, its program and arguments (lexed), its env prefixes and pipes, paths written |
+| ToolCall | the tool, its program and arguments (lexed), its env prefixes and pipes, paths written. So far the tool's name and whether it failed; the texts of its input and output are parts |
 | Rule | id, area, kinds it applies to, modality (O, P, F), condition, level (shadow, warn, ask, enforce), cost, provenance (the file and line of the rule it comes from, with its quote), fixtures (`ok:`, `bad:`) |
 | Finding | rule, level, the part read, the derivation, the likeliest cause, the fix, the confidence |
 | Decision | allow, warn (lines), ask, deny (reason): what a hook answers |
@@ -151,7 +151,7 @@ Every record has named fields of fixed types (porting rule 1).
 - **Rule files.** Rules live in one TOML file per area, with strict keys. Each rule names its provenance: the guidance file and line it enforces, or the policy it comes from.
 - **Fixtures.** Each rule carries `ok:` and `bad:` fixtures, which are its tests (from ratchet).
 - **Compiled once.** Rules are compiled into a plan, which is kept with a stamp of each input file (its time and size). The plan is rebuilt only when one of them changes (from ratchet), so a check pays nothing for compilation.
-- **Enforcement levels.** Each rule has a level: shadow (logged only), warn, ask (the agent must confirm), enforce (denied). A new rule starts in shadow, and its level rises only with its false-alarm rate under its bound (section 5.6).
+- **Enforcement levels.** Each rule has a level: shadow (logged only), warn, ask (a person must agree), enforce (denied). A new rule starts in shadow, and its level rises only with its false-alarm rate under its bound (section 5.6).
 
 ### 5.3 The conversation's state and the temporal monitors
 
@@ -201,8 +201,8 @@ For an input, the planner takes the rules of its kinds and, for each, the probab
 | --- | --- |
 | `all(a, b, ...)` | every check runs; the findings are joined |
 | `gate(a, b)` | `b` runs only when `a` finished and found nothing at the level `enforce` (a merge gate: tests before merge) |
-| `when(p, a)` | `a` runs only where `p` holds: a surface, a kind, a path, an event; planned: a repository |
-| `each(part, a)` | `a` runs on each part: a changed file, a commit message, a text to be sent; planned: an item of a message, a dependency |
+| `when(p, a)` | `a` runs only where `p` holds: a surface, a kind, a path, an event, a tool; planned: a repository |
+| `each(part, a)` | `a` runs on each part: a changed file, a commit message, a text to be sent, a value of a tool call; planned: an item of a message, a dependency |
 | `first(a, b, ...)` | the first in which a check runs is the only one that does (a fallback) |
 | `at(level, a)` | `a` with its findings raised or lowered to a level (shadow, warn, ask, enforce) |
 
@@ -220,11 +220,11 @@ For an input, the planner takes the rules of its kinds and, for each, the probab
 
 | Surface | Use | State |
 | --- | --- | --- |
-| Command line | `verify run EVENT` (a change, a whole repository, a push or a message), `verify test` (the fixtures), `verify packs`; planned: `verify record URL`, `verify lint`, `verify bench` | `run`, `test` and `packs` work |
+| Command line | `verify run EVENT` (a change, a whole repository, a push or a message), `verify decide` (one event of the harness protocol), `verify test` (the fixtures), `verify packs`; planned: `verify record URL`, `verify lint`, `verify bench` | `run`, `decide`, `test` and `packs` work |
 | Agent hooks | before a tool runs, after it, and at the end of a turn, in the harnesses that offer them (Claude Code first). A hook answers allow, warn, ask or deny with a fix. A resident process answers, so no start-up cost falls on each call; if it is not running, a one-shot process does the same work more slowly. | planned |
 | Git hooks and CI | the repository's rules on commits and change requests, run locally first and in CI where the project runs it. The checks of section 1.1 run here at their events. | the command works in both; nothing sets it up yet |
 | Library | `agent_verifier.check(input) -> [Finding]`; a team's profile calls it in place of its own scripts | planned |
-| Harness protocol | any harness: an event in (before a tool, after it, a message, a turn's end) and a decision out (allow, warn, ask, deny, with findings), as JSON over standard input and output, answered by the resident process | planned |
+| Harness protocol | any harness: an event in (before a tool, after it, a message, a turn's end) and a decision out (allow, warn, ask, deny, with findings), as JSON over standard input and output, answered by the resident process | the format and a one-shot process work ([`PROTOCOL.md`](PROTOCOL.md)); the resident process is planned |
 | Outputs | findings as text, JSON and SARIF, with documented exit codes | text, JSON and exit codes work; SARIF is planned |
 
 ## 7. Speed, and the Mojo port
