@@ -20,6 +20,7 @@ import time
 import traceback
 
 from agent_verifier import compose, config, ext, fixtures, output, protocol
+from agent_verifier.check import told
 from agent_verifier.edge import repository
 from agent_verifier.model import LEVELS, level_number
 
@@ -121,7 +122,7 @@ def _decide(home, named):
             used = isinstance(e, (protocol.EventError, config.ConfigError, ext.PackError, OSError))
             if not used:                                # a fault of the verifier's own
                 traceback.print_exc()
-            answer = protocol.no_answer('unchecked', str(e) if used else 'the verifier failed: %s: %s' % (type(e).__name__, e))
+            answer = protocol.no_answer('unchecked', str(e) if used else 'the verifier failed: ' + told(e))
             line, code = json.dumps(answer), output.MISUSED if used else output.UNCHECKED
         print(line, file=out)
     with contextlib.suppress(OSError, ValueError):      # the answer is out, and its code must stand

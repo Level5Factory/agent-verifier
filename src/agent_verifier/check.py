@@ -31,3 +31,11 @@ class Check:
         odd = sorted(set(self.reads) - set(SURFACES))
         if odd:                                         # it would never run, and nobody would notice
             raise ValueError('%s: %s is no surface (%s)' % (self.name, ', '.join(odd), ', '.join(SURFACES)))
+
+
+def told(e):
+    """An exception as text. One whose text cannot be made is still named: its fault must not become ours."""
+    try:
+        return '%s: %s' % (type(e).__name__, e)
+    except Exception:
+        return '%s, whose text cannot be made' % type(e).__name__

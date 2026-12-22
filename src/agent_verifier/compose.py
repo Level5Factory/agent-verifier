@@ -15,7 +15,7 @@ vanishes. So a nested suite compiles to the same plan as the same checks written
 from dataclasses import dataclass, replace
 from typing import Any
 
-from agent_verifier.check import Check
+from agent_verifier.check import Check, told
 from agent_verifier.match import matches
 from agent_verifier.model import ENFORCE, LEVELS, Report
 
@@ -147,7 +147,7 @@ def _told(e):
     """What to say of an exception that a check, a guard or a split raised. Only a person's own interruption goes on."""
     if isinstance(e, KeyboardInterrupt):
         raise e
-    return '%s: %s' % (type(e).__name__, e)
+    return told(e)
 
 
 def _leaf(c):

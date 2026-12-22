@@ -108,10 +108,11 @@ Where a step cannot be held:
 | `errors` | each `check` that could not finish, with its `error` |
 | `ran`, `skipped`, `other` | how often a check ran, was kept from running by a guard or a gate, and was for another kind of input |
 
-**What the agent reads.** The JSON is for the harness, and an agent pays for each word that it is given. So hand it only what it can act on:
+**What the agent reads.** The JSON is for the harness, and an agent pays for each word that it is given. Some programs put what a hook prints straight before the agent, so call `verify decide` there from a script that hands on only what the agent can act on:
 - for `allow`, nothing;
-- for the others the findings alone, a line for each: `where`, `why`, `fix` and `rule`. Put the gravest first, and after a few of them say how many there are;
-- nothing that changes from call to call, such as a time or a count, and always at the end of the conversation. What the agent has read before then stays as it was, and its provider can take it from the cache.
+- for the others the findings alone, a line for each: `where`, `why`, `fix` and `rule`. Put the gravest first, and after a few of them say how many you left out. A program that cuts a long text by itself may cut the one that matters;
+- a `warn` that it was already given word for word in this conversation, not again. Never leave out an `ask`, a `deny` or a `null`;
+- nothing that changes from call to call, such as the time, and always at the end of the conversation. What the agent has read before then stays as it was, and its provider can take it from the cache.
 
 `where` is a [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) without its first slash, such as `text` or `tool/input/to/0`.
 
@@ -140,10 +141,13 @@ An event becomes an `Input` (`src/agent_verifier/model.py`), and the suite of it
 `i.tool` holds the tool's `name` and `failed`, and `i.event`, `i.role`, `i.context` and `i.prompts` the rest. A pack that reads the surface `tool` states the interface `(1, 1)`.
 
 ```python
+from email.utils import getaddresses
+
 def recipients(i):
     for part in i.parts:
-        if (part.name + '/').startswith('tool/input/to/') and not part.text.endswith('@example.com'):
-            yield Finding('my-pack.recipients', part.name, 'it is sent outside', 'ask before you send it', level=ASK)
+        if (part.name + '/').startswith('tool/input/to/'):          # `to` may be a list, or a text with several addresses
+            if any(not address.endswith('@example.com') for _, address in getaddresses([part.text])):
+                yield Finding('my-pack.recipients', part.name, 'it is sent outside', 'ask before you send it', level=ASK)
 ```
 
 `agent_verifier.protocol.as_input` makes such an input from an event, for a fixture: `as_input({...})[0]`.
@@ -151,7 +155,7 @@ def recipients(i):
 ## 5. Good to know
 
 - **A guard that never fits is quiet.** With `when = { tool = "Mail" }`, a tool called `mail_send` is allowed, and only `skipped` shows that a check was kept from it. Try each guard with an event that has to be denied. `*` stands for any text, a slash included.
-- **A guard by `path` cannot judge a tool call yet.** It gives no decision there.
+- **A guard by `path` is for files.** On a tool call it gives no decision, because it cannot tell yet which files the call is about. On a message or a turn's end it never fits, so the checks under it are skipped.
 - **An agent that can write to `verifier.toml` or to a pack can loosen its own checks.** Keep them out of its reach, and name their folder with `verify --config FOLDER decide`.
 - **Each call starts a process**, which takes about 0.1 s. The process that stays running is to bring a tool call under 10 ms.
 - **Let only one program ask about each step.** If your harness and an extension both do, the step is checked twice.

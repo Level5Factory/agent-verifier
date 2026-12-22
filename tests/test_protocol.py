@@ -127,6 +127,11 @@ PACK = '''
 import asyncio, atexit, subprocess, sys
 print('loading')
 from agent_verifier import ASK, ENFORCE, Check, Finding, Pack
+class Mute(Exception):
+    def __str__(self):
+        raise RuntimeError('no text')
+class Odd(Exception):
+    __str__ = lambda self: None
 def checks(s):
     def sent(i):
         print('looking')
@@ -137,6 +142,10 @@ def checks(s):
                 yield Finding('post.sent', p.name, 'it tells %s at %d' % (p.text, i.time_ns), level=ENFORCE)
             if 'break' in p.text:
                 raise RuntimeError('broken')
+            if 'mute' in p.text:
+                raise Mute()
+            if 'odd' in p.text:
+                raise Odd()
             if 'cancel' in p.text:
                 raise asyncio.CancelledError()
             if 'object' in p.text:
@@ -260,6 +269,21 @@ def test_a_guard_that_cannot_judge_a_tool_call_is_not_asked_where_another_rules_
     assert (code, answer['decision'], answer['other']) == (0, 'ask', 1)
 
 
+@pytest.mark.parametrize('text, name', [('mute', 'Mute'), ('odd', 'Odd')])
+def test_an_exception_without_a_text_costs_no_other_finding(decide, text, name):
+    said = [{'check': 'post.sent', 'error': name + ', whose text cannot be made'}]
+    code, answer = decide({**DONE, 'text': text}, CONF % 'post')
+    assert (code, answer['decision'], [f['rule'] for f in answer['findings']], answer['errors']) == (0, 'deny', ['post.deny'], said)
+    code, answer = decide({**DONE, 'text': text})
+    assert (code, answer['decision'], answer['outcome'], answer['errors']) == (3, None, 'unchecked', said)
+
+
+def test_a_pack_that_fails_without_a_text_is_named(decide, tmp_path):
+    (tmp_path / 'post.py').write_text(PACK + 'raise Mute()')
+    code, answer = decide(DONE)
+    assert (code, answer['why']) == (2, 'pack post could not be loaded: Mute, whose text cannot be made')
+
+
 def test_a_fault_of_the_verifier_itself_is_told(decide, monkeypatch):
     def broken(*args):
         raise ValueError('planted')
@@ -293,3 +317,18 @@ def test_the_examples_in_the_guide():
     assert as_input(event)[1] == ()
     made = protocol.answer(Report([Finding('t.x', 'text', 'odd', level=ENFORCE)], ran=1))
     assert list(decision) == list(made) and list(decision['findings'][0]) == list(made['findings'][0])
+
+
+@pytest.mark.parametrize('to, found', [
+    ('ana@example.com', []), ('Ana <ana@example.com>, bo@example.com', []), (['ana@example.com'], []),
+    ('eve@example.org', ['tool/input/to']), ('eve@example.org, ana@example.com', ['tool/input/to']),
+    ('ana@example.com, eve@example.org', ['tool/input/to']), (['ana@example.com', 'eve@example.org'], ['tool/input/to/1']),
+    ('eve@example.org (@example.com', ['tool/input/to']), ({'name': 'ana@example.com', 'address': 'eve@example.org'}, ['tool/input/to/address']),
+])
+def test_the_check_in_the_guide(to, found):
+    with open(os.path.join(ROOT, 'docs', 'PROTOCOL.md'), encoding='utf-8') as f:
+        code, = re.findall(r'```python\n(.*?)```', f.read(), re.S)
+    names: dict[str, Any] = {'Finding': Finding, 'ASK': ASK}
+    exec(code, names)
+    i, _ = as_input({'event': 'before-tool', 'tool': {'name': 'mail_send', 'input': {'to': to, 'cc': 'eve@example.org'}}})
+    assert [f.where for f in names['recipients'](i)] == found
