@@ -70,8 +70,9 @@ class Input:
     `tool` is the call that the surface `tool` is about. `role` says who wrote a message, `context` what the agent works on,
     such as its stage or its task, and `prompts` which instructions it has. A harness gives them (docs/PROTOCOL.md).
 
-    On the surface `commits`, `tree` holds only the paths that these commits change, and `to` is the address that they go to.
-    One that is too large to hold at once comes as several inputs, and each of them is a `piece`, for the checks that are `alone`."""
+    On the surface `commits`, `tree` holds only the paths that these commits change, and `to` is the address that they go to,
+    without a password in it. What is too large to hold at once comes as several inputs, and each of them is a `piece`, for the
+    checks that are `alone`."""
     surface: str
     parts: tuple[Part, ...] = ()
     event: str = ''
@@ -92,16 +93,18 @@ class Input:
 
 @dataclass(frozen=True, slots=True)
 class Finding:
-    """One thing wrong: the rule, where, why it holds, and the fix. `level` None takes the level of its check."""
+    """One thing wrong: the rule, where, why it holds, and the fix. `level` None takes the level of its check. `hides` is a
+    name that must not be printed, such as that of a file: the command leaves it out of all that it says."""
     rule: str
     where: str
     why: str
     fix: str = ''
     line: int = 0
     level: int | None = None
+    hides: str = ''
 
     def key(self):
-        return (self.where, self.line, self.rule, self.why, self.fix, -1 if self.level is None else self.level)
+        return (self.where, self.line, self.rule, self.why, self.fix, -1 if self.level is None else self.level, self.hides)
 
 
 @dataclass(slots=True)
