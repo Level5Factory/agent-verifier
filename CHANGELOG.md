@@ -8,7 +8,7 @@ Versions follow [Semantic Versioning](https://semver.org). While the version is 
 - The harness protocol and the command `verify decide`: an agent's messages and tool calls are judged before and after they happen.
 - `verify serve` stays running and answers one event after another, a tool call in about a millisecond. A check that crashes or never ends costs one answer.
 - Checks can read the surface `tool`, and `when = { tool = ... }` is a guard by the tool's name. A pack that states 1.0 still loads.
-- `agent_verifier.shell` finds every command that a line for the shell can run, also behind `sudo`, `find -exec`, `$(...)` or `sh -c`.
+- `agent_verifier.shell` finds the commands that a line for the shell runs, also behind `sudo`, `find -exec`, `$(...)` or `sh -c`. What it does not follow is in [the guide](docs/PROTOCOL.md).
 - What `verify run` does too: a check that breaks keeps the findings that it already gave, a finding that is not made as it should be is a fault of its check, and a guard is not asked when no check under it reads the input.
 - The level `ask` means that a person must agree. The design said before that the agent must confirm.
 - A third outcome beside pass and fail: "could not check". It is never a pass.
