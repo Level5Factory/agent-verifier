@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-verifier-readings"
+version = "0.1.0a1"
+description = "An agent-verifier pack: what goes out has been read, by each reader that a team names, in exactly this version."
+requires-python = ">=3.11"
+license = "MIT OR Apache-2.0"
+dependencies = ["agent-verifier>=0.1.0a1"]
+
+[project.entry-points."agent_verifier.packs"]
+readings = "agent_verifier_readings:pack"
+
+[tool.setuptools]
+packages = ["agent_verifier_readings"]

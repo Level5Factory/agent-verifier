@@ -22,6 +22,10 @@ path = "packs/records/agent_verifier_records"
 [pack.disclosure]
 path = "packs/disclosure/agent_verifier_disclosure"
 
+[pack.readings]
+path = "packs/readings/agent_verifier_readings"
+settings = { by = ["leaks/author", "leaks/reader"] }
+
 [suite.pre-merge]
 all = ["licences", "plans", "guidance", "records"]
 
@@ -31,3 +35,7 @@ all = ["git-safety"]
 # For a pre-push hook of whoever keeps a list of private terms (docs/PACKS.md, section 3). Without a list it does not pass.
 [suite.leaks]
 all = ["disclosure"]
+
+# The same, and then a note of each of the two readers on each commit.
+[suite.going-out]
+gate = ["suite:leaks", "readings"]
