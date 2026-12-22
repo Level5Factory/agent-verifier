@@ -32,6 +32,6 @@ The same command on the same input gives the same text, byte for byte, at any ti
 
 ## 4. How it stays so
 
-[`tests/test_cost.py`](../tests/test_cost.py) records the length of typical answers in characters, and runs on every pull request. It fails when an answer grows. It also fails when one shrinks, so that the lower number is recorded and kept. If yours grew, make it shorter, or say in the pull request what the agent gets for it. Then record the new number.
+[`tests/test_cost.py`](../tests/test_cost.py) records the length of typical answers in characters, and of the longest one that a search found. It runs on every pull request. It fails when an answer grows. It also fails when one shrinks, so that the lower number is recorded and kept. If yours grew, make it shorter, or say in the pull request what the agent gets for it. Then record the new number.
 
 It counts characters and not tokens, because the tokens in a text depend on the model, and counting them needs the network.
