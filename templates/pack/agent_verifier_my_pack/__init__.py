@@ -31,4 +31,4 @@ FIXTURES = [
     Fixture('my-pack.placeholders', False, _tool_call('Dear Ana,')),
 ]
 
-pack = Pack('my-pack', (1, 1), checks, {'words': ['NAME', 'DATE']}, FIXTURES)
+pack = Pack('my-pack', (1, 2), checks, {'words': ['NAME', 'DATE']}, FIXTURES)

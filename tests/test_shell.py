@@ -1,0 +1,239 @@
+"""What the reader finds in a line for the shell, by hand and against what `bash` itself runs."""
+import contextlib
+import random
+import re
+import shutil
+import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+from agent_verifier import shell
+
+
+def show(line, plain=False):
+    """Each command on a line of its own: a gap in <>, the variables before it, what it opens, what it takes, who starts it."""
+    def word(w):
+        return ("'%s'" % w if not w or re.search(r'\s', w) else str(w)) if w.literal else '<%s>' % w
+    return ['%s%s%s%s%s' % (
+        ''.join('%s=%s ' % (k, word(v)) for k, v in c.env), ' '.join(map(word, c.words)),
+        ''.join(' %s %s' % (how, word(to)) for how, to in c.files),
+        ' takes %s' % ' '.join(map(str, c.takes)) if c.takes else '', ' by %d' % c.by if c.by is not None else '')
+        for c in shell.commands(line, plain)]
+
+
+@pytest.mark.parametrize('line, found', [
+    ('', []),
+    ('  # rm x\n', []),
+    ('ls -la', ['ls -la']),
+    ('a; b & c && d || e\nf', ['a', 'b', 'c', 'd', 'e', 'f']),
+    ('! a | b |& c', ['a', 'b takes 0', 'c takes 0 1']),
+    # words
+    ("echo 'a  b' \"c d\" e\\ f g\"h\"'i' ''", ["echo 'a  b' 'c d' 'e f' ghi ''"]),
+    ('r\\\nm "a\\\nb" \\\n  c', ['rm ab c']),
+    ("$'\\x72\\155' $'a\\tb' $'\\u00e9\\cA\\''", ["rm 'a\tb' \u00e9\x01'"]),
+    ("a $'\\z\\777\\\\'", ['a \\z\xff\\']),
+    ('$"rm" "\\$a \\" \\n"', ["rm '$a \" \\n'"]),
+    ('a#b # c', ['a#b']),
+    # gaps
+    ('rm $HOME/x "${X:-y z}" $1 $? "$@"', ['rm <$HOME/x> <${X:-y z}> <$1> <$?> <$@>']),
+    ("rm '$HOME' \\$X $ '*'", ["rm $HOME $X $ *"]),
+    ('rm *.py a? [ab] {a,b} {1..3} ~ ~/x --to=~', ['rm <*.py> <a?> <[ab]> <{a,b}> <{1..3}> <~> <~/x> <--to=~>']),
+    ('git show HEAD~1 HEAD^ a@{0} {} [', ['git show HEAD~1 HEAD^ a@{0} {} [']),
+    ('$X -rf /', ['<$X> -rf /']),
+    ('echo $((1 + (2))) $[1+1]', ['echo <$((1 + (2)))> <$[1+1]>']),
+    # variables and files
+    ('A=1 B="c d" a E=2', ["A=1 B='c d' a E=2"]),
+    ('A=1', ['A=1 ']),
+    ('A=(1 $(b)) A[1]+=2 c', ['b', 'A=<(1 $(b))> A=2 c takes 0']),
+    ('a[$(b)]=1', ['b', '<a[$(b)]=1> takes 0']),
+    ('a >b 2>>c 2>&1 <d &>e >|f {g}>h', ['a > b 2>> c 2>& 1 < d &> e >| f {g}> h']),
+    ('> /etc/passwd', [' > /etc/passwd']),
+    ('a2>b', ['a2 > b']),
+    # texts after the line
+    ('a <<X; b\n$(c) $D "\nX\nd', ['a << <$(c) $D "\n> takes 2', 'b', 'c', 'd']),
+    ("a <<'X'\n$(c)\nX", ['a << \'$(c)\n\'']),
+    ('a <<-X | b\n\tc\n\tX\nd', ["a <<- 'c\n'", 'b takes 0', 'd']),
+    ('a "$(b <<\'X\'\n) " c\nX\n)"', ["b << ') \" c\n'", 'a <$(b <<\'X\'\n) " c\nX\n)> takes 0']),
+    # groups, loops and functions
+    ('(a; b) | c', ['a', 'b', 'c takes 0 1']),
+    ('a | { b; c; }', ['a', 'b takes 0', 'c takes 0']),
+    ('((a++)); ((a); (b)); (($(c) ) )', ['a', 'b', 'c', '<$(c)> takes 2']),
+    ('if a; then b; elif c; then d; else e; fi > f', ['a', 'b', 'c', 'd', 'e', ' > f']),
+    ('if (a) then { b; } fi', ['a', 'b']),
+    ('for x in $(a) b; do c "$x"; done; for ((;;)); do d; done; for y do e; done', ['a', 'c <$x> takes 0', 'd', 'e']),
+    ('while a; do b; done < <(c)', ['a takes 2', 'b takes 2', 'c', ' < <<(c)> takes 2']),
+    ('until a; do b; done & select x in y; do c; done', ['a', 'b', 'c']),
+    ('case $x in a|"b c") d;; (*) e;& f) esac', ['d', 'e']),
+    ('[[ -f $(a) && b =~ ^(c|d)$ ]] && e', ['a', 'e']),
+    ('f() { a; }; function g { b; }; function h() (c); f', ['a', 'b', 'c', 'f']),
+    ('coproc a b; coproc X { c; }; time -p d', ['a b', 'c', 'd']),
+    # commands in words
+    ('a $((`b` + 1)) $[`c`]', ['b', 'c', 'a <$((`b` + 1))> <$[`c`]> takes 0 1']),
+    ('a ${X:-<(b)} ${X:-\\}} c', ['b', 'a <${X:-<(b)}> <${X:-\\}}> c takes 0']),
+    ('a "$(b "$(c)")" `d \\`e\\``', ['c', 'b <$(c)> takes 0', 'e', 'd <`e`> takes 2', 'a <$(b "$(c)")> <`d \\`e\\``> takes 0 1 2 3']),
+    ("((a > '$(b)'))", ['b']),
+    ('a "${X:-\'b c\'}" ${X#\'}\'} "${X:-"}"}"', ['a <${X:-\'b c\'}> <${X#\'}\'}> <${X:-"}"}>']),
+    ('a ${X:-$(b)} ${X:-"`c`"} $(( $(d) ))', ['b', 'c', 'd', 'a <${X:-$(b)}> <${X:-"`c`"}> <$(( $(d) ))> takes 0 1 2']),
+    ('a <(b) > >(c | d)', ['b', 'c takes 0 3', 'd takes 0 1 3', 'a <<(b)> > <>(c | d)> takes 0']),
+    ('a | b $(c)', ['a', 'c takes 0', 'b <$(c)> takes 0 1']),
+])
+def test_commands(line, found):
+    assert show(line) == found
+
+
+@pytest.mark.parametrize('line, found', [
+    ("sh -c 'a; b' _ x", ["sh -c 'a; b' _ x", 'a by 0', 'b by 0']),
+    ('bash -euo pipefail -lc "a $X \'$Y\'"', ["bash -euo pipefail -lc <a $X '$Y'>", 'a <$X> <$Y> by 0']),
+    ('bash -c "$(a)"', ['a', 'bash -c <$(a)> takes 0', '<$(a)> takes 0 by 1']),
+    ('a | /bin/sh -s b', ['a', '/bin/sh -s b takes 0']),
+    ('bash x.sh a; sh --norc -x', ['bash x.sh a', 'sh --norc -x']),
+    ('bash <<X\na $B\nX', ['bash << <a $B\n>', 'a <$B> by 0']),
+    ("{ a; bash; } <<< 'b c'", ['a', 'bash', " <<< 'b c'", 'b c by 1']),
+    ("sudo -u x sh -s <<'X'\na\nX", ["sudo -u x sh -s << 'a\n'", "sh -s << 'a\n' by 0", 'a by 1']),
+    ("eval a 'b; c'; trap 'd' EXIT; trap - EXIT", ["eval a 'b; c'", 'a b by 0', 'c by 0', 'trap d EXIT', 'd by 3', 'trap - EXIT']),
+    ('A=1 env -i -u X B=2 nice -n5 a -b', ['A=1 env -i -u X B=2 nice -n5 a -b', 'B=2 nice -n5 a -b by 0', 'a -b by 1']),
+    ("env - =1 a; env -S ' B=1 a b ' c; sudo -n", ['env - =1 a', '=1 a by 0', "env -S ' B=1 a b ' c", 'B=1 a b c by 2', 'sudo -n']),
+    ('sudo -n --user=x -g y A=1 -- a', ['sudo -n --user=x -g y A=1 -- a', 'A=1 -- a by 0']),
+    ('a | sudo -s; sudo -l a; sudo -e x', ['a', 'sudo -s takes 0', 'sh takes 0 by 1', 'sudo -l a', 'sudo -e x']),
+    ("su - x -c 'a'; su x", ['su - x -c a', 'sh -c a by 0', 'a by 1', 'su x', 'sh by 3']),
+    ("runuser -u x -- a -c; runuser x -c b", ['runuser -u x -- a -c', 'a -c by 0', 'runuser x -c b', 'sh -c b by 2', 'b by 3']),
+    ('timeout -k 5 --sig KILL 10 a -k', ['timeout -k 5 --sig KILL 10 a -k', 'a -k by 0']),
+    ('a | xargs -0 -I{} -P 4 b {}', ['a', 'xargs -0 -I{} -P 4 b {} takes 0', 'b {} takes 0 by 1']),
+    ("find . -exec a {} \\; -execdir sh -c 'b \"$1\"' _ {} +",
+     ["find . -exec a {} ; -execdir sh -c 'b \"$1\"' _ {} +", 'a {} by 0', "sh -c 'b \"$1\"' _ {} by 0", 'b <$1> by 2']),
+    ("watch -n 1 'a; b'; nohup setsid -f a; exec -a x a; command -v a; command a",
+     ["watch -n 1 'a; b'", "sh -c 'a; b' by 0", 'a by 1', 'b by 1', 'nohup setsid -f a', 'setsid -f a by 4', 'a by 5',
+      'exec -a x a', 'a by 7', 'command -v a', 'command a', 'a by 10']),
+    ("sh -c 'a' | b", ['sh -c a', 'a by 0', 'b takes 0 1']),
+    ('bash --rcfile x -c a; bash -- -c; bash - <<X\na\nX', ['bash --rcfile x -c a', 'a by 0', 'bash -- -c', "bash - << 'a\n'", 'a by 3']),
+    ("env --split-string='a b'; su --command=a x; nohup; chroot /x", ["env '--split-string=a b'", 'a b by 0', 'su --command=a x', 'sh -c a by 2', 'a by 3',
+                                                                      'nohup', 'chroot /x', 'sh by 6']),
+    ('busybox sh -c a', ['busybox sh -c a', 'sh -c a by 0', 'a by 1']),
+])
+def test_what_a_command_starts(line, found):
+    assert show(line) == found
+
+
+@pytest.mark.parametrize('line, why', [
+    ("a\nb 'c", "line 2: a ' has no end"), ('a "b', 'a " has no end'), ('a `b', 'a ` has no end'), ("$'a", "a ' has no end"),
+    ('a $(b', ') is missing'), ('a ${b', 'a bracket or a quote has no end'), ('(a', ') is missing'), ('a)', "')' is not expected"),
+    ('a &&', 'a command is missing'), ('a | | b', 'a command is missing'), ('a ;; b', 'a command is missing'), ('a >', 'the end is not expected'),
+    ('(a) b', "'b' is not expected"), ('if a; then b', 'elif or else or fi is missing'), ('for x in a; b; done', 'do or { is missing'),
+    ('case x in a b) c;; esac', "')' is missing"), ('f( a', "')' is missing"), ('a $((b); c)', '$(( begins a calculation'), ("a $((b '\"' ))", 'a " has no end'), ('((a "))', 'a " has no end'), ('a (b)', "')' is missing"), ('a <<', 'the word that ends the text is missing'),
+    ("a <<$'X'\nb\nX", 'not the same for every shell'), ('a <<X', 'the text up to X is missing'), ('a $(b <<X)\nX', 'the text up to X is missing'),
+    ('a <<X\nb\nX ', 'the text up to X has no end'), ('a "${X#\'"\'}"', 'not every shell reads in the same way'),
+    ('${ a; }', '${ with a command is not known here'), ('a \0', 'a character that no command has'), ("a $'\\0'", 'a character that no command has'),
+    ('a \U000F0000', 'a character that no command has'), ("a $'\\U000F0000'", 'a character that no command has'),
+    ('sudo --new a', 'sudo: the option --new is not known here'), ('env -y a', 'env: the option -y is not known here'),
+    ('nohup -$X a', 'nohup: the option -$X is not known here'), ('sudo --log a', 'sudo: the option --log is not known here'),
+    ('bash --new', 'bash: the option --new is not known here'), ('bash -$X', 'bash: the option -$X is not known here'),
+    ("sh -c '('", 'in the script of sh, line 1: ) is missing'), ('a ' + '$(' * 5000, 'nested too deep'),
+])
+def test_what_cannot_be_read_is_refused(line, why):
+    with pytest.raises(shell.ShellError) as e:
+        shell.commands(line)
+    assert why in str(e.value)
+
+
+def test_a_plain_shell_reads_some_things_in_another_way():
+    assert show("$'rm' $\"a\"", plain=True) == ["<$'rm'> <$a>"]
+    assert show('((a b)); [[ -n x || c ]]', plain=True) == ['a b', '[[ -n x', 'c ]]']
+    assert show('((1 + (2)))', plain=True) == []
+    assert show("dash -c \"\\$'rm'\"; bash -c \"\\$'rm'\"") == ["dash -c $'rm'", "<$'rm'> by 0", "bash -c $'rm'", 'rm by 2']
+    assert show('a &>b', plain=True) == ['a &> b']
+    with pytest.raises(shell.ShellError, match='what follows &> is a command of its own for some shells'):
+        shell.commands("sh -c 'a &>b rm c'")
+    for line, why in [('((env -y rm))', 'the option -y is not known here'), ("((eval \"'\"))", 'in the script of eval'), ("a $'\\''", 'not every shell')]:
+        with pytest.raises(shell.ShellError, match=why):
+            shell.commands(line, plain=True)
+
+
+def test_the_name_of_a_command():
+    names = [c.name for c in shell.commands('/usr/bin/rm x; "r"m y; $X/rm z; >f')]
+    assert names == ['rm', 'rm', '', '']
+
+
+def test_a_long_line_does_not_take_long():
+    start = time.perf_counter()
+    shell.commands("a 'b c' \"$d\" | " * 300 + "e <<'X'\n" + 'some text, "and" $more\n' * 20000 + 'X\n')
+    for text in ('$((' * 60, '((' * 60 + ' ' + '))' * 60, '(( $( ' * 40 + '1' + ') ) )' * 40):
+        for plain in (False, True):
+            with contextlib.suppress(shell.ShellError):
+                shell.commands(text, plain)
+    assert time.perf_counter() - start < 1
+
+
+# Against bash: invented commands that only write down how they were called
+
+TOOLS = 'bash env nice nohup sh timeout'.split()
+WORDS = ['a', 'b1', '-x', 'x=y', "'q r'", "'$(c3 no)'", '"d q"', '"a\\"b"', '\\ ', '\\$', '"$V"', '$V', '${V}', '"${U:-z}"', "$'t\\tx'", 'a#b',
+         '{}', '"$((1+(2)))"', '`c2 bq`', '<(c1 p)', '$(%s)', '"$(%s)"']
+FILES = ['>f', '2>&1', '>>f', '</dev/null', '&>f', '<<<"h $(c0 hs)"', '> >(c3 out)']
+STARTS = ['env B=1', 'env -u X nice', 'nice -n 5', 'timeout 5', 'command', 'eval', 'nohup']
+GROUPS = ['{ %s; }', '(%s)', 'if %s; then %s; else %s; fi', 'for i in a "$V"; do %s; done', 'case b in (a|b) %s;; *) %s;; esac', 'NAME() { %s; }; NAME',
+          'bash <<NAME\n%s\nNAME\n:', "bash <<'NAME'\n%s\nNAME\n:", 'c0 <<NAME | c1\nit\'s $(%s) "\nNAME\n:']
+
+
+class Scripts:
+    def __init__(self, seed):
+        self.random, self.functions = random.Random(seed), 0
+
+    def fill(self, text, depth):
+        self.functions += 1                             # each has a name of its own, so that none can call itself for ever
+        return re.sub('%s', lambda _: self.list(depth + 1), text.replace('NAME', 'f%d' % self.functions))
+
+    def simple(self, depth):
+        pick = self.random.choice
+        words = [pick(['c0', 'c1', 'c2', 'c3'])] + [
+            ''.join(self.fill(pick(WORDS[:-2] if depth > 2 else WORDS), depth) for _ in range(pick([1, 1, 2]))) for _ in range(pick([0, 1, 2, 3]))]
+        if self.random.random() < 0.3:
+            words.insert(self.random.randrange(len(words) + 1), pick(FILES))
+        if self.random.random() < 0.3:
+            words.insert(0, pick(STARTS) if '<(' not in ' '.join(words) else 'A=1')
+        return ' '.join(words)
+
+    def list(self, depth=0):
+        out = [self.fill(self.random.choice(GROUPS), depth) if depth < 3 and self.random.random() < 0.4 else self.simple(depth)
+               for _ in range(self.random.choice([1, 1, 2, 3]))]
+        return ''.join(x + self.random.choice(['; ', ' | ', ' && ', ' || ', '\n', ' |\n', ' & ', ' # c\n']) for x in out[:-1]) + out[-1]
+
+
+def fits(call, command):
+    """Whether a command that was found stands for one that ran. A gap may be any words."""
+    if not command.words:
+        return False
+    pattern = ''.join('(?:\0.*)?' if not w.literal else '\0' + re.escape(w) for w in command.words)
+    return bool(re.fullmatch(pattern, ''.join('\0' + w for w in call), re.S))
+
+
+@pytest.mark.skipif(not all(map(shutil.which, TOOLS)), reason='needs bash')
+def test_nothing_that_bash_runs_is_missed(tmp_path):
+    programs = tmp_path / 'programs'
+    programs.mkdir()
+    for name in ('c0', 'c1', 'c2', 'c3'):
+        (programs / name).write_text('#!/bin/sh\nprintf \'%s\\0\' "${0##*/}" "$@" "@@END" >> "$LOG"\n')
+        (programs / name).chmod(0o755)
+    for name in TOOLS:
+        (programs / name).symlink_to(shutil.which(name))
+
+    def run(seed):
+        script, home, log = Scripts(seed).list(), tmp_path / str(seed), tmp_path / ('%d.log' % seed)
+        home.mkdir()
+        done = subprocess.run([programs / 'bash', '-c', script + '\nwait'], cwd=home, stdin=subprocess.DEVNULL, capture_output=True, timeout=20,
+                              env={'PATH': str(programs), 'LOG': str(log), 'HOME': str(home), 'V': 'v w'})
+        calls = log.read_text().split('@@END\0')[:-1] if log.exists() else []
+        return script, [c.split('\0')[:-1] for c in calls], b'yntax error' in done.stderr or b'unexpected EOF' in done.stderr
+
+    ran = 0
+    with ThreadPoolExecutor(4) as several:
+        for script, calls, broken in several.map(run, range(200)):
+            try:
+                found = shell.commands(script)
+            except shell.ShellError as e:
+                assert broken, (script, e)
+                continue
+            ran += len(calls)
+            assert [c for c in calls if not any(fits(c, x) for x in found)] == [], script
+    assert ran > 500
