@@ -267,7 +267,8 @@ def bomb(levels):
 
 @pytest.mark.parametrize('text', [
     '[' * 40_000, '- ' * 40_000, '? ' * 40_000, '{a: ' * 40_000, 'a: &a [*a]\n', 'a: *b\n', bomb(9), bomb(40),
-    bomb(6) + 'x: [%s]\n' % ', '.join(['*x5'] * 9), 'a: &a %s\nb: [%s]\n' % ('x' * 30_000, ', '.join(['*a'] * 20))])
+    'a: &a x\nb: &a [*a]\n', bomb(6) + 'x: [%s]\n' % ', '.join(['*x5'] * 9), 'a: &a %s\nb: [%s]\n' % ('x' * 30_000, ', '.join(['*a'] * 20)),
+    ('[' + 'a,' * 120_000) * 16], ids=range(12))
 def test_a_hostile_file_is_a_finding_and_takes_no_long_time(text):
     start = time.perf_counter()                 # one that is nested so deep crashes Python in PyYAML's own parser
     assert all('nested' in why or 'alias' in why for why in found(text)) and found(text)
@@ -300,6 +301,13 @@ def test_the_limits_of_a_text(fits, does_not):
 @pytest.mark.parametrize('text', ['a: 2001-01-01 00:00:00 +99:00\n', 'a: 2001-13-01\n', 'a: !!int ""\n', 'a: !!timestamp x\n', 'a: !!map x\n'])
 def test_what_pyyaml_trips_over_is_a_finding(text):
     assert found(text) and all('not laid out as expected (ValueError' in why for why in found(text))
+
+
+def test_a_second_document_is_refused_at_once():
+    start = time.perf_counter()
+    problems = found('---\n' * 1_000_000)
+    assert problems and all('it holds more than one document' in why for why in problems)
+    assert time.perf_counter() - start < 1
 
 
 def grow(doc, steps, transitions, profiles):

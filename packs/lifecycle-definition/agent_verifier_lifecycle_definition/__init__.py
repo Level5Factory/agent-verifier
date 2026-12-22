@@ -467,28 +467,31 @@ class UniqueKeyLoader(SafeLoader):
 
 
 def hold_to_bounds(events):
-    """Refuse a text that is nested so deep that building it would crash Python, or whose aliases, each written in two signs,
-    stand for so much that nobody could walk through it."""
-    sizes, known = [0], {}                              # of what is open now, from the outside in, and of each anchor
-    anchors = []
+    """Refuse a text that is nested so deep that building it would crash Python, or that is so long, with what its aliases
+    stand for, that nobody could walk through it. An alias is written in two signs and can stand for thousands."""
+    total, documents = 0, 0
+    open_now, known = [], {}            # where each collection began, from the outside in, and how long each anchor's is
     for event in events:
-        size, anchor = 0, getattr(event, "anchor", None)
-        if isinstance(event, yaml.CollectionStartEvent):
-            sizes.append(1)
-            anchors.append(anchor)
+        if isinstance(event, yaml.DocumentStartEvent):
+            documents += 1
+        elif isinstance(event, yaml.CollectionStartEvent):
+            open_now.append((total, event.anchor))
+            known.pop(event.anchor, None)
+            total += 1
         elif isinstance(event, yaml.CollectionEndEvent):
-            size, anchor = sizes.pop(), anchors.pop()
+            start, anchor = open_now.pop()
+            known[anchor] = total - start
         elif isinstance(event, yaml.ScalarEvent):
-            size = len(event.value) + 1
+            known[event.anchor] = len(event.value) + 1
+            total += known[event.anchor]
         elif isinstance(event, yaml.AliasEvent):
-            if anchor not in known:
-                raise ValueError(f"the alias *{anchor} stands for nothing, or for something that it is a part of")
-            size = known[anchor]
-        if size and anchor:
-            known[anchor] = size
-        sizes[-1] += size
-        if len(sizes) - 1 > DEEPEST or sizes[-1] > LARGEST:              # the first entry is the whole text
+            if event.anchor not in known:
+                raise ValueError(f"the alias *{event.anchor} stands for nothing, or for something that it is a part of")
+            total += known[event.anchor]
+        if len(open_now) > DEEPEST or total > LARGEST:
             raise ValueError(f"it is nested more than {DEEPEST} deep, or longer than {LARGEST} signs with its aliases written out")
+        if documents > 1:
+            raise ValueError("it holds more than one document")
 
 
 @lru_cache(maxsize=2)                   # a life cycle and a record: every check here reads the same, and changes nothing in it
