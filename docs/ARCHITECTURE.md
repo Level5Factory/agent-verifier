@@ -1,11 +1,11 @@
-# agent-verifier: the architecture, for review before any code
+# agent-verifier: the architecture, for review
 
 | | |
 | --- | --- |
 | Where it lives | This file, `docs/ARCHITECTURE.md` in [Level5Factory/agent-verifier](https://github.com/Level5Factory/agent-verifier). |
 | Issue | #1 (V1) |
 | Goals | [`docs/ROADMAP.md`](ROADMAP.md), section 1 |
-| State | version 0.4, for review by a contributor who did not write it (V1). No code yet. |
+| State | version 0.4, for review by a contributor who did not write it (V1). A first core and seven packs run ([`PACKS.md`](PACKS.md)), and they may change with the review. |
 
 ## 1. What it is for
 
@@ -75,7 +75,7 @@ The roadmap, [`docs/ROADMAP.md`](ROADMAP.md), holds their goals and packages (V2
 | Deterministic | The same input and rules give the same findings, in the same order, on every machine. |
 | Relevant only | A check runs when its kind applies and its expected value beats its cost (section 5.6). |
 | Explains | Every finding names its rule, the part it read, why it holds (a derivation) and the fix. |
-| Fails open, visibly | An internal error never blocks the agent's work. It is logged, and after three in a session the verifier stands down for that session and says so (from ratchet's breaker). |
+| Fails open, visibly | An internal error never blocks the agent's work. It is logged, and after three in a session the verifier stands down for that session and says so (from ratchet's breaker). What waits for a pass, such as a merge or a push, gets a third outcome, "could not check", which is never a pass. |
 | Pure core | The core does no input or output: reading files, git and the hosting service sit at the edge, so the core is tested and ported alone. |
 | Python first, a Mojo port | The Python version is the reference. The Mojo port passes the same conformance cases and drops in behind the same face. Porting rules hold from the first line (section 7). |
 | Licences | The verifier is licensed `MIT OR Apache-2.0`: a user takes either, and a contribution comes under both. Every dependency is permissive. Code taken from ratchet keeps its MIT notice. |
@@ -220,7 +220,7 @@ For an input, the planner takes the rules of its kinds and, for each, the probab
 
 | Surface | Use |
 | --- | --- |
-| Command line | `verify message FILE`, `verify record URL`, `verify lint`, `verify test` (the fixtures), `verify bench` |
+| Command line | `verify run EVENT` (a change, a whole repository, a push or a message), `verify test` (the fixtures), `verify packs`; to come: `verify record URL`, `verify lint`, `verify bench` |
 | Agent hooks | before a tool runs, after it, and at the end of a turn, in the harnesses that offer them (Claude Code first). A hook answers allow, warn, ask or deny with a fix. A resident process answers, so no start-up cost falls on each call; if it is not running, a one-shot process does the same work more slowly. |
 | Git hooks and CI | the repository's rules on commits and change requests, run locally first and in CI where the project runs it. The checks of section 1.1 run here at their events. |
 | Library | `agent_verifier.check(input) -> [Finding]`; a team's profile calls it in place of its own scripts |

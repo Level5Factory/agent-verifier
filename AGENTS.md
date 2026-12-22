@@ -12,5 +12,5 @@ agent-verifier adds verification and validation to any agent's workflow, in any 
 - **The checks before a merge:**
   - `python3 docs/roadmap/check_roadmap.py`;
   - `python3 -m pytest -q`;
-  - each package's own tests;
-  - from V2 on, the licence check and the benchmarks' gate.
+  - `verify test` and `verify run pre-merge --all`, which hold this repository to its own packs, the licence check among them;
+  - `python3 bench/bench.py`, the benchmarks' gate.

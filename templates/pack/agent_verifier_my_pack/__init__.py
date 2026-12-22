@@ -1,0 +1,28 @@
+"""The pack `my-pack`: say in one line what it protects.
+
+  my-pack.placeholders   no text still holds a placeholder"""
+from agent_verifier import WARN, Check, Finding, Fixture, Input, Pack, Part
+
+
+def checks(settings):
+    def placeholders(i):
+        for part in i.parts:
+            for line, text in enumerate(part.text.splitlines(), 1):
+                for word in settings['words']:
+                    if word in text:
+                        yield Finding('my-pack.placeholders', part.name, 'the placeholder %s is still here' % word,
+                                      'fill it in', line)
+
+    return [Check('my-pack.placeholders', placeholders, frozenset({'change', 'message'}), WARN)]
+
+
+def _message(text):
+    return Input('message', (Part('reply', text, 'message'),))
+
+
+FIXTURES = [
+    Fixture('my-pack.placeholders', True, _message('Dear NAME,')),
+    Fixture('my-pack.placeholders', False, _message('Dear Ana,')),
+]
+
+pack = Pack('my-pack', (1, 0), checks, {'words': ['NAME', 'DATE']}, FIXTURES)

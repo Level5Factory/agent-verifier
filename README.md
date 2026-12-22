@@ -7,7 +7,30 @@ agent-verifier adds verification and validation to the workflow of any AI agent,
 - **Fast.** No language model and no network on the common path: a tool call is judged within milliseconds.
 - **Python first.** Python is the reference, and a Mojo port follows behind the same interface.
 
-The design comes before any code: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), and the work ahead in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+## Try it
+
+It is an early version, and its interfaces may still change. It checks files, changes, pushes and messages. It does not judge an agent's tool calls yet.
+
+```sh
+git clone https://github.com/Level5Factory/agent-verifier
+pip install ./agent-verifier ./agent-verifier/packs/licences
+```
+
+```toml
+# verifier.toml, at the top of your repository
+[suite.pre-merge]
+all = ["licences"]
+```
+
+```sh
+verify run pre-merge --all
+```
+
+| Read | For |
+| --- | --- |
+| [`docs/PACKS.md`](docs/PACKS.md) | the packs here, how to use them, and how to write one |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | the design |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | the work ahead |
 
 ## Licence
 

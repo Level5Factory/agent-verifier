@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-verifier-my-pack"
+version = "0.1.0"
+description = "An agent-verifier pack."
+requires-python = ">=3.11"
+dependencies = ["agent-verifier>=0.1.0a1"]
+
+[project.entry-points."agent_verifier.packs"]
+my-pack = "agent_verifier_my_pack:pack"
+
+[tool.setuptools]
+packages = ["agent_verifier_my_pack"]
