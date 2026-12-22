@@ -56,7 +56,7 @@ def _context(table, where):
 
 
 def _prompt(value, ignored):
-    fields = _Fields(value, 'prompts.', ignored)
+    fields = _Fields(_typed(value, dict, 'each of prompts'), 'prompts.', ignored)
     lines = fields.take('lines', list, [])
     if len(lines) not in (0, 2):
         raise EventError('prompts.lines must be the first line and the last')

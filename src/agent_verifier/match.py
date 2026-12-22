@@ -1,4 +1,5 @@
 """Path patterns: `*` and `?` stay inside one folder, and `**` crosses folders."""
+import posixpath
 import re
 from functools import lru_cache
 
@@ -17,6 +18,11 @@ def pattern(glob):
             out.append({'*': '[^/]*', '?': '[^/]'}.get(glob[i]) or re.escape(glob[i]))
             i += 1
     return re.compile(''.join(out), re.S)
+
+
+def idle(globs):
+    """The patterns that match no file. Paths start at the top of the repository, without ./ or /, and end in a file."""
+    return [g for g in globs if g != posixpath.normpath(g) or g == '.' or g.startswith(('/', '..'))]
 
 
 def matches(path, globs):

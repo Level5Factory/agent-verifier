@@ -77,6 +77,7 @@ def test_a_field_that_nobody_knows_is_named():
     ({**SENT, 'tool': {**SENT['tool'], 'failed': 'no'}}, 'tool.failed must be true or false'),
     ({**SAID, 'context': {'stage': 'x'}}, 'context.stage must be a list'),
     ({**SAID, 'context': {'stage': [1]}}, 'context.stage: each value must be a string'),
+    ({**SAID, 'prompts': ['a']}, 'each of prompts must be an object'),
     ({**SAID, 'prompts': [{}]}, 'prompts.id is missing'), ({**SAID, 'prompts': {}}, 'prompts must be a list'),
     ({**SAID, 'prompts': [{'id': 'a', 'lines': {}}]}, 'prompts.lines must be a list'),
     ({**SAID, 'prompts': [{'id': 'a', 'lines': ['1', '2']}]}, 'prompts.lines: each must be'),
@@ -140,6 +141,10 @@ def checks(s):
                 yield Finding('post.sent', p.name, 'it goes outside', 'ask first', level=ASK)
             if 'secret' in p.text:
                 yield Finding('post.sent', p.name, 'it tells %s at %d' % (p.text, i.time_ns), level=ENFORCE)
+            if 'loud' in p.text:
+                subprocess.run([sys.executable, '-c', 'print(1)'])
+                print('loud', file=sys.__stdout__)
+                atexit.register(print, 'bye')
             if 'break' in p.text:
                 raise RuntimeError('broken')
             if 'mute' in p.text:
@@ -150,10 +155,6 @@ def checks(s):
                 raise asyncio.CancelledError()
             if 'object' in p.text:
                 yield Finding('post.sent', p.name, object())
-            if 'loud' in p.text:
-                subprocess.run([sys.executable, '-c', 'print(1)'])
-                print('loud', file=sys.__stdout__)
-                atexit.register(print, 'bye')
     def deny(i):
         return [Finding('post.deny', 'text', 'never', level=ENFORCE)]
     return [Check('post.sent', sent, frozenset({'tool', 'message'})), Check('post.deny', deny, frozenset({'message'})), Check('post.file', lambda i: [], frozenset({'change'}))]

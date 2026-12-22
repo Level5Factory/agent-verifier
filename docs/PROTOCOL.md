@@ -22,7 +22,7 @@ all = ["my-pack"]
 echo '{"event": "turn-end", "text": "Dear NAME,"}' | verify decide
 ```
 
-`my_pack` is a copy of the [template](../templates/pack), whose one check looks for placeholders. `verifier.toml` is read from the folder that the command starts in, and from no folder above it. To start it elsewhere, name the folder: `verify --config FOLDER decide`.
+`my_pack` is a copy of the folder [`agent_verifier_my_pack`](../templates/pack/agent_verifier_my_pack) inside the template, whose one check looks for placeholders. `verifier.toml` is read from the folder that the command starts in, and from no folder above it. To start it elsewhere, name the folder: `verify --config FOLDER decide`.
 
 ## 2. The event
 
@@ -155,7 +155,7 @@ def recipients(i):
 ## 5. Good to know
 
 - **A guard that never fits is quiet.** With `when = { tool = "Mail" }`, a tool called `mail_send` is allowed, and only `skipped` shows that a check was kept from it. Try each guard with an event that has to be denied. `*` stands for any text, a slash included.
-- **A guard by `path` is for files.** On a tool call it gives no decision, because it cannot tell yet which files the call is about. On a message or a turn's end it never fits, so the checks under it are skipped.
+- **A guard by `path` is for files.** On a tool call it gives no decision, because it cannot tell yet which files the call is about. On a message or a turn's end it is compared with the name `text`, so `docs/**` never fits there, and the checks under it are skipped.
 - **An agent that can write to `verifier.toml` or to a pack can loosen its own checks.** Keep them out of its reach, and name their folder with `verify --config FOLDER decide`.
 - **Each call starts a process**, which takes about 0.1 s. The process that stays running is to bring a tool call under 10 ms.
 - **Let only one program ask about each step.** If your harness and an extension both do, the step is checked twice.

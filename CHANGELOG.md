@@ -10,4 +10,5 @@ Versions follow [Semantic Versioning](https://semver.org). While the version is 
 - What `verify run` does too: a check that breaks keeps the findings that it already gave, a finding that is not made as it should be is a fault of its check, and a guard is not asked when no check under it reads the input.
 - The level `ask` means that a person must agree. The design said before that the agent must confirm.
 - A third outcome beside pass and fail: "could not check". It is never a pass.
+- Six packs: `licences`, `disclosure`, `git-safety`, `plans`, `guidance` and `records`. Each is off until a suite names it.
 - The pack author's guide and a template.

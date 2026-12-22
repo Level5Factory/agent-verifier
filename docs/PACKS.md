@@ -6,7 +6,7 @@ The core holds no check. A pack holds checks, and runs only when a suite in `ver
 
 ```toml
 # verifier.toml, at the top of your repository
-[pack.spelling]                     # an installed pack needs no path
+[pack.guidance]                     # an installed pack needs no path
 level = "enforce"
 
 [pack.my-pack]                      # a pack kept in this repository
@@ -15,17 +15,18 @@ settings = { words = ["NAME", "DATE"] }
 
 [suite.pre-merge]
 all = [
-  "my-pack",
-  { each = "part", run = { when = { path = "**/*.md" }, run = "spelling" } },     # the Markdown files alone
+  "guidance",
+  { each = "part", run = { when = { path = "**/*.md" }, run = "my-pack" } },     # the Markdown files alone
 ]
 
 [suite.reply]
 all = ["my-pack"]
 ```
 
-`spelling` stands for any pack that you installed. This repository ships none yet. `when` alone decides only whether its pack runs, and the pack then sees everything that changed. `each = "part"` around it hands over one file at a time.
+`when` alone decides only whether its pack runs, and the pack then sees everything that changed. `each = "part"` around it hands over one file at a time. A check that compares files, as `guidance.losses` does, needs them together.
 
 ```sh
+pip install ./agent-verifier ./agent-verifier/packs/guidance     # until the first release, from a clone
 verify run pre-merge                    # what this branch adds to main
 verify run pre-merge --all              # every file, without commit messages and the branch's name
 verify run reply --message draft.md     # a text about to be sent
@@ -73,8 +74,37 @@ A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link
    A file that could not be read is named in the input's `unread`, and not among its parts. A check that is about such a file finds nothing in it, so it should say so, with a finding or an exception.
 4. List every setting with its default. A value must have the type of its default, and an unknown setting is refused.
 5. Give every check a fixture that it must find something in, and one that it must not. `verify test` fails on a check that lacks either one.
-6. Keep the pack in your repository with `path = "..."` under `[pack.<name>]`, or install it: the entry point in `pyproject.toml` makes it known.
+6. Keep the pack in your repository with `path = "..."` under `[pack.<name>]`, which names the folder that holds its `__init__.py`, or install it: the entry point in `pyproject.toml` makes it known.
 
 A check that cannot do its work raises an exception. The run then ends as "could not check", which is never a pass.
 
 **Versions.** A pack states the version of the interface it was written for, now `(1, 1)`, which added the surface `tool`. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
+
+## 3. The packs here
+
+Each is a distribution of its own under `packs/`. The top of its module says what each check does.
+
+| Pack | Checks | Settings | Where it comes from |
+| --- | --- | --- | --- |
+| `licences` | `licences.dependencies`, `licences.imports`, `licences.notices` | `allowed`, `packages`, `modules`, `own`, `roots`, `sources`, `exclude` | the maintainers' own check, rewritten |
+| `disclosure` | `disclosure.terms` | `terms`, `required`, `show`; the private terms come from files that `AGENT_VERIFIER_DISCLOSURE` names | the maintainers' own check, rewritten |
+| `git-safety` | `git-safety.branches`, `git-safety.history` | `protected`, `protected_tags`, `direct`, `roots` | the maintainers' own check, rewritten |
+| `plans` | `plans.needs`, `plans.goals`, `plans.issues` | `files`, `documents`, `goal`, `outside` | the maintainers' own check, rewritten |
+| `guidance` | `guidance.references`, `guidance.losses`, `guidance.prose` | `documents`, `past`, `shortest`, `intended`, `sentence`, `passage`, `words` | [prompt-engineering](https://github.com/Level5Factory/prompt-engineering) at `61382a2`: `verify.py`, `probe.py` and `prose_scan.py`, rewritten |
+| `records` | `records.totals`, `records.numbering`, `records.copies` | `documents`, `totals`, `series`, `copies` | the same, `verify.py`, rewritten |
+
+The three files that `guidance` and `records` come from left prompt-engineering shortly before it took its licences, in `3a9c081`. The owner of both repositories agreed on 2026-12-22 that what is taken from them is published here under `MIT OR Apache-2.0` (#45). The maintainers' own checks, behind `licences`, `disclosure`, `git-safety` and `plans`, belong to the same owner, who agreed to publish them here in this rewritten form.
+
+A check that is told nothing to look for never passes for one that looked:
+- `records.numbering`, `records.copies` and `git-safety.history` exist only where `series`, `copies` and `roots` say what to look at, and `git-safety.branches` only where something is protected.
+- A setting that can match nothing is refused, such as `./docs/*.md` for a file or `refs/heads/main` for a branch.
+- A run ends as "could not check" when `disclosure` has no terms, when `guidance` finds no file named as `documents` says and `records` none that it can read, and when `plans` has no `files`, a pattern that matches none, documents in which no row is a goal, or a plan with no goals at all. For such a plan, name `plans.needs` and `plans.issues` in the suite.
+
+Known limits:
+- `licences` reads no licence itself. It holds a project to the licences that someone read and wrote down, and it does not notice when a new version changes its licence. It reads the manifests that the top of its module names, and no other kind. In `pyproject.toml` it reads the standard tables, the files that setuptools takes a list from, and each list or table under `tool` whose name ends in `dependencies`, as those of poetry, pdm, uv and hatch do, but none for constraints. It does not read lock files, so it does not see what a dependency itself depends on. A package that is taken from an address, such as a git repository, is judged by that address, so `packages` has to name it so. Any other name stands for the package of that name on the usual index: `licences` does not see an option or another file that says otherwise, such as `--index-url`, `.npmrc` or a catalogue of pnpm. It also does not look at a constraint file (`-c`), which installs nothing, though it can change where a package comes from.
+- `licences.imports` reads import statements only. It takes a module for the project's own when Python could find it from a folder above the file that imports it, or from the folders that `roots` names there. It cannot see into a link or a submodule of the module's name, and takes it for the project's own too. It reads a file with Python's own parser, which is slow on a name of many thousand parts (`a.a.a.` and so on), and nothing here limits that.
+- `plans` holds each plan on its own, so keep a plan in one file. Two that divide the goals of one document between them are each told of the goals that the other covers.
+- `records.totals` knows lines such as "12 tests: 9 passed, 1 failed, 2 skipped". It leaves a line alone that goes on with a part of a kind it does not know. Neither `totals` nor `series` tells you that its pattern fits no line.
+- `licences.notices` finds a notice by the full name of its licence, such as "GNU General Public License", and not by "GPL" alone. It reads a licence tag to the end of its line or its comment, as SPDX does, so the tag holds the expression and nothing else. For a source file that cannot be read, `licences.notices` and `licences.imports` leave it to the run to name it.
+- `disclosure` finds the terms it is given, on one line at a time. It cannot see that a text resembles something private. It hides a file's name in its own findings, but the run still names each file that could not be read.
+- `git-safety` runs in the clone that pushes, so whoever skips the hook skips the check. It does not read an agent's shell commands yet (V6).

@@ -178,6 +178,12 @@ def installed_pack(folder, name, module, text=PACK):
     (folder / (module + '.py')).write_text(text)
 
 
+def test_a_pack_that_makes_no_check(make):
+    conf = make(HERE + '[suite.x]\nall = ["kitchen"]', "from agent_verifier import Pack\npack = Pack('kitchen', (1, 0), lambda s: [])\n")
+    with pytest.raises(config.ConfigError, match='pack kitchen makes no check with these settings'):
+        config.suite(conf, 'x')
+
+
 def test_an_installed_pack(tmp_path, make, monkeypatch):
     monkeypatch.syspath_prepend(str(tmp_path / 'site'))
     installed_pack(tmp_path / 'site', 'kitchen', 'installed_kitchen')

@@ -20,12 +20,11 @@ its harness spells it, or a pattern such as `mail_*`, where `*` crosses a slash 
 whole input, not only what matched. `each = "part"` runs its item on one part at a time. For both, a file that could not
 be read counts too, and one that only comes because a check `needs` it does not."""
 import os
-import posixpath
 import tomllib
 from dataclasses import dataclass, field, replace
 
 from agent_verifier import compose, ext
-from agent_verifier.match import matches, named
+from agent_verifier.match import idle, matches, named
 from agent_verifier.model import KINDS, SURFACES, level_number
 
 NAME = 'verifier.toml'
@@ -105,7 +104,7 @@ def _condition(table, where, events):
         odd = sorted(set(want.get(key, ())) - set(known))
         if odd:                                         # the guard would never hold, and its item would never run
             raise ConfigError('%s.%s: unknown %s (known: %s)' % (where, key, ', '.join(odd), ', '.join(known)))
-    odd = [x for x in want.get('path', ()) if x != posixpath.normpath(x) or x == '.' or x.startswith(('/', '..'))]
+    odd = idle(want.get('path', ()))
     if odd:
         raise ConfigError('%s.path: %s matches no file (paths start at the top of the repository, without ./ or /, and what '
                           'is in a folder is folder/**)' % (where, ', '.join(odd)))
@@ -142,6 +141,8 @@ def _pack(config, name):
             checks = ext.checks_of(pack(config, name), table.get('settings'))
         except ext.PackError as e:
             raise ConfigError(str(e)) from e
+        if not checks:                                  # it would look at nothing, and nobody would notice
+            raise ConfigError('pack %s makes no check with these settings' % name)
         if 'level' in table:
             level = level_number(table['level'])
             checks = [compose.at(level, c) for c in checks]
