@@ -2,7 +2,7 @@
 type: component
 id: components-core
 title: The core and its command
-description: How `verify` gets from verifier.toml to a result, which module does each step, and what a change to the core must keep. In use today, at version 0.x.
+description: How `verify` gets from verifier.toml to a result, which module does each step, how its answer stays short, and what a change to the core must keep. In use today, at version 0.x.
 tags: [core, cli, suites, architecture]
 links:
   - rel: relates-to
@@ -10,7 +10,7 @@ links:
     note: The core is the first part of the design that is built.
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T14:40:10.510Z
+    at: 2026-12-22T16:52:06.696Z
 sources:
   - id: openwiki-source-166c0c6fda4d3d72d7054613
     resource: repo://src/agent_verifier/cli.py
@@ -26,15 +26,23 @@ sources:
     resource: repo://src/agent_verifier/model.py
   - id: openwiki-source-d5c6576593ec5a43db7899ac
     resource: repo://src/agent_verifier/output.py
+  - id: openwiki-source-6a5cb87a525ecb4a66a5b357
+    resource: repo://src/agent_verifier/serve.py
   - id: openwiki-source-5f897a01c1c2937cc7c64acb
     resource: repo://tests/test_compose.py
   - id: openwiki-source-81af13fa7982f0b3becf1286
     resource: repo://tests/test_config.py
+  - id: openwiki-source-d6595982a5cb2fc9426382fc
+    resource: repo://tests/test_cost.py
   - id: openwiki-source-a691d7f599a83ed4d6313a85
     resource: repo://tests/test_layers.py
+  - id: openwiki-source-0ece1272b58d99d4e69912fa
+    resource: repo://tests/test_protocol.py
   - id: openwiki-source-0831987e736d358e6861b580
     resource: repo://tests/test_repository.py
-generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T14:40:10.510Z" }
+  - id: openwiki-source-6279fe220351e0bc207a0100
+    resource: repo://tests/test_serve.py
+generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T16:44:43.431Z" }
 ---
 
 # The core and its command
@@ -46,12 +54,14 @@ This page describes what is in use today. The core is the first part of [the des
 `verify run EVENT` goes through these steps:
 
 1. **Configuration.** `config.py` reads `verifier.toml`, and refuses an unknown key at the top level, under `[pack.NAME]` and directly under `[suite.NAME]`. The top of the module describes all the keys.
-2. **Suite.** It takes the suite whose name is the event. Only the packs that this suite names are imported. `ext.py` finds a pack by its path or as an installed one, and refuses it if it does not fit this version of the interface. The items inside a suite, and the settings of its packs, are checked only here. So a mistake in another suite does not show. `verify test` without the name of a pack builds every suite.
+2. **Suite.** It takes the suite whose name is the event. Only the packs that this suite names are imported. `ext.py` finds a pack by its path or as an installed one, and refuses it if it does not fit this version of the interface. The items inside a suite, and the settings of its packs, are checked only here. So a mistake among the items of another suite does not show. `verify test` without the name of a pack builds every suite.
 3. **Input.** `edge/repository.py` turns a change, a repository, a push or a message into one record. See [what a run reads](inputs.md).
 4. **Plan.** `compose.py` turns the suite into one function and runs it on the input. The findings come out in a fixed order, each of them once.
 5. **Result.** `output.py` writes the report as text or JSON, and gives the exit code.
 
 `verify test` runs the fixtures of the packs instead.
+
+`verify decide` and `verify serve` take one step of an agent as an event and answer with a decision, as [the harness protocol](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PROTOCOL.md) says. Steps 1, 2 and 4 are the same for them. `protocol.py` does the other two: it turns the event into the record, and the report into the answer. `serve.py` puts them together.
 
 ## A pass has to be earned
 
@@ -59,7 +69,7 @@ Much of the care in this code goes into one rule: if nobody could look, it is no
 
 | What happened | The run ends as |
 | --- | --- |
-| A check broke | `unchecked`, or `fail` if another check found something that fails the run |
+| A check broke | `unchecked`, or `fail` if any check, the broken one included, found something that fails the run |
 | No check in the suite reads this kind of input | `unchecked` |
 | No configuration, no suite for the event, or nothing in the input | `nothing was checked` |
 
@@ -68,11 +78,23 @@ A pass can still leave something out:
 - Checks that a `when` or a `gate` kept from the input. The output counts them as skipped. Even a run in which every check was skipped is a pass, because the configuration asked for that.
 - Checks that read another kind of input, if another check of the suite could look. The output counts them too.
 - Checks that a `first` left out, because an earlier one ran. The output does not count these.
-- Files that could not be read. The output names them.
+- Files that could not be read. The text counts them and names up to ten. If there are more, it shows up to ten groups of them, by their endings, with one name from each. `--full` and the JSON name them all.
 
 The text also counts the findings at the level `shadow`, but only the JSON shows them.
 
-A change to the core has to keep this rule. Most of the tests about it are in `tests/test_repository.py` and in `test_outcome` of `tests/test_compose.py`.
+A change to the core has to keep this rule. Most of the tests about it are in `tests/test_repository.py` and in `test_outcome` of `tests/test_compose.py`. Those for `verify decide` and `verify serve` are in `tests/test_protocol.py` and `tests/test_serve.py`.
+
+## A short answer
+
+An agent pays for each line that it reads. So the text of a run stays under 10,000 characters, and it counts what it leaves out. `--full` prints every finding above the level `shadow`, every error and every name, however long that is. [The guide on cost](https://github.com/Level5Factory/agent-verifier/blob/main/docs/COST.md) says what the text holds and how to call the command from a hook.
+
+`tests/test_cost.py` holds a change of the output to three rules:
+
+- **No recorded answer grows unseen.** The test records the length of typical answers, up to the worst case. It fails when one grows, and also when one shrinks, until the new length is recorded.
+- **What is left out is counted.** The test looks at reports made at random.
+- **The same input gives the same text.** So a harness can see that the agent already knows an answer.
+
+With `--quiet`, a run prints nothing when all is well: a check ran, the run is a pass, every file could be read, and there is no finding above the level `shadow`. The counts of skipped checks and of findings in shadow are then not printed either. To find out whether a guard keeps its check from everything, leave `--quiet` out and look at the count of skipped checks.
 
 ## Suites in a normal form
 
