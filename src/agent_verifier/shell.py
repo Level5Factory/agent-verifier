@@ -333,7 +333,6 @@ class _Reader:
             if self.own() in ends or ends and self.sees(*(e for e in ends if e in (')', ';;'))) or ';;' in ends and self.sees(';&'):
                 return out
             out += self.pipeline(stdin)
-            self.blank()
             while self.take('&&', '||'):
                 self.gap()
                 out += self.pipeline(stdin)
