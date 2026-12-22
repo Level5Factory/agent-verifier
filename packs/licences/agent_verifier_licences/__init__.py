@@ -51,7 +51,8 @@ NAME = re.compile(r'([A-Za-z0-9][A-Za-z0-9._-]*)')
 ADDRESS = re.compile(r'(?:[\w.-]+\s*(?:\[[^\]]*\]\s*)?@\s*)?((?:[\w+.-]+://|file:)\S+|[\w-]+@[^@\s/:]+:(?!//)\S+)')
 ARCHIVE = re.compile(r'\.(?:whl|zip|tgz|tar\.\w+)$')
 MODULE = re.compile(r'(?:^|[;:])[ \t]*(?:from[ \t]+([A-Za-z_]\w*)(?:\.[\w.]*)?[ \t]+import\b|import[ \t]+((?:[^\n;#\\]|\\\n)+))', re.M)
-PIN = re.compile(r'([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*={2,3}\s*([^\s;,*]+)\s*(?:(?:;|--).*)?')       # soup[hot]==1.2 ; python_version > "3"
+# soup[hot]==1.2 ; python_version > "3", or soup (==1.2)
+PIN = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*\s*(?:\[[^\]]*\]\s*)?\(?={2,3}\s*([^\s;,*()|]+)\s*(?:\)\s*)?(?:(?:;|--).*)?', re.S)
 FIX = 'read the licence at the package\'s own source, and add the package under [pack.licences] settings.packages'
 LOCK = 'keep a lock file, or pin the version. For a package of any version, write version = "*" beside its licence'
 AGAIN = 'read the licence of this version at its own source, then write it down under settings.packages: NAME = { licence = "...", version = "..." }'
@@ -128,12 +129,13 @@ def _built(d):
             yield what, [x for f in files for x in ([f] if isinstance(f, str) else f)]
 
 
-def _lists(table):
-    """The requirements in every list and table of dependencies, however deep: each tool has places of its own for them."""
+def _lists(table, bare=''):
+    """The requirements in every list and table of dependencies, however deep: each tool has places of its own for them. `bare`
+    is what a version without a sign means in a table. An entry of a table that gives no version comes as `soup @`."""
     for key, value in table.items():
         if not re.search('(?<!constraint-)dependencies$', key):
             for x in value if isinstance(value, list) else [value]:
-                yield from _lists(x) if isinstance(x, dict) else ()
+                yield from _lists(x, bare) if isinstance(x, dict) else ()
         elif isinstance(value, list):                   # hatch may write {value = "soup", if = [...]}
             yield from (x.get('value', '') if isinstance(x, dict) else x for x in value)
         elif isinstance(value, dict):                   # names and versions, as in poetry, or groups of requirements
@@ -141,13 +143,16 @@ def _lists(table):
                 if isinstance(x, list) and all(isinstance(y, str) for y in x):
                     yield from x
                 elif name != 'python':
-                    yield from _from(x, name)
+                    for y in x if isinstance(x, list) else [x]:
+                        at, version = next(_from(y, name)), str(y.get('version', '@') if isinstance(y, dict) else y)
+                        yield '%s %s%s' % (name, bare * version[:1].isdigit(), version) if at == name and NAME.match(name) else at
 
 
 def _project(text):
     d = tomllib.loads(text)
     tools = {k: v for k, v in d.get('tool', {}).items() if k != 'setuptools'}       # its lists are of files: see _built
-    specs = [*d.get('build-system', {}).get('requires', []), *_lists(d.get('project', {})), *_lists(tools),
+    poetry = tools.pop('poetry', {})
+    specs = [*d.get('build-system', {}).get('requires', []), *_lists(d.get('project', {})), *_lists(tools), *_lists(poetry, '=='),
              *(x for group in d.get('dependency-groups', {}).values() for x in group if isinstance(x, str)),
              *(x for source in tools.get('uv', {}).get('sources', {}).values() for x in _from(source))]
     return [x for x in specs if x]
@@ -184,7 +189,8 @@ def _requirements(text):
     return list(_python(_required(text)))
 
 
-def _npm(text):
+def _npm(d):
+    """(name, what it is judged as) for each package that a package.json, or an entry of package-lock.json, depends on."""
     def judged(name, spec):
         if spec.startswith('npm:'):                     # the registry's package of another name
             return 'npm:' + re.sub(r'(?<=.)@.*', '', spec[4:])
@@ -193,13 +199,12 @@ def _npm(text):
             return 'npm:' + name
         return (spec if ':' in spec else 'github:' + spec).split('#')[0]     # an address, or the short form of one on GitHub
 
-    d = json.loads(text)
-    out = [judged(*x) for kind in ('dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies') for x in d.get(kind, {}).items()]
+    out = [(x[0], judged(*x)) for kind in ('dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies') for x in d.get(kind, {}).items()]
     swaps = [d.get('overrides', {}), d.get('resolutions', {}), d.get('pnpm', {}).get('overrides', {})]
     while swaps:                                        # a table in a table is for the packages below one package
         given = list(swaps.pop().values())
         swaps += [x for x in given if isinstance(x, dict)]
-        out += [x for x in (judged('', x) for x in given if isinstance(x, str)) if x != 'npm:']
+        out += [('', x) for x in (judged('', x) for x in given if isinstance(x, str)) if x != 'npm:']
     return out
 
 
@@ -220,13 +225,25 @@ def reader(path):
     base = path.rsplit('/', 1)[-1]
     if re.search(r'requirements[^/]*\.txt$|(^|/)requirements/[^/]+\.txt$', path):
         return _requirements
-    return {'pyproject.toml': _pyproject, 'package.json': _npm, 'Cargo.toml': _cargo}.get(base)
+    return {'pyproject.toml': _pyproject, 'package.json': lambda text: [x for _, x in _npm(json.loads(text))], 'Cargo.toml': _cargo}.get(base)
 
 
 def pins(path, text):
-    """(name, version) of each package that a Python manifest takes at one version only."""
-    specs = {_requirements: _required, _pyproject: _project}.get(reader(path), lambda text: [])(text)
-    return {(plain(m.group(1)), m.group(2)) for m in map(PIN.fullmatch, map(str.strip, specs)) if m}
+    """The versions that a Python manifest pins each name to, with '' among them for a requirement that is no pin."""
+    out = {}
+    for spec in map(str.strip, {_requirements: _required, _pyproject: _project}.get(reader(path), lambda text: [])(text)):
+        pin = PIN.fullmatch(spec)
+        if not spec.endswith('@'):                      # a table that leaves the version to another requirement: see _lists
+            out.setdefault(next(_python([spec])), set()).add(pin.group(1) if pin else '')
+    return out
+
+
+def _short(version):
+    """A version of numbers and dots in one spelling, as Python's tools take v1.2.0 and 1.2 for the same."""
+    parts = version.removeprefix('v').split('.')
+    while len(parts) > 1 and parts[-1] == '0':
+        parts.pop()
+    return '.'.join(parts) if re.fullmatch('v?[0-9.]+', version) else version
 
 
 def _taken(address):
@@ -241,8 +258,9 @@ def _bare(name):
     return (m[1] if m else name).removesuffix('.git')
 
 
-# Each reader of a lock file gives (name, version, the name that a manifest can have for it) for each package that is not the project's own.
-# Without a name and a version, the third is another name that a manifest has for one of them.
+# Each reader of a lock file gives (name, version, the name that a manifest can have for it) for each package. The third is empty
+# for a folder, which can be the project itself: it is compared only if `packages` names it. Without a name and a version, the third is
+# another name that a manifest has for one of them.
 
 def _python_lock(text):
     for p in tomllib.loads(text).get('package', []):
@@ -252,33 +270,57 @@ def _python_lock(text):
             yield *_taken(at.get('git') or '%s#%s' % (at['url'], at['resolved_reference'])), plain(p['name'])
         elif 'url' in at and kind in (None, 'url'):
             yield at['url'].split('#')[0], p['version'], plain(p['name'])
-        elif kind != 'directory' and not at.keys() & {'editable', 'virtual', 'directory'}:      # those are the project's own
+        elif kind != 'directory' and not at.keys() & {'editable', 'virtual', 'directory'}:
             yield plain(p['name']), p['version'], plain(p['name'])
+        elif 'version' in p:                            # a folder, whose version can be left to its build
+            yield plain(p['name']), p['version'], ''
 
 
 def _cargo_lock(text):
     for p in tomllib.loads(text).get('package', []):
-        at = p.get('source')                            # the project's own packages have none
-        if at:
-            name = 'cargo:' + p['name']
-            yield *(_taken(at[4:]) if at.startswith('git+') else (name, p['version'])), name
+        name, at = 'cargo:' + p['name'], p.get('source', '')                # a folder has none
+        yield *(_taken(at[4:]) if at.startswith('git+') else (name, p['version'])), name if at else ''
 
 
 def _npm_lock(text):
     d = json.loads(text)
     if 'packages' not in d:
         raise ValueError('it is of the first kind, so write it again with npm 7 or later')
-    for path, p in d['packages'].items():
-        name = 'npm:' + (p.get('name') or path.rpartition('node_modules/')[2])
-        if 'node_modules/' not in path:                 # the project's own, with what its manifest says
-            yield from (('', '', x) for x in _npm(json.dumps(p)))
-        elif not p.get('link'):
-            yield *(_taken(p['resolved']) if p.get('resolved', '').startswith('git') else (name, p['version'])), name
+    entries, found = d['packages'], {}                  # (folder, name) -> whether its version is compared
+    asked = {path: _npm(p) for path, p in entries.items()}
+    addresses = {x for given in asked.values() for _, x in given}
+    for path, p in entries.items():
+        folder, inside, key = path.rpartition('node_modules/')
+        at = p.get('resolved', '')
+        if not inside:                                  # the project's own: see below
+            continue
+        found[folder, key] = not (p.get('link') or at.startswith('file:') and not ARCHIVE.search(at))
+        if found[folder, key]:
+            name, version = _taken(at) if at.startswith('git') else (at.split('#')[0], p['version'])
+            if not at.startswith(('git', 'file:')) and name not in addresses:        # only where a registry keeps the package
+                name = 'npm:' + (p.get('name') or key)
+            yield name, version, name
+        else:                                           # a folder
+            version = p.get('version') or entries.get(at, {}).get('version')
+            if version:
+                yield 'npm:' + key, version, ''
+    for path, given in asked.items():
+        here = path + '/' * bool(path)
+        for key, name in given if 'node_modules/' not in path else ():
+            there = next((found[x] for x in ((here, key), ('', key)) if x in found), None)
+            if there or there is None and entries[path].get('peerDependenciesMeta', {}).get(key, {}).get('optional'):
+                yield '', '', name                      # it is above, or it is a peer that may be missing, and is
 
 
 MANIFESTS = ('pyproject.toml', '*requirements*.txt', 'requirements/*.txt', 'package.json', 'Cargo.toml')
 LOCKS = {'uv.lock': _python_lock, 'poetry.lock': _python_lock, 'Cargo.lock': _cargo_lock, 'package-lock.json': _npm_lock,
-         'npm-shrinkwrap.json': _npm_lock, **dict.fromkeys(('pdm.lock', 'Pipfile.lock', 'pylock.toml', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb'))}
+         'npm-shrinkwrap.json': _npm_lock, **dict.fromkeys(('pdm.lock', 'Pipfile.lock', 'pylock.toml', 'pylock.*.toml', '*.py.lock', 'yarn.lock',
+                                                            'pnpm-lock.yaml', 'bun.lock', 'bun.lockb'))}
+
+
+def lock_of(path):
+    """The name or pattern in LOCKS that a file has, or None."""
+    return next((x for x in LOCKS if matches(posixpath.basename(path), [x])), None)
 
 
 def elsewhere(name, text, tree):
@@ -439,45 +481,47 @@ def checks(s):
 
     def aged(name, version):
         """Why the licence of a package has to be read for this version, or None."""
-        if version in at[name] or '*' in at[name]:
+        same = str if ':' in name else _short
+        if '*' in at[name] or same(version) in map(same, at[name]):
             return None
         return '%s %s is in use, and its licence was read %s' % (name, version, 'at ' + ', '.join(sorted(at[name])) if at[name] else 'for no version')
 
     def versions(i):
-        locked = set()
+        locked = {}                     # folder -> the names that its lock files cover
         for name in i.unread:
-            if posixpath.basename(name) in LOCKS and not matches(name, s['exclude']):
-                yield Finding('licences.versions', name, 'the lock file cannot be read: it is a link, too large or no text')
-        files = [p for p in i.parts if p.kind == 'file' and p.text and not matches(p.name, s['exclude'])]
-        for p in (p for p in files if posixpath.basename(p.name) in LOCKS):
-            read = LOCKS[posixpath.basename(p.name)]
+            kind = 'manifest' if reader(name) else 'lock file' if lock_of(name) else None
+            if kind and not matches(name, s['exclude']):
+                yield Finding('licences.versions', name, 'the %s cannot be read: it is a link, too large or no text' % kind)
+        files = [p for p in i.parts if p.kind == 'file' and (p.text or p.name in i.tree) and not matches(p.name, s['exclude'])]     # and not deleted
+        for p in (p for p in files if lock_of(p.name)):
+            read, text = LOCKS[lock_of(p.name)], p.text.removeprefix('\ufeff')
             try:
-                if not read:
-                    raise ValueError('nothing here reads this kind')
-                held = sorted({x for x in read(p.text.removeprefix('\ufeff')) if x[0] not in own})
+                if not read or not text.strip():
+                    raise ValueError('it is empty' if read else 'nothing here reads this kind')
+                held = sorted({(name, str(version), known) for name, version, known in read(text) if name not in own and (known or name in packages)})
             except (ValueError, AttributeError, TypeError, KeyError) as e:
                 yield Finding('licences.versions', p.name, 'the lock file cannot be read: %s' % (e if isinstance(e, ValueError) else repr(e)))
                 continue
             line = _lines_of(p.text)
             for name, version, known in held:
-                locked |= {_bare(name), _bare(known)}
-                why = name and (refused(name) or aged(name, version))
+                locked.setdefault(posixpath.dirname(p.name), set()).update((_bare(name), _bare(known)))
+                why = (name or version) and (refused(name) or aged(name, version))
                 if why:
                     yield Finding('licences.versions', p.name, why, AGAIN, line(name))
         for p in (p for p in files if reader(p.name)):
             try:
                 text = p.text.removeprefix('\ufeff')
-                names, pinned = set(reader(p.name)(text)), sorted(pins(p.name, text))
+                names, pinned = set(reader(p.name)(text)), pins(p.name, text)
             except (ValueError, AttributeError, TypeError) as e:
-                if p.before == p.text:                  # licences.dependencies says so where it has changed
-                    yield Finding('licences.versions', p.name, 'the manifest cannot be read: %s' % e)
+                yield Finding('licences.versions', p.name, 'the manifest cannot be read: %s' % e)
                 continue
             line = _lines_of(text)
-            for name in sorted((names - own) & set(packages)):          # and also that a package is unknown
-                there = [version for x, version in pinned if x == name]
-                for why in filter(None, (aged(name, version) for version in there)):
+            covered = [locked[x] for x in ('', *(p.name[:n] for n, c in enumerate(p.name) if c == '/')) if x in locked]
+            for name in sorted((names - own) & set(packages)):          # licences.dependencies asks for the others
+                there = pinned.get(name, {''})
+                for why in filter(None, (aged(name, version) for version in sorted(there - {''}))):
                     yield Finding('licences.versions', p.name, why, AGAIN, line(name))
-                if not there and _bare(name) not in locked and '*' not in at[name]:
+                if '' in there and '*' not in at[name] and not any(_bare(name) in x for x in covered):
                     yield Finding('licences.versions', p.name, 'no lock file and no pin says which version of %s is in use' % name, LOCK, line(name))
 
     reads = frozenset({'change'})
@@ -498,12 +542,23 @@ def _locked(name, text, *more):
     return Input('change', tuple(Part(*x) for x in ((name, text), *more)))
 
 
+def _asks(name, spec, entries):
+    """A package.json with one dependency, and a package-lock.json with the same one and with these entries."""
+    d = {'dependencies': {name: spec}}
+    return _locked('package-lock.json', json.dumps({'packages': {'': d, **entries}}), ('package.json', json.dumps(d)))
+
+
 UV = '[[package]]\nname = "left-pad-py"\nversion = "%s"\nsource = { registry = "https://pypi.org/simple" }\n\n'
 OURS = '[[package]]\nname = "our-soup"\nversion = "0.1"\nsource = { editable = "." }\n\n'
 GIT = '[[package]]\nname = "stew"\nversion = "3"\n%s\n'
 NPM = '{"packages": {"": {"name": "ours"}, "node_modules/tidy": {"version": "%s"}, "node_modules/a/node_modules/x": {"name": "tidy", "version": "2.0.0"}}}'
+PEER = '{"peerDependencies": {"leek": "3"}, "peerDependenciesMeta": {"leek": {"optional": %s}}}'
+POETRY = '[project]\ndependencies = [%s]\n[tool.poetry.group.dev.dependencies]\nleft-pad-py = %s\n'
+TGZ = 'https://files.example/stew-2.0.0.tgz'
 READ = {'versions': True, 'packages': {'left-pad-py': {'licence': 'MIT', 'version': '1.2'}, 'npm:tidy': {'licence': 'ISC', 'version': ['1.0.0', '2.0.0']},
                                        'any': {'licence': 'MIT', 'version': '*'}, 'cargo:soup': {'licence': 'MIT', 'version': '1.0.0'}, 'copyleaf': 'GPL-3.0-only',
+                                       **dict.fromkeys(('stew', 'npm:leek'), {'licence': 'MIT', 'version': '3'}), 'npm:stew': {'licence': 'MIT', 'version': '*'},
+                                       TGZ: {'licence': 'MIT', 'version': '2.0.0'},
                                        'old': 'MIT', 'github:home/stew': 'MIT', 'git+https://git.example/stew.git@feature/x': 'MIT', 'git+https://git.example/salt.git@feature/x': 'MIT', **dict.fromkeys(('https://git.example/stew', 'git+ssh://git@git.example/stew.git'), {'licence': 'MIT', 'version': 'ab12'})}}
 KNOWN = {'packages': {'left-pad-py': 'MIT OR GPL-3.0-only', 'copyleaf': 'GPL-3.0-only', 'npm:tidy': 'ISC'}}
 FIXTURES = [
@@ -604,6 +659,7 @@ FIXTURES = [
     Fixture('licences.notices', False, _change('soup.c', '/* SPDX-License-Identifier: ' + 'MPL-2.0 */\n'),
             {'allowed': [*PERMISSIVE, 'MPL-2.0']}),
     *[Fixture('licences.versions', False, _locked(name, text), READ) for name, text in (
+        ('uv.lock', UV % '1.2.0'), ('uv.lock', 'version = 1\n'), ('stew.lock', 'x'),
         ('uv.lock', '\ufeffversion = 1\n' + UV % '1.2' + OURS), ('app/poetry.lock', '[[package]]\nname = "Left_Pad.py"\nversion = "1.2"\n'),
         ('uv.lock', GIT % 'source = { git = "https://git.example/stew?rev=main#ab12" }'), ('uv.lock', '[[package]]\nname = "any"\nversion = "7"\n'),
         ('poetry.lock', GIT % '[package.source]\ntype = "git"\nurl = "https://git.example/stew"\nreference = "main"\nresolved_reference = "ab12"'),
@@ -615,23 +671,47 @@ FIXTURES = [
         ('uv.lock', '[[package]]\nname = "copyleaf"\nversion = "1"\n'), ('uv.lock', GIT % 'source = { git = "https://git.example/stew#cd34" }'),
         ('uv.lock', GIT % 'source = { url = "https://files.example/stew.whl" }'), ('package-lock.json', NPM % '1.0.1'), ('package-lock.json', '{"dependencies": {}}'),
         ('Cargo.lock', '[[package]]\nname = "soup"\nversion = "1.0.1"\nsource = "registry+https://index.example"\n'), ('uv.lock', '[[package]]\nname = "x"\n'),
-        ('Cargo.lock', '[[package]]\nname = "stew"\nversion = "1"\nsource = "git+https://git.example/stew?branch=main#cd34"\n'), ('uv.lock', '['), ('yarn.lock', 'x'))],
+        ('Cargo.lock', '[[package]]\nname = "stew"\nversion = "1"\nsource = "git+https://git.example/stew?branch=main#cd34"\n'), ('uv.lock', '['),
+        ('uv.lock', '\ufeff\n'), ('uv.lock', GIT % 'source = { url = "" }'), ('npm-shrinkwrap.json', NPM % '1.0.1'), ('package-lock.json', NPM % '1.0'),
+        ('poetry.lock', (GIT % '[package.source]\ntype = "directory"\nurl = "stew"').replace('3', '4')), ('Cargo.lock', '[[package]]\nname = "soup"\nversion = "2"\n'),
+        *((x, 'x') for x in ('pdm.lock', 'Pipfile.lock', 'pylock.toml', 'pylock.dev.toml', 'stew.py.lock', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb')))],
+    *[Fixture('licences.versions', bad, _asks('stew', spec, {'node_modules/stew': {'version': version, 'resolved': at}}), READ) for bad, spec, version, at in (
+        (False, TGZ + '#x', '2.0.0', TGZ + '#x'), (True, TGZ, '2.0.1', TGZ + '#x'), (False, '1', '1', 'https://files.example/1.tgz'), (True, './stew.tgz', '1', 'file:stew.tgz'),
+        (False, 'github:home/stew#v1', '1', 'git+ssh://git@git.example/stew.git#ab12'))],
+    Fixture('licences.versions', True, _asks('tidy', '1', {'node_modules/tidy': {'version': '1.0.0', 'dependencies': {'stew': 'https://files.example/1.tgz'}},
+                                                           'node_modules/stew': {'version': '1', 'resolved': 'https://files.example/1.tgz'}}), READ),
+    *[Fixture('licences.versions', bad, _asks('leek', 'file:leek', x), READ) for bad, x in (
+        *((bad, {'node_modules/leek': {'resolved': 'leek', 'link': True}, 'leek': x}) for bad, x in ((False, {'version': '3'}), (True, {'version': '4'}), (True, {}))),
+        *((bad, {'node_modules/leek': {'resolved': 'file:leek', 'version': x}}) for bad, x in ((False, '3'), (True, '4'))), (True, {}))],
+    *[Fixture('licences.versions', bad, _locked('package-lock.json', '{"packages": {"": %s}}' % PEER % x, ('package.json', PEER % x)), READ)
+      for bad, x in ((False, 'true'), (True, 'false'))],
     Fixture('licences.versions', False, _locked('Cargo.lock', '[[package]]\nname = "ours"\nversion = "1"\n\n[[package]]\nname = "soup"\nversion = "1.0.0"\n'
                                                 'source = "registry+https://index.example"\n'), READ),
-    Fixture('licences.versions', True, Input('change', (), unread=('package-lock.json',)), READ),
-    Fixture('licences.versions', False, Input('change', (Part('old/uv.lock', UV % '1.3'),), unread=('old/yarn.lock',)), {**READ, 'exclude': ['old/**']}),
+    *[Fixture('licences.versions', True, Input('change', (), unread=(x,)), READ) for x in ('package-lock.json', 'requirements.txt')],
+    Fixture('licences.versions', False, Input('change', (Part('old/uv.lock', UV % '1.3'),), unread=('old/yarn.lock', 'old/requirements.txt', 'photo.png')), {**READ, 'exclude': ['old/**']}),
     *[Fixture('licences.versions', False, _change('requirements.txt', x), READ) for x in (
+        'left_pad.py===1.2\n', 'left_pad.py==v1.2.0\n', 'left_pad.py (==1.2)\n',
         'left_pad.py[hot] == 1.2 ; python_version > "3"\n', 'left_pad.py==1.2 --hash=x\n', 'any>=1\n', 'unheard-of\n')],
     *[Fixture('licences.versions', True, _change('requirements.txt', x), READ) for x in (
+        'left_pad.py==1.2.10\n', 'left_pad.py (==1.2,<2)\n', 'left_pad.py==1.2 ; python_version < "3"\nleft_pad.py>=1.2 ; python_version >= "3"\n',
         'left_pad.py==1.3\n', 'left_pad.py>=1.2\n', 'left_pad.py==1.*\n', 'left_pad.py==1.2,<2\n', 'old==1\n', 'left_pad.py==1.2\nleft_pad.py==1.3; python_version < "3"\n')],
     Fixture('licences.versions', True, _change('pyproject.toml', '[build-system]\nrequires = ["left-pad-py==1.3"]\n'), READ),
     *[Fixture('licences.versions', bad, _locked('uv.lock', GIT % 'source = { git = "https://git.example/stew?rev=main#ab12" }', (
         'requirements.txt', 'stew @ git+https://git.example/%s.git@feature/x\n' % x)), READ) for x, bad in (('stew', False), ('salt', True))],
-    *[Fixture('licences.versions', bad, _locked('package-lock.json', NPM.replace('"ours"', '"ours", "dependencies": {"stew": "%s"}' % x) % '1.0.0', (
-        'package.json', '{"dependencies": {"stew": "github:home/stew"}}')), READ) for x, bad in (('github:home/stew#v1', False), ('1', True))],
+    *[Fixture('licences.versions', bad, _change('pyproject.toml', POETRY % x), READ) for bad, x in (
+        (False, ('"left-pad-py==1.2"', '{source = "kitchen"}')), (True, ('"left-pad-py==1.2"', '">=1"')), (True, ('', '{source = "kitchen"}')),
+        *((False, ('', x)) for x in ('"1.2"', '"==1.2"', '{version = "1.2"}')), *((True, ('', x)) for x in ('"1.3"', '"^1.2"', '"1.2 || 1.3"')))],
+    Fixture('licences.versions', True, _change('pyproject.toml', POETRY.replace('poetry', 'kitchen') % ('', '"1.2"')), READ),
     Fixture('licences.versions', True, Input('change', (Part('uv.lock', '', before=UV % '1.2'), Part('requirements.txt', 'left_pad.py>=1\n', before='left_pad.py>=1\n'))), READ),
-    *[Fixture('licences.versions', bad, Input('change', (Part('package.json', '{', before=x),)), READ) for x, bad in (('{', True), ('{}', False))],
-    Fixture('licences.versions', False, _locked('uv.lock', UV % '1.2', ('pyproject.toml', '[project]\ndependencies = ["left-pad-py>=1"]\n')), READ),
+    *[Fixture('licences.versions', True, Input('change', (Part('package.json', '{', before=x),)), READ) for x in ('{', '{}')],
+    Fixture('licences.versions', False, Input('change', (Part('uv.lock', '', before='['),)), READ), Fixture('licences.versions', True, _change('uv.lock', ''), READ),
+    *[Fixture('licences.versions', bad, _locked(lock, UV % '1.2', (name, 'left_pad.py==1.*\nleft_pad.py==1.2,<2\n')), READ) for bad, lock, name in (
+        (False, 'uv.lock', 'requirements.txt'), (False, 'uv.lock', 'a/requirements.txt'), (False, 'a/uv.lock', 'a/b/c/requirements.txt'),
+        (True, 'a/uv.lock', 'b/requirements.txt'), (True, 'a/uv.lock', 'ab/requirements.txt'), (True, 'a/uv.lock', 'requirements.txt'))],
+    Fixture('licences.versions', False, _locked('uv.lock', UV % '1.2', ('pyproject.toml', POETRY % ('', '"1.2||1.3"'))), READ),
+    Fixture('licences.versions', False, _locked('uv.lock', UV % '1.3', ('requirements.txt', 'left_pad.py==1.4\n')), {**READ, 'own': ['left-pad-py']}),
+    *[Fixture('licences.versions', bad, _locked('uv.lock', '[[package]]\nname = "stew"\nversion = "%s"\nsource = { directory = "stew" }\n' % x, ('requirements.txt', 'stew\n')), READ)
+      for bad, x in ((False, '3'), (True, '4'))],
 ]
 
 pack = Pack('licences', (1, 0), checks, {

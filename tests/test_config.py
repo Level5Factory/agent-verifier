@@ -53,7 +53,6 @@ def test_no_configuration_and_no_suite(tmp_path, make):
     ('[{ each = "part", run = { when = { path = "menu/**" }, run = "kitchen" } }]', [('menu/soup.md', 1)]),
     ('[{ when = { event = "y" }, run = "kitchen" }]', []),
     ('[{ when = { surface = ["change"], kind = "file" }, run = "kitchen" }]', [('menu/soup.md', 1), ('notes.md', 1)]),
-    ('[{ only = "new", run = "kitchen" }]', [('menu/soup.md', 1), ('notes.md', 1)]),
     ('[{ gate = [{ at = "enforce", run = "kitchen" }, "kitchen"] }]', [('menu/soup.md', 3), ('notes.md', 3)]),
 ])
 def test_suites(make, items, expected):
@@ -92,7 +91,7 @@ def test_a_configuration_that_cannot_be_read(make, text, why):
     ('all = [{ all = [], run = "kitchen" }]', 'takes no run'),
     ('all = [{ at = "warn" }]', 'needs run'),
     ('all = [{ at = "loud", run = "kitchen" }]', 'is not a level'),
-    ('all = [{ each = "word", run = "kitchen" }]', 'each must be "part"'), ('all = [{ only = "old", run = "kitchen" }]', 'only must be "new"'),
+    ('all = [{ each = "word", run = "kitchen" }]', 'each must be "part"'),
     ('all = [{ when = {}, run = "kitchen" }]', 'is empty'),
     ('all = [{ when = { day = "Monday" }, run = "kitchen" }]', 'unknown key day'),
     ('all = [{ when = { path = [] }, run = "kitchen" }]', 'must be a string or a list'),

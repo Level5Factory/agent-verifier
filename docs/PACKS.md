@@ -17,7 +17,6 @@ settings = { words = ["NAME", "DATE"] }
 all = [
   "guidance",
   { each = "part", run = { when = { path = "**/*.md" }, run = "my-pack" } },     # the Markdown files alone
-  { only = "new", run = "records" },                                             # what main has too is left out
 ]
 
 [suite.reply]
@@ -25,8 +24,6 @@ all = ["my-pack"]
 ```
 
 `when` alone decides only whether its pack runs, and the pack then sees everything that changed. `each = "part"` around it hands over one file at a time. A check that compares files, as `guidance.losses` does, needs them together.
-
-`only = "new"` is for a pack that finds much in what is there already. It runs the pack on the files as they were too, and leaves out what it finds in both. The last line counts that. A finding in a renamed file counts as new, and so does one whose words changed, such as a number in it. It works on a change alone: with `--all`, on a push and on a message, everything counts.
 
 ```sh
 pip install ./agent-verifier ./agent-verifier/packs/guidance     # until the first release, from a clone
@@ -153,7 +150,7 @@ done
 ```
 
 - Each line of a note is "nothing found", alone or with the names of branches and tags, as in "nothing found, claude/soup, v1 too". Any other word may tell of a fault, so with it the note no longer counts.
-- A note belongs to one commit. Whatever changes the commit takes the note away, so only what is new is read again. After a rebase that changed nothing, as `git range-diff` shows, `git notes --ref=leaks/reader copy OLD NEW` is enough. Where git's setting `notes.rewriteRef` copies such notes by itself, also to a commit that says something else, no run passes.
+- A note belongs to one commit. Whatever changes the commit takes the note away, so only what is new is read again. After a rebase that changed nothing, as `git range-diff` shows, `git notes --ref=leaks/reader copy OLD NEW` is enough. Git can copy such notes by itself, also to a commit that says something else: no run passes while the setting `notes.rewriteRef` or the variable `GIT_NOTES_REWRITE_REF` says so.
 - The name of a branch or tag goes out too, so the note on its last commit has to name it. A tag with a message is an object of its own, so it needs its own note: `git notes --ref=leaks/reader add -m "nothing found, v1 too" v1`.
 - A text goes by its own id: `git notes --ref=leaks/reader add -m "nothing found" "$(git hash-object draft.md)"`, then `verify run going-out --message draft.md`. Where the file has the line ends of Windows, the finding names the id to use.
 - In a `gate` nobody is asked to read what the first pack refuses anyway.
@@ -172,8 +169,11 @@ soup = { licence = "MIT", version = "1.2.0" }
 salt = { licence = "MIT", version = "*" }
 ```
 
-- The version in use is the one in `uv.lock`, `poetry.lock`, `Cargo.lock` or `package-lock.json`, or a pin such as `soup==1.2.0` in a Python manifest. Another kind of lock file is refused, as nothing here reads it.
-- A package that comes from a git repository goes by the address in the lock file, and its version is the commit.
+- The version in use is the one in `uv.lock`, `poetry.lock`, `Cargo.lock`, `package-lock.json` or `npm-shrinkwrap.json`, or a pin in a Python manifest: `soup==1.2.0`, or in Poetry's own tables also `soup = "1.2.0"`. Without a lock file, a manifest that asks for the package more than once has to pin it each time.
+- A lock file counts for the manifests in its own folder and in those below it. One that covers a project outside its folder does not count for that one.
+- These lock files are refused, as nothing here reads them: `pdm.lock`, `Pipfile.lock`, `pylock.toml`, `pylock.*.toml`, `*.py.lock`, `yarn.lock`, `pnpm-lock.yaml`, `bun.lock` and `bun.lockb`. No other kind is noticed.
+- A package that comes from a git repository or another address goes by the address in the lock file. The version of one from git is the commit. An address in a manifest that names its commit or its file is recorded with `version = "*"`, as another commit or file is another address.
+- A folder in the repository that is a package too is compared only if `packages` names it.
 - `"*"` stands for any version. A library that takes a range of versions and keeps no lock file has to say so.
 
 **How many tests were skipped.** A run of tests can be green although most of them were skipped. `test-reports` counts them in the report that the test runner writes:
@@ -199,7 +199,7 @@ A check that is told nothing to look for never passes for one that looked:
 - A run ends as "could not check" when `disclosure` has no list of private terms, when `by` names no reader for `readings`, when `guidance` finds no file named as `documents` says and `records` none that it can read, and when `plans` has no `files`, a pattern that matches none, documents in which no row is a goal, or a plan with no goals at all. For such a plan, name `plans.needs` and `plans.issues` in the suite.
 
 Known limits:
-- `licences` reads no licence itself. It holds a project to the licences that someone read and wrote down, and it notices a new version only with `versions`. It reads the manifests that the top of its module names, and no other kind. In `pyproject.toml` it reads the standard tables, the files that setuptools takes a list from, and each list or table under `tool` whose name ends in `dependencies`, as those of poetry, pdm, uv and hatch do, but none for constraints. It sees what a dependency itself depends on only with `versions`, in a lock file. No manifest tells the version of a module that is imported and named nowhere, so nothing asks again for that one. A package that is taken from an address, such as a git repository, is judged by that address, so `packages` has to name it so. Any other name stands for the package of that name on the usual index: `licences` does not see an option or another file that says otherwise, such as `--index-url`, `.npmrc` or a catalogue of pnpm. It also does not look at a constraint file (`-c`), which installs nothing, though it can change where a package comes from.
+- `licences` reads no licence itself. It holds a project to the licences that someone read and wrote down, and it notices a new version only with `versions`. It reads the manifests that the top of its module names, and no other kind. In `pyproject.toml` it reads the standard tables, the files that setuptools takes a list from, and each list or table under `tool` whose name ends in `dependencies`, as those of poetry, pdm, uv and hatch do, but none for constraints. It sees what a dependency itself depends on only with `versions`, in a lock file. Where npm's `overrides` send a package to a file at another address, only `licences.dependencies` tells you, so do not run `licences.versions` alone. No manifest tells the version of a module that is imported and named nowhere, so nothing asks again for that one. A package that is taken from an address, such as a git repository, is judged by that address, so `packages` has to name it so. Any other name stands for the package of that name on the usual index: `licences` does not see an option or another file that says otherwise, such as `--index-url`, `.npmrc` or a catalogue of pnpm. It also does not look at a constraint file (`-c`), which installs nothing, though it can change where a package comes from.
 - `licences.imports` reads import statements only. It takes a module for the project's own when Python could find it from a folder above the file that imports it, or from the folders that `roots` names there. It cannot see into a link or a submodule of the module's name, and takes it for the project's own too. It reads a file with Python's own parser, which is slow on a name of many thousand parts (`a.a.a.` and so on), and nothing here limits that.
 - `plans` holds each plan on its own, so keep a plan in one file. Two that divide the goals of one document between them are each told of the goals that the other covers.
 - `records.totals` knows lines such as "12 tests: 9 passed, 1 failed, 2 skipped". It leaves a line alone that goes on with a part of a kind it does not know. Neither `totals` nor `series` tells you that its pattern fits no line.
@@ -207,4 +207,4 @@ Known limits:
 - `disclosure` finds the terms it is given, and cannot see that a text resembles something private. On a change it leaves a file that is no text to the run, which names it. On a push it searches each one and warns that a term can be missed, as in a picture or an archive. It refuses the few that nobody could read. `seen` names those that somebody has looked at. It hides the name of a file or a branch in which it finds a term, in all that the command prints. A file that had such a name before the change is not found, so another check may name it. An issue or a comment that was edited keeps its old text where it is hosted. Nothing here looks there, so give such a text to `--message`.
 - `git-safety` runs in the clone that pushes, so whoever skips the hook skips the check. It does not read an agent's shell commands yet (V6).
 - `readings` sees that a note is there, and not who left it or how well they read. `verify decide` looks for no notes, so `readings` ends there as "could not check": leave it out of the suites for an agent's messages.
-- `test-reports` counts what the runner calls skipped. pytest also counts a test there that was expected to fail, and names no test that a filter such as `-k` left out, so `least` is what tells you of those. A failed test is no finding, because the runner itself fails on it.
+- `test-reports` counts what the runner calls skipped. pytest also counts a test there that was expected to fail, or of which a part was skipped. It names no test that a filter such as `-k` left out, so `least` is what tells you of those. A test in the list counts once, whatever number of tests the report gives; that number counts only where the report lists none. A failed test is no finding, because the runner itself fails on it.

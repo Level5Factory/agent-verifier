@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 
-from agent_verifier import ASK, ENFORCE, SHADOW, WARN, Check, Finding, Input, Part, Report, all_, at, compile_plan, each, empty, first, gate, new, when
+from agent_verifier import ASK, ENFORCE, SHADOW, WARN, Check, Finding, Input, Part, Report, all_, at, compile_plan, each, empty, first, gate, when
 from agent_verifier.compose import All, as_written, normal, over
 
 CHANGE = frozenset({'change'})
@@ -224,48 +224,6 @@ def test_a_check_that_compares_parts_does_not_pass_a_push_in_pieces():
     for a in (both, gate(both, LEAVES[0]), first(both, LEAVES[0]), at(ASK, both), each(lambda i: [Input(i.surface, i.parts)], both)):
         assert [f.rule for f in over(a, [whole]).findings if f.rule == 't.both'] and over(a, pieces).outcome() == 'unchecked'
     assert over(when(names('f7'), both), pieces).outcome() == 'pass'
-
-
-def lines(name, word):
-    return Check(name, lambda i: [Finding(name, p.name, 'has ' + word, line=n) for p in i.parts for n, x in enumerate(p.text.split('\n'), 1) if word in x], CHANGE)
-
-
-def test_only_what_a_change_adds_is_new():
-    check = lines('t.salt', 'salt')
-    for before, text, found in ((None, 'salt', [1]), ('salt', 'salt', []), ('salt', 'x\nsalt', []), ('salt', 'salt\nsalt', [2]), ('salt x', 'salt y\nsalt x', [1]),
-                                ('salt x', 'salt y', []), ('salt\nsalt', 'salt', []), ('x', 'x\nsalt', [2]), ('a salt\nb salt', 'b salt\nc salt\nd salt', [3])):
-        change = Input('change', (Part('f', text, before=before),), tree=frozenset({'f'}))
-        report = compile_plan(new(check))(change)
-        assert [f.line for f in report.findings] == found, (before, text)
-        assert report.known == len(compile_plan(check)(change).findings) - len(found) and report.ran == 1
-
-
-def test_nothing_is_new_where_nothing_changed_and_all_is_where_nothing_was():
-    r = random.Random(13)
-    for _ in range(300):
-        a, i = suite(r), change(r)
-        same_as_before = replace(i, parts=tuple(replace(p, before=p.text) for p in i.parts))
-        assert compile_plan(new(a))(same_as_before).findings == [] and seen(new(a), i) == seen(a, i) and normal(new(new(a))) == normal(new(a))
-        assert seen(new(a), same_as_before)[1] == seen(a, i)[1]                  # what could not check is no pass, now or before
-
-
-def test_what_was_there_before_is_judged_among_what_was_there_before():
-    def alone(i):
-        return [Finding('t.alone', p.name, 'has no twin') for p in i.parts if p.text and p.name + '.twin' not in i.tree]
-    check = new(Check('t.alone', alone, CHANGE))
-    kept, gone, came = Part('a', 'x', before='y'), Part('a.twin', '', before='z'), Part('a.twin', 'x')
-    assert [f.where for f in compile_plan(check)(Input('change', (kept, gone), tree=frozenset({'a'}))).findings] == ['a']          # its twin was deleted
-    assert compile_plan(check)(Input('change', (kept,), tree=frozenset({'a'}))).findings == []                                     # it never had one
-    assert [f.where for f in compile_plan(check)(Input('change', (kept, came), tree=frozenset({'a', 'a.twin'}))).findings] == ['a.twin']
-
-
-def test_a_check_that_could_not_look_at_the_base_leaves_nothing_out():
-    def run(i):
-        if any(p.text == 'broken' for p in i.parts):
-            raise ValueError('broken')
-        return [Finding('t.x', p.name, 'x') for p in i.parts]
-    report = compile_plan(new(Check('t.x', run, CHANGE)))(Input('change', (Part('f', 'x', before='broken'),), tree=frozenset({'f'})))
-    assert len(report.findings) == 1 and report.errors == [] and report.known == 0
 
 
 def test_a_check_is_for_another_kind_of_input_only_if_it_reads_none():

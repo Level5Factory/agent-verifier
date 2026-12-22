@@ -99,11 +99,10 @@ def test_what_is_left_out_is_counted():
 def test_the_words_of_a_short_text():
     folder = 'folder/' * 60
     report = Report([Finding('shop.x', x, 'odd', fix, level=WARN) for x, fix in ((folder + 'one.md', ''), ('f', 'mend'), ('g', 'mend'))],
-                    ran=1, skipped=2, other=3, known=4)
+                    ran=1, skipped=2, other=3)
     assert as_text(report).split('\n') == [
         folder[:100] + '...' + (folder + 'one.md')[-100:] + ': warn: odd [shop.x]', 'f: warn: odd [shop.x]', 'g: warn: odd [shop.x]',
-        '    fix for these 2: mend', 'pass: checks ran 1 time(s), 3 finding(s), 2 skipped by a guard or a gate, 3 for another kind of input, '
-        '4 finding(s) that were there before']
+        '    fix for these 2: mend', 'pass: checks ran 1 time(s), 3 finding(s), 2 skipped by a guard or a gate, 3 for another kind of input']
     wide = as_text(Report([Finding('shop.x', 'f', '\u6642' * 200, level=WARN)] * 90), encoding='cp1252')
     assert len(wide) < HARNESS and '\\u6642' in wide
 

@@ -117,13 +117,13 @@ UNITS = ['1,', '(', '[a', '](<', '](a(', '[a]: ', '9', '[', '](', '](x', '```a\n
 # Signs that go on for long after a beginning that some check looks for: what is before them, the sign, what is after them.
 LONG = [(before, sign, after) for before, after in (
             (TAG + ' MIT', 'x'), (TAG + ' (', ')'), ('from ', ''), ('from a.', 'x'), ('import a', ''), ('print "x"\nimport ', '('),
-            ('12 tests: 9 passed', 'x'), ('[a](', 'x'), ('[a](<', 'x'), ('[a]: ', 'x'), ('`', ''), ('```', '`'), ('- ', 'x'), ('-r ', 'x'))
+            ('12 tests: 9 passed', 'x'), ('[a](', 'x'), ('[a](<', 'x'), ('[a]: ', 'x'), ('`', ''), ('```', '`'), ('- ', 'x'), ('-r ', 'x'), ('soup', 'x'), ('soup==1', ' x'))
         for sign in (' ', 'a', '1', '(', '*', '-', '`', '\\')]
 
 
 @pytest.mark.parametrize('name', ['AGENTS.md', 'a.py', 'requirements.txt'])
 def test_no_text_takes_long(name):
-    given = {'disclosure': {'terms': ['blue heron'], 'required': False}, 'records': {'documents': ['**']}, 'guidance': {}, 'licences': {}}
+    given = {'disclosure': {'terms': ['blue heron'], 'required': False}, 'records': {'documents': ['**']}, 'guidance': {}, 'licences': {'versions': True}}
     plan = compile_plan(all_(*(c for pack, s in given.items() for c in ext.checks_of(ext.find(pack, folder(pack)), s))))
     for before, unit, after in [('', x, '') for x in UNITS] + LONG:
         start = time.perf_counter()
@@ -141,6 +141,7 @@ def test_many_findings_take_no_long_time():
             ('plans', {'files': ['plan.json']}, Part('plan.json', json.dumps(plan, indent=1)), 3 * n + n // 2 + 2),
             ('records', {'documents': ['a.md']}, Part('a.md', text), n - 3),
             ('licences', {}, Part('requirements.txt', '\n'.join('soup-%d' % i for i in range(n))), n),
+            ('licences', {'versions': True}, Part('package-lock.json', json.dumps({'packages': {'node_modules/soup-%d' % i: {'version': '1'} for i in range(n)}})), n),
             ('guidance', {}, Part('AGENTS.md', 'Water them.', before=before), 101)):
         start = time.perf_counter()
         report = compile_plan(all_(*ext.checks_of(ext.find(name, folder(name)), settings)))(
@@ -198,8 +199,8 @@ def test_an_expression_of_licences(expression, answer):
     ('pyproject.toml', '[build-system]\nrequires = ["a"]\n[project]\ndependencies = ["b"]\noptional-dependencies.x = ["c"]\n[dependency-groups]\n'
      'd = ["d", {include-group = "e"}]\ne = [{include-group = "f"}]\n[tool.pdm.dev-dependencies]\nx = ["g"]\n', ['a', 'b', 'c', 'g', 'd']),
     ('pyproject.toml', '[tool.hatch.envs.x]\nextra-dependencies = ["a"]\noverrides.env.CI.dependencies = [{value = "b", if = ["1"]}]\n[tool.hatch.build]\n'
-     'hooks.custom.dependencies = ["c"]\n[[tool.x.y]]\ndependencies = ["d"]\n[tool.hatch.build.targets.wheel]\nrequire-runtime-dependencies = true\n',
-     ['a', 'b', 'c', 'd'])])
+     'hooks.custom.dependencies = ["c"]\n[[tool.x.y]]\ndependencies = ["d"]\n[tool.hatch.build.targets.wheel]\nrequire-runtime-dependencies = true\n[tool.z.dependencies]\n"@e/f" = "1"\n',
+     ['a', 'b', 'c', 'd', '@e/f'])])
 def test_what_a_dependency_is_judged_as(name, text, names):
     assert ext.find('licences', folder('licences')).checks.__globals__['reader'](name)(text) == names
 
@@ -213,13 +214,16 @@ def test_what_a_dependency_is_judged_as(name, text, names):
      '[[package]]\nname = "c"\nversion = "3"\n[package.source]\ntype = "git"\nurl = "https://c"\nreference = "main"\nresolved_reference = "93f5"\n'
      '[[package]]\nname = "d"\nversion = "4"\n[package.source]\ntype = "url"\nurl = "https://d.whl"\n[[package]]\nname = "e"\nversion = "5"\n[package.source]\ntype = "file"\nurl = "e.whl"\n'
      '[[package]]\nname = "ours"\nversion = "1"\n[package.source]\ntype = "directory"\nurl = "."\n',
-     [('a', '1', 'a'), ('b', '2', 'b'), ('https://c', '93f5', 'c'), ('https://d.whl', '4', 'd'), ('e', '5', 'e')]),
+     [('a', '1', 'a'), ('b', '2', 'b'), ('https://c', '93f5', 'c'), ('https://d.whl', '4', 'd'), ('e', '5', 'e'), ('ours', '1', '')]),
     ('Cargo.lock', '[[package]]\nname = "ours"\nversion = "1"\n[[package]]\nname = "a"\nversion = "2"\nsource = "registry+https://x"\n'
-     '[[package]]\nname = "b"\nversion = "3"\nsource = "git+https://b?branch=x#93f5"\n', [('cargo:a', '2', 'cargo:a'), ('https://b', '93f5', 'cargo:b')]),
+     '[[package]]\nname = "b"\nversion = "3"\nsource = "git+https://b?branch=x#93f5"\n', [('cargo:ours', '1', ''), ('cargo:a', '2', 'cargo:a'), ('https://b', '93f5', 'cargo:b')]),
     ('package-lock.json', json.dumps({'packages': {
-        '': {'name': 'ours', 'version': '1'}, 'node_modules/@a/b': {'version': '2'}, 'node_modules/c/node_modules/@a/b': {'version': '3'}, 'node_modules/d': {'name': 'e', 'version': '4'},
-        'tools/f': {'version': '5'}, 'node_modules/f': {'resolved': 'tools/f', 'link': True}, 'node_modules/g': {'version': '6', 'resolved': 'git+ssh://git@h/g.git#93f5'}}}),
-     [('npm:@a/b', '2', 'npm:@a/b'), ('npm:@a/b', '3', 'npm:@a/b'), ('npm:e', '4', 'npm:e'), ('git+ssh://git@h/g.git', '93f5', 'npm:g')])])
+        '': {'name': 'ours', 'version': '1'}, 'node_modules/@a/b': {'version': '2'}, 'node_modules/c/node_modules/@a/b': {'version': '3'}, 'node_modules/d': {'name': 'e', 'version': '4', 'peerDependencies': {'m': '1'}, 'peerDependenciesMeta': {'m': {'optional': True}}},
+        'tools/f/node_modules/i': {'resolved': 'git://i#a1'}, 'tools/f': {'version': '5', 'dependencies': {'g': 'github:h/g', 'i': 'h/i', 'j': 'h/j'},
+                                                                              'peerDependencies': {'k': '1', 'l': '1'}, 'peerDependenciesMeta': dict.fromkeys('kl', {'optional': True})},
+        'node_modules/k': {'resolved': 'k', 'link': True}, 'node_modules/f': {'resolved': 'tools/f', 'link': True}, 'node_modules/g': {'version': '6', 'resolved': 'git+ssh://git@h/g.git#93f5'}}}),
+     [('npm:@a/b', '2', 'npm:@a/b'), ('npm:@a/b', '3', 'npm:@a/b'), ('npm:e', '4', 'npm:e'), ('git://i', 'a1', 'git://i'), ('npm:f', '5', ''),
+      ('git+ssh://git@h/g.git', '93f5', 'git+ssh://git@h/g.git'), ('', '', 'github:h/g'), ('', '', 'github:h/i'), ('', '', 'npm:l')])])
 def test_what_a_lock_file_holds(name, text, held):
     assert list(ext.find('licences', folder('licences')).checks.__globals__['LOCKS'][name](text)) == held
 
@@ -229,12 +233,14 @@ def test_a_new_version_asks_for_its_licence_again():
         settings = {'versions': True, 'packages': {'soup': record}}
         checks = [c for c in ext.checks_of(ext.find('licences', folder('licences')), settings) if c.name == 'licences.versions']
         lock = Part('app/uv.lock', '[[package]]\nname = "soup"\nversion = "%s"\n' % version)     # it comes though the change leaves it alone
-        assert matches(lock.name, checks[0].needs) and matches('uv.lock', checks[0].needs)
-        return [f.why for f in compile_plan(*checks)(Input('change', (Part('pyproject.toml', '[project]\ndependencies = ["soup>=1"]'),), still=(lock,) if version else ())).findings]
+        assert all(matches(x, checks[0].needs) for x in (lock.name, 'uv.lock', 'pylock.dev.toml', 'app/soup.py.lock'))
+        return [f.why for f in compile_plan(*checks)(Input('change', (Part('app/pyproject.toml', '[project]\ndependencies = ["soup>=1"]'),), still=(lock,) if version else ())).findings]
     read = {'licence': 'MIT', 'version': ['1.2', '1.1']}
-    assert found(read, '1.2') == found({'licence': 'MIT', 'version': '*'}, '7') == found({'licence': 'MIT', 'version': '*'}, None) == []
+    assert found(read, '1.2') == found(read, 'v1.1.0') == found({'licence': 'MIT', 'version': 'v1.2.0'}, '1.2') == []
+    assert found({'licence': 'MIT', 'version': '*'}, '7') == found({'licence': 'MIT', 'version': '*'}, None) == []
     assert found(read, '1.3') == ['soup 1.3 is in use, and its licence was read at 1.1, 1.2']
     assert found('MIT', '1.3') == ['soup 1.3 is in use, and its licence was read for no version']
+    assert found({'licence': 'MIT', 'version': '1.2+hot'}, '1.2+hot.0') == ['soup 1.2+hot.0 is in use, and its licence was read at 1.2+hot']
     assert found(read, None) == ['no lock file and no pin says which version of soup is in use']
     assert found({'licence': 'MIT'}, '1.3') and found({'licence': 'GPL-3.0-only', 'version': '1.3'}, '1.3') == ['soup is under GPL-3.0-only, which is not allowed']
 
@@ -489,9 +495,13 @@ def test_a_tag_with_a_message_is_read_by_itself(read, capsys, monkeypatch):
     assert push(read, capsys, monkeypatch, ref=ref)[0] == 0
 
 
-@pytest.mark.parametrize('copied, code', [('refs/notes/two/b', 2), ('refs/notes/*', 2), ('refs/notes/others', 1), ('refs/notes/two', 1)])
-def test_no_note_counts_that_git_can_have_copied(read, capsys, monkeypatch, copied, code):
-    read('config', 'notes.rewriteRef', copied)
+@pytest.mark.parametrize('copied, variable, code', [
+    (['refs/notes/two/b'], '', 2), (['refs/notes/one', 'refs/notes/others'], '', 2), (['refs/notes/[^x]*/b'], '', 2), (['refs/notes/others'], '', 1), (['refs/notes/two'], '', 1),
+    (['*'], '', 1), ([], '*', 2), ([], 'refs/notes/others:notes/*', 2), ([], 'refs/notes/others', 1)])
+def test_no_note_counts_that_git_can_have_copied(read, capsys, monkeypatch, copied, variable, code):
+    monkeypatch.setenv('GIT_NOTES_REWRITE_REF', variable)
+    for x in copied:
+        read('config', '--add', 'notes.rewriteRef', x)
     for name in ('one', 'two/b'):
         for at in ('HEAD', 'HEAD~1'):
             read.note(name, at)
@@ -581,7 +591,7 @@ def test_what_is_no_test_report_is_never_a_pass(tmp_path, capsys):
     assert cli.main(run) == 0
     bomb = '<!DOCTYPE x [<!ENTITY a "aaaaaaaaaa">%s]><testsuite><testcase name="&j;"/></testsuite>' % ''.join(
         '<!ENTITY %s "%s">' % (chr(98 + n), '&%s;' % chr(97 + n) * 10) for n in range(9))
-    for text in ('12 passed', '<html><testcase/></html>', '<testsuite><testcase name="soup"/>', '<testsuite tests="many"/>', bomb):
+    for text in ('12 passed', '<html><testcase/></html>', '<testsuite><testcase name="soup"/>', '<testsuite tests="many"/>', '<testsuite tests="1" skipped="-3"/>', bomb):
         bad.write_text(text)
         assert cli.main([*run, str(bad)]) == 3, text
         assert 'bad.xml cannot be read as a test report' in capsys.readouterr().out

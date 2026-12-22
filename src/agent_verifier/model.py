@@ -115,14 +115,13 @@ class Finding:
 @dataclass(slots=True)
 class Report:
     """What a suite found. `errors` names each check that could not finish: such a run is never a pass. `ran` counts
-    each time that a check looked at an input (under `each`, once for a part), `skipped` the checks that a guard or a gate kept from it, `other` the ones
-    that read other kinds of input, and `known` the findings that `new` left out."""
+    each time that a check looked at an input (under `each`, once for a part), `skipped` the checks that a guard or a gate kept from it, and `other` the ones
+    that read other kinds of input."""
     findings: list[Finding] = field(default_factory=list)
     errors: list[tuple[str, str]] = field(default_factory=list)
     ran: int = 0
     skipped: int = 0
     other: int = 0
-    known: int = 0
 
     def blocks(self, level=ENFORCE):
         return any(f.level >= level for f in self.findings)

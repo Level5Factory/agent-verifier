@@ -19,5 +19,4 @@ Versions follow [Semantic Versioning](https://semver.org). While the version is 
 - `disclosure` looks through all that a push sends, reads its private terms from plain lists, and holds commits to the names and time zones that a list allows. A regular expression among the terms now starts with `re:`. A finding can name what the command must not print (`hides`).
 - The pack `readings`: a push waits until each reader that a team names has left a note of git on each commit. No run passes where git copies such notes to changed commits by itself. A check of any pack can see the notes that it names.
 - `licences` can ask for the version at which each licence was read (`versions`), and then reads lock files too.
-- The combinator `new`, in `verifier.toml` as `only = "new"`, leaves out the findings that a change found in place.
 - The pack `test-reports`: a report of tests shows no more skipped tests, and no fewer that ran, than a team allows.
