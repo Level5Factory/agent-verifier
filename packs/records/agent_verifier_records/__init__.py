@@ -1,0 +1,98 @@
+"""The pack `records`: what a file records, and can be worked out again, is worked out again rather than trusted.
+
+  records.totals      a recorded total is the sum of the parts written beside it
+  records.numbering   a numbered series runs 1, 2, 3 with no gap and no number used twice
+  records.copies      a file that is copied into another is there word for word"""
+import re
+
+from agent_verifier import ENFORCE, WARN, Check, Finding, Fixture, Input, Pack, Part
+from agent_verifier.match import matches
+
+N = r'(\d[\d,]*)'
+TOTALS = [
+    r'(?i)(?P<total>\d[\d,]*) (?:checks|tests|cases)\s*[:,(—–-]+\s*' + N + r' pass(?:ed)?(?:, ' + N + r' warn(?:ings?|ed)?)?, '
+    + N + r' fail(?:ed|ures?)?(?:, ' + N + r' skip(?:ped)?)?\b',
+]
+
+
+def number(text):
+    return int(text.replace(',', ''))
+
+
+def checks(s):
+    totals_ = [re.compile(x) for x in s['totals']]
+    series = [re.compile(x, re.M) for x in s['series']]
+    if any('total' not in x.groupindex or x.groups < 2 for x in totals_):
+        raise ValueError('each pattern of `totals` needs a group named total, and a group for each part')
+    if any(x.groups != 1 for x in series):
+        raise ValueError('each pattern of `series` needs one group, the number')
+    if not all(isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) for y in x) for x in s['copies']):
+        raise ValueError('each entry of `copies` is a pair: the source, and the file that holds a copy')
+
+    def documents(i):
+        return [p for p in i.parts if p.kind == 'message' or p.kind == 'file' and matches(p.name, s['documents'])]
+
+    def totals(i):
+        for p in documents(i):
+            for pattern in totals_:
+                for m in pattern.finditer(p.text):
+                    total = m.start('total')
+                    parts = [number(x) for n, x in enumerate(m.groups(), 1) if x and m.start(n) != total]
+                    if sum(parts) != number(m.group('total')):
+                        yield Finding('records.totals', p.name, '%s is not the sum of its parts, which is %d: "%s"' % (
+                            m.group('total'), sum(parts), m.group(0)), 'count again, and record what was counted',
+                            p.text.count('\n', 0, m.start()) + 1)
+
+    def numbering(i):
+        for p in documents(i):
+            for pattern in series:
+                last = 0
+                for m in pattern.finditer(p.text):
+                    n = number(m.group(1))
+                    if n != last + 1:
+                        yield Finding('records.numbering', p.name, '%s comes after %s' % (
+                            m.group(0).strip(), last or 'nothing, so the series does not start at 1'),
+                            'number the series without a gap', p.text.count('\n', 0, m.start()) + 1)
+                    last = n
+
+    def copies(i):
+        have = {p.name: p.text for p in i.parts if p.kind == 'file'}
+        for source, holder in s['copies']:
+            for name in (source, holder):
+                if name not in have:
+                    yield Finding('records.copies', name, 'this file of a pair of copies is missing or unreadable')
+            if source in have and holder in have and have[source].strip() not in have[holder]:
+                yield Finding('records.copies', holder, 'the copy of %s differs from it' % source,
+                              'change %s, and copy it again' % source)
+
+    change = frozenset({'change'})
+    return [Check('records.totals', totals, frozenset({'change', 'message'}), ENFORCE),
+            Check('records.numbering', numbering, frozenset({'change', 'message'}), WARN),
+            Check('records.copies', copies, change, ENFORCE, 'textual', tuple(x for pair in s['copies'] for x in pair))]
+
+
+def _doc(text, *more):
+    return Input('change', (Part('log.md', text), *more))
+
+
+LOAVES, PAIR = {'series': [r'^Loaf (\d+):']}, {'copies': [['bread.txt', 'log.md']]}
+BREAD = Part('bread.txt', 'Flour, water, salt.\n')
+FIXTURES = [
+    Fixture('records.totals', True, _doc('Result: 12 tests: 9 passed, 1 failed')),
+    Fixture('records.totals', True, Input('message', (Part('reply', '1,200 checks — 1,199 PASS, 2 WARN, 0 FAIL', 'message'),))),
+    Fixture('records.totals', False, _doc('1,200 checks — 1,198 PASS, 2 WARN, 0 FAIL\n12 tests: 9 passed, 1 failed, 2 skipped\n')),
+    Fixture('records.numbering', True, _doc('Loaf 1: rye\nLoaf 3: oat\n'), LOAVES),
+    Fixture('records.numbering', True, _doc('Loaf 1: rye\nLoaf 1: oat\n'), LOAVES),
+    Fixture('records.numbering', True, _doc('Loaf 2: rye\n'), LOAVES),
+    Fixture('records.numbering', False, _doc('Loaf 1: rye\nLoaf 2: oat\n'), LOAVES),
+    Fixture('records.copies', True, _doc('# Bread\nFlour, water.\n', BREAD), PAIR),
+    Fixture('records.copies', True, _doc('# Bread\n'), PAIR),
+    Fixture('records.copies', False, _doc('# Bread\n\nFlour, water, salt.\n\nBake.\n', BREAD), PAIR),
+]
+
+pack = Pack('records', (1, 0), checks, {
+    'documents': ['**/*.md'],           # where totals and series are looked for
+    'totals': TOTALS,                   # patterns with a group named total, and a group for each part
+    'series': [],                       # patterns whose one group is the number: '^### Decision (\d+)'
+    'copies': [],                       # pairs: ["tools/build.sh", "docs/MANUAL.md"]
+}, FIXTURES)

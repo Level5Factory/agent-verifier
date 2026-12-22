@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-verifier-records"
+version = "0.1.0a1"
+description = "An agent-verifier pack: recorded totals, numbering and copies are recomputed rather than trusted."
+requires-python = ">=3.11"
+license = "MIT OR Apache-2.0"
+dependencies = ["agent-verifier>=0.1.0a1"]
+
+[project.entry-points."agent_verifier.packs"]
+records = "agent_verifier_records:pack"
+
+[tool.setuptools]
+packages = ["agent_verifier_records"]
