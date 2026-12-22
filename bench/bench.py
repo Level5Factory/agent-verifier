@@ -1,0 +1,167 @@
+"""The benchmarks, and the gate that holds them to the architecture's bounds.
+
+    python3 bench/bench.py            measure, print a table, and exit 1 when a bound is broken
+
+A time is the 99th percentile over many runs in one process on one core, after the suite is compiled. Two costs of
+flexibility are held too: a nested suite against the same checks written flat, and the start of the command with every
+pack here installed against the start with none."""
+import json
+import os
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'src'))
+
+from agent_verifier import Input, Part, all_, compile_plan, ext, when  # noqa: E402
+
+PACKS = sorted(x for x in os.listdir(os.path.join(ROOT, 'packs')) if os.path.isfile(os.path.join(ROOT, 'packs', x, 'pyproject.toml')))
+MESSAGE_MS, CALL_MS = 50, 10                    # the architecture's bounds, at the 99th percentile
+NESTED, START = 1.25, 1.25                      # how much slower than the plain case, measuring error included
+
+SENTENCE = 'The order of table %d ships on Monday, and [the notes](docs/notes-%d.md) say who packs it. '
+
+
+def text(size, line=6):
+    """Plain prose of about `size` bytes, in paragraphs of `line` sentences."""
+    out, n = [], 0
+    while sum(map(len, out)) < size:
+        out.append(''.join(SENTENCE % (n + k, n + k) for k in range(line)) + '\n\n')
+        n += line
+    return ''.join(out)[:size]
+
+
+def checks(name, **settings):
+    folder = os.path.join(ROOT, 'packs', name, 'agent_verifier_' + name.replace('-', '_'))
+    return ext.checks_of(ext.find(name, folder), settings)
+
+
+TERMS = {'terms': ['blue heron %d' % n for n in range(180)] + [r'\bproject[- ]%d\b' % n for n in range(20)]}
+
+
+def workloads():
+    """name -> (suite, input, bound in milliseconds)"""
+    message = all_(*checks('disclosure', **TERMS), *checks('records'))
+    change = all_(*checks('disclosure', **TERMS), *checks('records'), *checks('guidance'), *checks('licences'))
+    small = text(2_000)
+    return {
+        'a message of 20 KB': (message, Input('message', (Part('reply', text(20_000), 'message'),)), MESSAGE_MS),
+        'a message of 2 KB': (message, Input('message', (Part('reply', small, 'message'),)), CALL_MS),
+        'a message of 20 KB of numbers': (message, Input('message', (Part('reply', '1,234,' * 3_400, 'message'),)), MESSAGE_MS),
+        'one file of 2 KB written': (change, Input('change', (Part('AGENTS.md', small),), tree=frozenset(['AGENTS.md'])),
+                                     CALL_MS),
+        'one module of 2 KB written': (change, Input('change', (Part('src/a.py', 'import json\n\nX = """%s"""\n' % small),),
+                                                     tree=frozenset(['src/a.py', 'AGENTS.md'])), CALL_MS),
+    }
+
+
+def times(suite, i, runs=400):
+    """The time of each run in milliseconds, after a few that warm up."""
+    plan, out = compile_plan(suite), []
+    for n in range(runs + 20):
+        start = time.perf_counter()
+        report = plan(i)
+        out.append((time.perf_counter() - start) * 1000)
+        assert report.ran and not report.errors, report
+    return sorted(out[20:])
+
+
+def p99(values):
+    return values[max(0, -(-len(values) * 99 // 100) - 1)]
+
+
+def nested(suite):
+    """The same checks as deep as they go: each in its own guard and its own `all_`."""
+    out = all_()
+    for c in suite.items:
+        out = all_(when(lambda i: True, all_(all_(), c)), out)
+    return out
+
+
+def flat(suite):
+    return all_(*(when(lambda i: True, c) for c in suite.items))
+
+
+# The peak is read from /proc where there is one: getrusage starts from the peak of the process that made this one.
+PROBE = '''import json, os, resource, sys, time
+start = time.perf_counter()
+from agent_verifier import cli
+cli.main(["--root", sys.argv[1], "run", "any"])
+took = (time.perf_counter() - start) * 1000
+peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+if os.path.exists("/proc/self/status"):
+    with open("/proc/self/status") as f:
+        peak = next(int(line.split()[1]) for line in f if line.startswith("VmHWM:"))
+print(json.dumps([took, peak / 1024,
+                  sorted(m for m in sys.modules if m.startswith("agent_verifier_"))]))'''
+
+
+def install(folder, packs):
+    """A folder that holds these packs as pip would leave them."""
+    for name in packs:
+        module = 'agent_verifier_' + name.replace('-', '_')
+        info = os.path.join(folder, module + '-0.dist-info')
+        os.makedirs(info)
+        os.symlink(os.path.join(ROOT, 'packs', name, module), os.path.join(folder, module))
+        with open(os.path.join(info, 'METADATA'), 'w') as f:
+            f.write('Metadata-Version: 2.1\nName: agent-verifier-%s\nVersion: 0\n' % name)
+        with open(os.path.join(info, 'entry_points.txt'), 'w') as f:
+            f.write('[agent_verifier.packs]\n%s = %s:pack\n' % (name, module))
+    return folder
+
+
+def start(site, root, probe=PROBE):
+    """One start of the command in a process of its own: its time in ms, its memory in MB, and the packs' modules loaded."""
+    env = {**os.environ, 'PYTHONPATH': os.pathsep.join([os.path.join(ROOT, 'src'), site])}
+    r = subprocess.run([sys.executable, '-c', probe, root], env=env, capture_output=True, text=True, check=True)
+    return json.loads(r.stdout.splitlines()[-1])
+
+
+def starts(folder, runs=40):
+    """The least time and memory of a start with no pack installed and with every pack, by turns, and the modules loaded
+    with every pack. What else the machine does only adds to a time, so the least is the nearest to the true cost."""
+    with open(os.path.join(folder, 'verifier.toml'), 'w'):
+        pass
+    sites = [install(os.path.join(folder, 'none'), []), install(os.path.join(folder, 'every'), PACKS)]
+    got = [[start(site, folder) for site in sites] for _ in range(runs)]
+    return *[[min(turn[k][x] for turn in got) for x in (0, 1)] for k in (0, 1)], got[0][1][2]
+
+
+def broken(name, got, bound):
+    """The line that says a bound is broken, or None."""
+    return '%s: %.2f, over the bound of %.2f' % (name, got, bound) if got > bound else None
+
+
+def early(modules):
+    """The line that names packs imported at the start, or None."""
+    return 'packs imported though no suite names them: %s' % ', '.join(modules) if modules else None
+
+
+def main():
+    failures = []
+    print('%-44s %9s %9s %9s' % ('', 'median', 'p99', 'bound'))
+    for name, (suite, i, bound) in workloads().items():
+        got = times(suite, i)
+        print('%-44s %6.2f ms %6.2f ms %6.0f ms' % (name, statistics.median(got), p99(got), bound))
+        failures.append(broken(name, p99(got), bound))
+    suite, i, _ = workloads()['one file of 2 KB written']
+    turns = [(times(nested(suite), i, 80), times(flat(suite), i, 80)) for _ in range(5)]      # by turns, so that drift hits both
+    slow, plain = (min(t for turn in turns for t in turn[k]) for k in (0, 1))
+    print('%-44s %9.2f %9s %9.2f' % ('a nested suite against a flat one', slow / plain, '', NESTED))
+    failures.append(broken('a nested suite against a flat one', slow / plain, NESTED))
+    with tempfile.TemporaryDirectory() as folder:
+        bare, full, modules = starts(folder)
+    for k, what in enumerate(('the start with %d packs against none' % len(PACKS), 'the memory of the same')):
+        print('%-44s %9.2f %9s %9.2f' % (what, full[k] / bare[k], '', START))
+        failures.append(broken(what, full[k] / bare[k], START))
+    failures.append(early(modules))
+    failures = [f for f in failures if f]
+    print('\n'.join(['FAILED ' + f for f in failures]) or 'every bound holds')
+    return 1 if failures else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

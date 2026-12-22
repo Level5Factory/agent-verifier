@@ -9,6 +9,7 @@ python3 -m pytest -q                      # every test, the packs' own included
 python3 docs/roadmap/check_roadmap.py     # the roadmap
 verify test                               # the packs' fixtures
 verify run pre-merge --all                # this repository, by its own packs
+python3 bench/bench.py                    # the bounds on speed
 ```
 
 A change comes with a test that fails without it. A new check comes with a fixture that it must find something in, and one that it must not.
