@@ -14,7 +14,6 @@ because nothing is configured or the input is empty. Whoever holds something bac
 For `decide`, 0 means that there is a decision, which may be deny, and with 2, 3 and 4 there is none."""
 import argparse
 import contextlib
-import json
 import os
 import sys
 import traceback
