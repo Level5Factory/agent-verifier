@@ -11,6 +11,5 @@ license: MIT OR Apache-2.0
 
 # Directories
 
-- [components](components/)
 - [concepts](concepts/)
 - [processes](processes/)

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:71348523cad43ed669db1981ec0cc389550bff7ba62cd3ba8680fff73068428a",
+  "pageVersion": "sha256:c981dc565e8cfeb28dc9c31cba29d00853e843a0370ed677ecd28c8f5ba9c524",
   "claims": [
     {
       "id": "claim_eed2cc15915f43b4909a3261b5b0ee15",
@@ -125,7 +125,7 @@
       ]
     },
     {
-      "id": "claim_1fa969a084ba47dba695f0bf75e58ce5",
+      "id": "claim_d5a584eec2ae4254b7ce784bc60673d4",
       "statement": "Of the design only a first core exists: the check interface, the combinators, suites from verifier.toml, packs, and part of the command line.",
       "evidence": [
         {
@@ -135,7 +135,7 @@
       ]
     },
     {
-      "id": "claim_b11bd48064a74f0bbd7574e1e4e54777",
+      "id": "claim_f3e08977bbc34efb83fe872f0fb80b2a",
       "statement": "In the code, a surface is a change, a push or a message, and the kind of a part is file, commit, branch, message, ref or root.",
       "evidence": [
         {
@@ -145,7 +145,7 @@
       ]
     },
     {
-      "id": "claim_2dce48528d074d2c9a16cf6e8c1088bf",
+      "id": "claim_a39df904c1cb4b6897395f32aee72473",
       "statement": "In the code, a finding holds the rule, where, why, the fix, the line and the level.",
       "evidence": [
         {
@@ -155,7 +155,7 @@
       ]
     },
     {
-      "id": "claim_8b126da09c164161913052be4bb59ffe",
+      "id": "claim_eed1e3b9266e44ca8b4e26140f387198",
       "statement": "A run fails when a finding is at the level that --fail-on names, or above it. The default is enforce.",
       "evidence": [
         {
@@ -173,7 +173,7 @@
       ]
     },
     {
-      "id": "claim_7ae4c064302c437fb8ea0f9ac0ff17c8",
+      "id": "claim_0e644f0015894770ac7ac564e1019c31",
       "statement": "A gate holds back the checks after it when a finding is at enforce or a check broke, a finding at shadow is only counted in the text, and a check that names no level is at warn.",
       "evidence": [
         {
@@ -195,7 +195,7 @@
       ]
     },
     {
-      "id": "claim_3a315df380684c26b2d39524ec2c1e6e",
+      "id": "claim_971cc54931484c96b0286e90d27c7d6b",
       "statement": "A pack can be kept in a team's own repository, or installed.",
       "evidence": [
         {
@@ -207,6 +207,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T14:25:26.701Z"
+    "at": "2026-12-22T14:29:11.757Z"
   }
 }
