@@ -3,10 +3,12 @@ look like it."""
 import re
 
 PASSWORD = 'an address with a password'
+BETWEEN = r'\\[nr]|[\s"\'`+,;|>*#]'     # two lines of a key, also as a program or a quote has them
 # what it is, the signs of which each one holds one, and its pattern, whose first group is the part that is secret
 ROWS = [(what, signs.split(), re.compile(pattern)) for what, signs, pattern in (
-    ('a private key', 'PRIVATE', r'-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:\\[nr]|[\s"\'`+,;|>*#])*(?:[A-Za-z0-9+/]{20}|(?:Proc-Type|Version|Comment):)'),
-    ('a private key', 'Private-Lines:', r'Private-Lines: \d+(?:\\[nr]|[\s"\'+,|>*#])*[A-Za-z0-9+/]{20}'),
+    ('a private key', 'PRIVATE', r'-{4,5} ?BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)? ?-{4,5}(?:%s)*(?:(?:Proc-Type|DEK-Info|Version|Comment|Subject|Hash|Charset|MessageID): '
+                                 r'(?:(?!-----)[\s\S]){0,600}?(?:%s))?([A-Za-z0-9+/]{20,})' % (BETWEEN, BETWEEN.replace(',', ''))),        # a comma leads to no key
+    ('a private key', 'Private-Lines:', r'Private-Lines: \d+(?:%s)*([A-Za-z0-9+/]{20,})' % BETWEEN),
     ('an age key', 'AGE-SECRET-KEY-1', r'AGE-SECRET-KEY-1([0-9A-Z]{58})\b'),
     ('an AWS key', 'AKIA ASIA', r'A[KS]IA[A-Z2-7]{16}\b'),
     ('an AWS secret', 'SECRET ecret', r'(?i:secret[_-]?(?:access[_-]?)?key)["\']?\s{0,9}(?:=>|[=:,])?\s{0,9}["\']?([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])'),
@@ -44,6 +46,7 @@ ROWS = [(what, signs.split(), re.compile(pattern)) for what, signs, pattern in (
     ('a signed token', 'eyJ', r'eyJ(?<![\w-]eyJ)[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{20,}'),
     (PASSWORD, '://', r'://[^\s/:@"\'<>]{0,200}:((?!\$)[^\s/:@"\'<>{}()\\]{8,128})@[\w\[]'),
 )]
+END = re.compile('-----|Private-[MH]')     # of a private key
 SAMPLE = re.compile('|'.join([*(form(x) for x in ('example', 'sample', 'dummy', 'your', 'changeme', 'passw', 'secret', 'token', 'xxxx') for form in (str, str.upper, str.title)),
                                '0{6}', '1234567', r'\.\.\.',
                                'Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1', 'eyJzdWIiOiIxMjM0NTY3ODkwI']))      # as an emulator and a well-known guide have it
@@ -53,7 +56,8 @@ WORDS = re.compile(r'(?i:(?:(?:my|your|the|some|new|db|user|admin|root|test|supe
 
 
 def keys(read, samples=()):
-    """(first line, last line, what it is) for each key in the readings of a text, but not for one that only shows what it looks like."""
+    """(first line, last line, what it is) for each key in the readings of a text, but not for one that only shows what it looks like,
+    or whose secret part is in one of the texts `samples`."""
     seen = set()
     for t in read:
         text = t.text if t.data else t.one
@@ -65,10 +69,18 @@ def keys(read, samples=()):
                         yield first, last, what
 
 
+def _bare(text):
+    return re.sub(r'\\[nr]|[^A-Za-z0-9/=]', '', text)
+
+
 def _real(what, m, samples):
     said, before = m.group(m.lastindex or 0), m.string[m.start() - 1:m.start()]
-    if m.group() in samples or not m.lastindex and before.isalnum() and m.group()[0].isalnum():       # a part of something longer
+    if what == 'a private key':                         # those of one kind can begin with the same line, so all of it counts
+        end = END.search(m.string, m.start(1), m.start(1) + 20_000)
+        said = _bare(m.string[m.start(1):end.start() if end else m.start(1) + 20_000])
+        return not any(said in _bare(x) for x in samples)
+    if any(said in x for x in samples) or not m.lastindex and before.isalnum() and m.group()[0].isalnum():       # a part of something longer
         return False
     if what == PASSWORD:
         return len(set(said)) > 5 and not WORDS.fullmatch(said) and sum(bool(re.search(x, said)) for x in ('[a-z]', '[A-Z]', '[0-9]', r'[^\w-]')) > 1
-    return what == 'a private key' or not SAMPLE.search(said) and len(set(said)) > 9
+    return not SAMPLE.search(said) and len(set(said)) > 9

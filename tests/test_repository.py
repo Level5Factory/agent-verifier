@@ -834,6 +834,42 @@ def test_two_files_of_one_name_in_an_archive_count_each(shop):
         ('a.tar', 'data'), ('a.tar', 'file'), ('a.tar/logo', 'data'), ('a.tar/logo (2)', 'file'), ('b.pdf', 'data')}
 
 
+@pytest.mark.parametrize(('names', 'paths'), [
+    (('logo', 'logo', 'logo (2)'), ('logo', 'logo (2)', 'logo (2) (2)')), (('logo (2)', 'logo', 'logo'), ('logo (2)', 'logo', 'logo (3)')), (('b', 'b', 'b'), ('b', 'b (2)', 'b (3)')),
+    (('b.tar', 'b.tar/x'), ('b.tar', 'b.tar/x', 'b.tar/x (2)')), (('b.tar/x', 'b.tar'), ('b.tar/x', 'b.tar', 'b.tar/x (2)'))])
+def test_no_two_files_have_one_path(names, paths):
+    data = _packed('tar', *((name, _packed('tar', ('x', b'\0\xff')) if name == 'b.tar' else b'\0\xfe') for name in names))
+    assert list(dict.fromkeys(path for path, _, _ in repository._all_readings('a', data))) == ['a', *('a/' + x for x in paths)]
+
+
+def _lies(name, more=b'', size=None, crc=None, method=8):
+    """A zip whose one file holds more than it lists, or something else."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as z:
+        about = zipfile.ZipInfo(name)
+        about.compress_type = method
+        z.writestr(about, b'Leek')
+        packed, info = out.getvalue()[30 + len(name):], z.filelist[0]
+        out.write(more)
+        z.start_dir = out.tell()
+        info.compress_size = len(packed) + len(more)
+        info.file_size, info.CRC = info.file_size if size is None else size, info.CRC if crc is None else crc
+    return out.getvalue()
+
+
+@pytest.mark.parametrize('method', [0, 8, 12])
+@pytest.mark.parametrize('name', ['menu.md', 'menu/'])
+def test_a_zip_that_holds_more_than_it_lists_is_no_plain_file(name, method):
+    def kinds(data):
+        return {kind for path, kind, _ in repository._all_readings('a', data) if path == 'a'}
+    assert kinds(_lies(name, method=method)) == {'data', 'file'}
+    assert kinds(_lies(name, method=14)) == {'data'}    # nothing here can tell where such a file ends
+    for lie in ({'more': b'Salt'}, {'size': 0}, {'size': 3}, {'crc': 7}, {'more': b'Salt', 'size': 0}):
+        assert kinds(_lies(name, method=method, **lie)) == {'data'}, lie
+    two = _packed('zip', ('salt.md', b'Salt'), (name, b'Leek'))
+    assert kinds(two) == {'data', 'file'} and kinds(two[:9] + two[9:].replace(b'PK\3\4', b'PK\3\5')) == {'data'}      # it lists a file where none starts
+
+
 def test_nothing_says_what_an_archive_or_a_line_of_a_hook_holds(shop, recwarn):
     data = _packed('zip', ('salt.md', b'Salt'))
     at, end = data.index(b'PK\1\2'), data.index(b'PK\5\6')
@@ -871,9 +907,59 @@ def test_a_note_in_a_picture_is_read(shop):
 
 def test_a_small_file_that_holds_much_costs_little(shop):
     start = time.perf_counter()
-    for data in (gzip.compress(bytes(300_000_000)), zlib.compress(bytes(300_000_000)) * 9, zlib.compress(b'x') * 200_000):
+    for data in (gzip.compress(bytes(300_000_000)), zlib.compress(bytes(300_000_000)) * 9, zlib.compress(b'x') * 200_000, gzip.compress(b'x') * 200_000, bz2.compress(b'x') * 100_000):
         assert sum(len(text) for _, _, text in repository._all_readings('a', b'\0' + data if data[:1] == b'x' else data)) < 2.5 * repository.SENT
     assert time.perf_counter() - start < 20
+
+
+def test_what_a_packed_file_says_of_itself(monkeypatch):
+    out = io.BytesIO()
+    with gzip.GzipFile('leek.md', 'wb', fileobj=out) as f:
+        f.write(b'Soup')
+    assert archives.inside(out.getvalue(), archives.Room(9)) == ([b'leek.md'], [('content', b'Soup')])
+    monkeypatch.setattr(archives, 'MANY', 3)
+    assert archives.inside(gzip.compress(b'x') * 3, archives.Room(9))[1] == [('content', b'xxx')] and archives.inside(gzip.compress(b'x') * 4, archives.Room(9)) is None
+    odd = tarfile.TarInfo('salt.md')
+    for kind, known in ((tarfile.DIRTYPE, True), (tarfile.SYMTYPE, True), (b'Z', False)):
+        odd.type = kind
+        data = _packed('tar', MENU)
+        data = data[:1024] + odd.tobuf() + data[1024:]
+        opened = archives.inside(data, archives.Room(99))
+        assert opened == ([b'menu.md', b'', b'cook', b'', b'salt.md', b'', b'', b''], [('menu.md', b'Leek soup')]) if known else opened is None
+
+
+def test_an_archive_after_one_that_holds_too_much_is_not_opened():
+    room = archives.Room(50)
+    assert archives.inside(_packed('zip', ('a', bytes(99))), room) is None and room.left < 0
+    for kind in ('zip', 'tar'):
+        assert archives.inside(_packed(kind, MENU), room) is None
+    for pack in (gzip.compress, bz2.compress, lzma.compress):
+        assert archives.inside(pack(b'x'), room) is None
+
+
+def test_a_file_of_many_parts_is_read_whole():
+    for pack in (gzip.compress, bz2.compress, lzma.compress):
+        parts = [b'Leek %d\n' % n * (n * n * 40) for n in range(9)]
+        assert archives.inside(b''.join(pack(x) + bytes(4 * n) for n, x in enumerate(parts)), archives.Room(9_000_000)) == ([b''], [('content', b''.join(parts))])
+
+
+def test_what_comes_out_of_archives_is_not_held_at_once(shop, monkeypatch):
+    for n in range(6):
+        shop.write('%d.zip' % n, _packed('zip', ('menu.md', b'%d' % n * 5000)))
+    shop.write('soup.md', 'Rice')
+    shop.commit('Add')
+    whole = sent(shop, MAIN)
+    monkeypatch.setattr(repository, 'OPENED', 12_000)
+    pieces = sent(shop, MAIN)
+    assert len(whole) == 1 and not whole[0].piece and len(pieces) == 3 and all(i.piece for i in pieces)
+    assert [p for i in pieces for p in i.parts if p.kind in ('file', 'data')] == [p for p in whole[0].parts if p.kind in ('file', 'data')]
+    assert {(i.tree, i.unread) for i in pieces} == {(whole[0].tree, ())} and sum(len(texts([i], 'commit')) for i in pieces) == 1
+    shop.commit('Again', soup_md='Leek')
+    shop.write('0.zip', _packed('zip', ('menu.md', b'x' * 50_000)))
+    shop.git('push', '-q', 'shop', 'main')
+    shop.commit('Large')
+    [i] = sent(shop, MAIN)
+    assert not i.piece                                  # one file alone is one input
 
 
 ODD = {'color.ui': 'always', 'color.diff': 'always', 'column.ui': 'always', 'core.quotePath': 'true', 'core.abbrev': '7', 'log.showSignature': 'true', 'log.decorate': 'full',
@@ -902,16 +988,52 @@ def test_no_setting_of_git_changes_what_is_read(shop, monkeypatch):
 
 
 def test_a_push_of_nothing_ends_well(run, repo, tmp_path):
+    repo.git('clone', '-q', '--bare', str(repo.path), str(tmp_path / 'there.git'))
+    to = ('--push', 'origin', str(tmp_path / 'there.git'))
     for stdin in ('', '\n'):
-        code, out = run('run', 'x', '--push', stdin=stdin)
-        assert code == 0 and 'nothing was checked: git named no ref to push' in out
-        assert json.loads(run('run', 'x', '--push', '--format', 'json', stdin=stdin)[1])['outcome'] == 'nothing'
-        assert run('run', 'x', '--push', '--quiet', stdin=stdin) == (0, '')
-        assert run('run', 'nowhere', '--push', stdin=stdin)[0] == 4                     # no check is set up
+        code, out = run('run', 'x', *to, stdin=stdin)
+        assert code == 0 and out == 'nothing was checked: git named no ref to push, and the destination has all of the current branch\n'
+        assert json.loads(run('run', 'x', *to, '--format', 'json', stdin=stdin)[1])['outcome'] == 'nothing'
+        assert run('run', 'x', *to, '--quiet', stdin=stdin) == (0, out)
+        assert run('run', 'nowhere', *to, stdin=stdin)[0] == 4                          # no check is set up
     with open(os.devnull) as nobody:                    # git's hook hands over a pipe, so nobody asked git
-        r = subprocess.run([sys.executable, '-m', 'agent_verifier', '--root', str(repo.path), 'run', 'x', '--push'], stdin=nobody, capture_output=True, text=True,
+        r = subprocess.run([sys.executable, '-m', 'agent_verifier', '--root', str(repo.path), 'run', 'x', *to], stdin=nobody, capture_output=True, text=True,
                            env={**os.environ, 'PYTHONPATH': os.path.dirname(os.path.dirname(repository.__file__)) + '/..'})
     assert r.returncode == 4 and 'nothing was checked' in r.stdout
+    repo.git('checkout', '-q', 'HEAD~0')                # nothing is on a branch
+    assert run('run', 'x', *to, stdin='')[0] == 0
+    repo.git('push', '-q', str(tmp_path / 'there.git'), '%s:main' % repo.commit('Theirs'))
+    repo.git('checkout', '-q', 'main')                  # behind, which git refuses by itself
+    assert run('run', 'x', *to, stdin='')[0] == 0
+
+
+def test_lines_that_another_command_has_read_are_not_a_push_of_nothing(run, repo, tmp_path):
+    repo.git('clone', '-q', '--bare', str(repo.path), str(tmp_path / 'there.git'))
+    to = ('--push', 'origin', str(tmp_path / 'there.git'))
+    for args in (('--push',), ('--push', 'origin'), ('--push', 'origin', '')):          # nobody knows where it goes
+        assert run('run', 'x', *args, '--quiet', stdin='')[0] == 4
+    repo.commit('Add rice')
+    code, out = run('run', 'x', *to, '--quiet', stdin='')
+    assert code == 4 and 'another command of the hook may have read the lines' in out
+    assert run('run', 'x', '--push', 'origin', str(tmp_path / 'nowhere.git'), stdin='')[0] == 2
+    repo.git('checkout', '-q', '-b', 'dinner', 'HEAD~1')                               # a new name for what is there
+    assert run('run', 'x', *to, stdin='')[0] == 4
+    Repo(tmp_path / 'new')
+    assert run('--root', str(tmp_path / 'new'), '--config', str(repo.path), 'run', 'x', *to, stdin='')[0] == 4       # it has no commit
+
+
+def test_two_commands_of_a_hook_can_share_the_lines_of_git(shop, push):
+    """As docs/PACKS.md shows it."""
+    hook = shop.path / '.git' / 'hooks' / 'pre-push'
+    start, call = hook.read_text().split('\n')[:2]
+    call = call.replace('exec ', '')
+    shop.commit('Add', soup_md='Salt\n')
+    for body, said in ((call + ' && ' + call, 'another command of the hook may have read'), ('lines=$(cat)\nprintf "%s\\n" "$lines" | ' + call + ' ; printf "%s\\n" "$lines" | ' + call, 'has salt')):
+        hook.write_text('%s\n%s\n' % (start, body.replace(call, 'cat > /dev/null', 1) if 'another' in said else body))
+        code, out, _ = push('main')
+        assert code == 1 and said in out
+    shop.commit('Add rice', soup_md='Rice\n')
+    assert push('main~2:refs/heads/x')[0] == 0 and push('main~2:refs/heads/x')[0] == 1             # HEAD has more than was sent
 
 
 def test_what_is_no_plain_file(shop, monkeypatch):

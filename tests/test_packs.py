@@ -306,7 +306,7 @@ def test_a_list_does_not_hold_for_its_own_private_repositories(tmp_path, monkeyp
     monkeypatch.setenv('AGENT_VERIFIER_DISCLOSURE', str(tmp_path / 'a'))
     plan = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')))))
     parts = (Part('menu.md', 'Blue Heron'), Part('a.bin', '\0', 'data'), Part('commit 1', 'A Cook <cook@kitchen.example> +0900', 'person'))
-    assert len(plan(Input('commits', parts, to=to, unread=('film.mp4',))).findings) == (4 if holds else 0)
+    assert [f.level for f in plan(Input('commits', parts, to=to, unread=('film.mp4',))).findings] == ([3] * 4 if holds else [1] * 2)       # what nobody could read is still named
 
 
 @pytest.mark.parametrize('coding', ['utf-8', 'utf-8-sig', 'latin-1', 'utf-16', 'utf-16-le'])
@@ -480,10 +480,81 @@ def test_what_is_packed_in_a_text_stays_small():
 
 def test_much_of_one_kind_takes_no_long_time():
     plan = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['Blue Heron'], 'required': False})))
-    for unit, count in (('GET https://git.example/blue-heron/ 200\n', 10_000), ('secret_access_key' + ' ' * 200_000, 1), ('ab ' * 100_000, 1), ('<', 300_000), (BEGIN % '', 9000)):
+    for unit, count in (('GET https://git.example/blue-heron/ 200\n', 10_000), ('secret_access_key' + ' ' * 200_000, 1), ('ab ' * 100_000, 1), ('<', 300_000), (BEGIN % '', 9000),
+                        ('66, 108, ', 60_000), ('/eJw', 250_000), ('/iVBORw0' * 750 + ';', 160), ('/eJxTyklNz', 100_000), ('<' + 'a' * 1_000_000, 1), ('<a:', 300_000), ('<' + 'a-' * 900, 500), (BEGIN % '' + 'Comment: x ' * 90_000, 1)):
         start = time.perf_counter()
         report = plan(Input('message', (Part('reply', unit * count, 'message'),)))
         assert time.perf_counter() - start < 4 and len(report.findings) == count * ('heron' in unit), unit[:40]
+
+
+def _held(data):
+    return base64.b64encode(data).decode()
+
+
+BIRD = b'Leek soup for Blue Heron.'
+
+
+@pytest.mark.parametrize('text', [
+    ('A/' + _held(gzip.compress(b'Leek', mtime=0)).rstrip('=')) * 20_000 + 'A/' + _held(gzip.compress(BIRD, mtime=0)), _held(gzip.compress(b'Leek') + gzip.compress(BIRD)),
+    _held(gzip.compress(b'Leek') * 20_000 + zlib.compress(BIRD)), _held(gzip.compress(b'Leek') + BIRD), _held(zlib.compress(BIRD)[2:-4]), _held(b'x^2 and ' + BIRD),
+    'A/' + _held(gzip.compress(b'Leek') * 3 + gzip.compress(BIRD)), _held(b'\xff\xfe\xfd' * 9 + BIRD), _held(gzip.compress(b'\x89PNG' + bytes(range(128, 256)) + BIRD))],
+    ids=['many', 'two', 'many in one', 'and a text', 'deflate', 'no zlib', 'four in a folder', 'among others', 'in a picture'])
+def test_each_piece_of_what_is_packed_is_read(text):
+    start, checks = time.perf_counter(), ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['Blue Heron'], 'required': False})
+    report = compile_plan(all_(*checks))(Input('message', (Part('reply', text, 'message'),)))
+    assert [f.rule for f in report.findings] == ['disclosure.terms'] and not report.errors and time.perf_counter() - start < 4
+
+
+# a piece starts at every 12th byte, and each goes on for long before it breaks
+ENDLESS = _held((b'\xff\xff\xffx\x9c\0' + (60_000).to_bytes(2, 'little') + (5535).to_bytes(2, 'little') + b'\1\1') * 50_000)
+
+
+@pytest.mark.parametrize(('text', 'cut'), [(_held(zlib.compress(bytes(9_000_000))), True), (_held(zlib.compress(bytes(900_000))), False), (ENDLESS, True)])
+def test_what_is_too_much_to_read_is_no_pass(text, cut):
+    start, checks = time.perf_counter(), ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['Blue Heron'], 'required': False, 'seen': ['seen.md']})
+    for i in (Input('message', (Part('reply', text, 'message'), Part('b', 'Blue Heron', 'message'))), Input('change', (Part('a.md', text), Part('b', 'Blue Heron')))):
+        report = compile_plan(all_(*checks))(i)         # the term counts all the same
+        assert [f.where for f in report.findings] == ['b'] and [name for name, _ in report.errors] == ['disclosure.keys', 'disclosure.terms'] * cut
+    for name in ('a.md', 'seen.md'):
+        report = compile_plan(all_(*checks))(Input('commits', (Part(name, text),), to='x'))
+        assert [f.rule for f in report.findings] == ['disclosure.unread'] * (cut and name == 'a.md') and not report.errors
+    assert time.perf_counter() - start < 8
+
+
+def test_a_picture_or_a_broken_file_after_the_name_of_a_folder_is_named():
+    pack, junk = ext.find('disclosure', folder('disclosure')).checks.__globals__, bytes(range(128, 256))
+    for data, sealed in ((b'\x89PNG' + junk, True), (b'\x1f\x8b\x08' + junk, True), (b'x\x9c' + junk, False), (b'\x89PNG' + junk[:90], False)):
+        assert any(t.sealed for t in pack['read_as']('files/' + _held(data))) == sealed
+
+
+def test_what_was_found_holds_though_the_rest_breaks(monkeypatch):
+    pack = ext.find('disclosure', folder('disclosure'))
+    read = pack.checks.__globals__['read_as']
+    monkeypatch.setitem(pack.checks.__globals__, 'read_as', lambda text, data=False: read(text, data) if text != 'broken' else 1 / 0)
+    text = Input('message', (Part('a', 'Blue Heron, gh' + 'p_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8', 'message'), Part('b', 'broken', 'message'), Part('c', 'Blue Heron', 'message')))
+    for _ in range(2):
+        report = compile_plan(all_(*ext.checks_of(pack, {'terms': ['Blue Heron'], 'required': False})))(text)
+        assert [(f.rule, f.where) for f in report.findings] == [('disclosure.keys', 'a'), ('disclosure.terms', 'a')]
+        assert [name for name, _ in report.errors] == ['disclosure.keys', 'disclosure.terms'] and report.outcome() == 'fail'
+
+
+@pytest.mark.parametrize(('to', 'terms', 'level'), [('git.example/kitchen/menus', ['Blue Heron', 'private:kitchen/recipes'], 3), ('git.example/kitchen/recipes', ['Blue Heron', 'private:kitchen/recipes'], 1),
+                                                    ('git.example/kitchen/recipes', [], 3), ('git.example/kitchen/recipes', ['zone:+0000'], 3)])
+def test_what_nobody_could_read_is_named_once(to, terms, level):
+    checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': terms, 'required': False})
+    parts = (Part('a.bin', 'x\0', 'data'), Part('menu.md', 'data:x/y;base64,' + base64.b64encode(bytes(range(128, 256))).decode()))
+    findings = compile_plan(all_(*checks))(Input('commits', parts, to=to, unread=('film.mp4',))).findings
+    assert [(f.where, f.rule, f.level) for f in findings] == [(x, 'disclosure.unread', level) for x in ('a.bin', 'film.mp4', 'menu.md')]
+    assert all(len(f.why) <= 200 and len(f.fix) <= 200 for f in findings)
+
+
+def test_a_line_of_a_pattern_is_one_in_what_is_packed_too():
+    pack = ext.find('disclosure', folder('disclosure')).checks.__globals__
+    some = [pack['read']('a list', ['re:^hx-1$', 're:soup.stew'])]
+    for text, found in (('soup\nhx-1\nbread', True), ('soup hx-1\nbread', False), ('soup stew', True), ('soup\nstew', False), ('hx-1', True)):
+        packed = 'a\n' + base64.b64encode(text.encode()).decode()
+        assert [x[:2] for x in pack['hits'](pack['read_as'](packed), some)] == [(2, 2)] * found, text
+        assert bool(list(pack['hits'](pack['read_as'](text), some))) == found
 
 
 def test_a_finding_of_disclosure_hides_the_term_unless_it_may_show_it():

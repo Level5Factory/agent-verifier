@@ -18,27 +18,29 @@ is a list too, for terms that anybody may see:
     private:kitchen/recipes             a repository for which this list does not hold; git.example/kitchen/recipes, only there
 
 Each text is also read with what is encoded in it (reading.py), and a push with what is in its archives. A push with a file that
-nobody could read is refused until somebody has looked at it, and `seen` names it.
+nobody could read is refused until somebody has looked at it, and `seen` names it. Both of the first two checks find that, under
+the name disclosure.unread, so it is also there where only one of them runs.
 
 A public log would publish what the check protects, so a finding gives the place of the term in the list and not its text, unless
 `show` is set. A term that was there before the change is left to a run over everything (`--all`, `--history`)."""
 import os
 import re
+from binascii import b2a_base64
 from dataclasses import replace
 
-from agent_verifier import ENFORCE, Check, Finding, Fixture, Input, Pack, Part, ToolCall
+from agent_verifier import ENFORCE, WARN, Check, Finding, Fixture, Input, Pack, Part, ToolCall
 from agent_verifier.match import idle, matches
 
 from .keys import keys
 from .terms import even, hits, read, read_as
 
 VARIABLE = 'AGENT_VERIFIER_DISCLOSURE'
-TERMS, KEYS = 'disclosure.terms', 'disclosure.keys'
+TERMS, KEYS, UNREAD = 'disclosure.terms', 'disclosure.keys', 'disclosure.unread'
 SOME = 'a place whose name holds a listed term or a key'
 SAY = 'say it in words that point at nothing private'
-UNSEEN = ('nobody could look for listed terms in all of it: it is a picture or other data, very large, in Git LFS, in an unknown encoding, '
+UNSEEN = ('nobody could look for terms or keys in all of it: it is a picture or other data, very large, in Git LFS, in an unknown encoding, '
           'or a tag that leads to no commit')
-SEALED = 'it holds a picture, an archive or other data as text, and nobody could look for listed terms in that'
+SEALED = 'it holds a picture, an archive or other data as text, and nobody could look for terms or keys in that'
 LOOK = 'look at it yourself, and name it under settings.seen'
 REVOKE = 'take it out, and have it revoked where it was made, as somebody may have seen it already'
 
@@ -93,32 +95,35 @@ def checks(s):
     if idle(s['seen']):
         raise ValueError('seen: %s matches no file' % ', '.join(idle(s['seen'])))
     private = listed()
-    lists = [read('settings.terms', s['terms']), *private]
+    lists, samples = [read('settings.terms', s['terms']), *private], [x for text in s['samples'] for t in read_as(even(text)) for x in (t.text, t.one)]
 
     def found(rule, name, why, fix, line=0, after=''):
         """A finding at a part of this name, which nothing may print when it holds a term or a key itself."""
         read = read_as(even(name))
-        hidden = name if any(hits(read, () if s['show'] else lists)) or any(keys(read, s['samples'])) else ''
+        hidden = name if any(hits(read, () if s['show'] else lists)) or any(keys(read, samples)) else ''
         return Finding(rule, (SOME if hidden else name) + after, why, fix, line, hides=hidden)
 
     def look(i):
-        """(rule, finding) for what the two checks find in what goes out, but not in lines that were there before."""
+        """What the two checks find in what goes out, but not in lines that were there before."""
         here, last = [x for x in lists if x.terms and x.holds(i.to)], i.surface == 'commits'
-        if last and here:
+        # a place that may hold every term has pictures that nobody has to look at
+        level = WARN if not here and any(x.terms for x in lists) else None
+        if last:
             clean = {(p.name, p.commit) for p in i.parts if p.kind == 'file'}       # some text comes as more than one reading
             for name in dict.fromkeys([*i.unread, *(p.name for p in i.parts if p.kind == 'data' and (p.name, p.commit) not in clean)]):
                 if not matches(name, s['seen']):
-                    yield found(TERMS, name, UNSEEN, LOOK)
+                    yield replace(found(UNREAD, name, UNSEEN, LOOK), level=level)
 
         def places(read):
             for first, stop, which, words in hits(read, here):
                 yield TERMS, first, stop, 'a listed term is %s: ' + ('"%s"' % words.replace('%', '%%') if s['show'] else which)
-            for first, stop, what in keys(read, s['samples']):
+            for first, stop, what in keys(read, samples):
                 yield KEYS, first, stop, 'what looks like a key is %s: ' + what
 
         for name, commit, rename in names(i):
             for rule, _, _, why in places(read_as(even(name))):
                 yield found(rule, name, why % 'in the name', REVOKE if rule == KEYS else rename, 0, within(commit))
+        cut = False
         for p in (p for p in i.parts if p.kind != 'output'):            # what a tool gives comes in, and does not go out
             text, before = even(p.text), Before(p.before or '')
             read, lines, after = read_as(text, p.kind == 'data'), text.split('\n'), within(p.commit) if p.kind in ('file', 'data') else ''
@@ -126,19 +131,34 @@ def checks(s):
                 if not before.has(lines[first - 1:stop]):
                     f = found(rule, p.name, why % PLACES.get(p.kind, 'here'), REVOKE if rule == KEYS else SAY, first, after)
                     yield replace(f, hides=p.text) if p.kind == 'branch' and not s['show'] else f       # another check can name it
-            if last and here and not matches(p.name, s['seen']):
-                yield from [found(TERMS, p.name, SEALED, LOOK, first, after) for r in read for first, stop in r.sealed if not before.has(lines[first - 1:stop])][:1]
+            if last and not matches(p.name, s['seen']):
+                yield from [replace(found(UNREAD, p.name, SEALED, LOOK, first, after), level=level)
+                            for r in read for first, stop in r.sealed if not before.has(lines[first - 1:stop])][:1]
+            cut |= not last and any(t.cut for t in read)
+        if cut:                                         # `seen` is about what a push sends
+            raise ValueError('more is packed in a text than is read here')
 
-    done = [(None, [])]
+    done = [(None, [], None)]
 
     def of(rule):
-        """The check of a rule. Both rules read each text in the same way, so that is done once."""
+        """The check of a rule. Both rules read each text in the same way, so that is done once. What nobody could read is the same
+        finding from both, which a run gives once, and `disclosure.terms` gives it only where it looks for something."""
         def run(i):
             if rule == TERMS and s['required'] and not any(x.terms for x in private):
                 raise LookupError('there is no list of private terms: name one in %s' % VARIABLE)
             if done[0][0] is not i:
-                done[0] = (i, list(look(i)))
-            return [f for f in done[0][1] if f.rule == rule]
+                have, broken = [], None
+                try:
+                    for f in look(i):
+                        have.append(f)
+                except Exception as e:                  # what was found up to here holds, and both checks have to say that they broke
+                    broken = e
+                done[0] = i, have, broken
+            _, have, broken = done[0]
+            looks = rule == KEYS or any(x.terms and x.holds(i.to) for x in lists)
+            yield from (f for f in have if f.rule == rule or f.rule == UNREAD and looks)
+            if broken:
+                raise broken
         return Check(rule, run, frozenset({'change', 'message', 'tool', 'commits'}), ENFORCE, alone=True)
 
     def people(i):
@@ -178,7 +198,19 @@ WAYS = ['Bl\u200bue Heron', 'Bl\xadue Heron', 'Blue\xa0Heron', '\u0412lue H\u043
         'VW0wNWVVbEZTbk5rVjFWblUwZFdlV0l5TkQwPQ==', 'UzV2Tk7NyVE1MihLzClNVTV2UTUycgKxjAw8Uovy84BcVSM3VWNXAA==',
         'H4sIAAAAAAAC/+3IsQnAIBAAwFV+Fqusofhd0KC4fyA7pLvuuD3PE3X0aCtr/7SVUkoppZRSSimllFJKKaWUUkr9X+U+GVeuOV55v01buh0AAA==', '[(Blue He) -20 (ron)] TJ']
 PICTURE = '<image href="data:image/png;base64,iVBORw0KGgo%s"/>' % ('AAECAwQF' * 30)
-KEY = 'gh' + 'p_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'                   # in two parts, or it would be taken for a real one
+# how pictures, sounds, archives, documents, fonts and programs start, and how a page holds one of any other kind
+STARTS = [bytes.fromhex(x) for x in '''89504e47 ffd8ff 47494638 524946460102030457454250 524946460102030457415645 524946460102030441564920 49492a00 4d4d002a 000001000100
+    00000200100010 424d01020304000000003600 0000001c667479706176696600 0000000c4a584c20 0000000c6a502020 ff4fff51 384250530001 716f6966 44445320 762f3101 69636e73
+    67696d7020786366 41542654464f524d d7cdc69a 504b0304 504b0506 377abcaf 52617221 425a683931415926 fd377a585a00 28b52ffd 04224d18 213c617263683e 4d53434600000000
+    4c5a4950 5d00008000 1f9d90 78617221 edabeedb 25504446 d0cf11e0 53514c69746520666f726d6174 4f676753 49443304 664c6143 1a45dfa3 774f4646 774f4632 4f54544f
+    000100000010 7f454c46 0061736d cafebabe 50415231'''.split()]
+OTHER = bytes(range(128, 256))          # no text, and more than a dot
+# in two parts, or they would be taken for real ones
+KEY = 'gh' + 'p_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'
+PASSED, SECRET, AZURE, HIDDEN = 's0up4nd7bre8d', 'k9Lm2Pq7Xw' * 4, 'q7Rt9Wx2' * 10 + 'a1B2c3', 'MIIEvQIBADANBgkqhkiG9w0BAQ'
+OPEN = '-----BEGIN %sPRIVATE' + ' KEY-----\n'
+LOCKED = 'Proc-Type: 4,ENCRYPTED\nDEK-Info: AES-256-CBC,%s\n\n' % ('00FF' * 8)
+FIRST = OPEN % 'OPENSSH ' + 'b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\n%s\n-----END'       # each such key starts so
 
 
 def _commits(*parts, to='https://git.example/kitchen/menus', **more):
@@ -239,9 +271,22 @@ FIXTURES = [
         (PICTURE, None, [], True), (PICTURE, None, ['a.svg'], False), ('x\n' + PICTURE, PICTURE, [], False), (PICTURE[:99] + '"/>', None, [], False), ('UEsDB' + 'BQAAAAI' * 30, None, [], True), ('lpeYmZqbnJ2en6Ch' * 20, None, [], False),
         ('except FileNotFoundError:', None, [], False), ('H4sI' + 'lpeYmZqbnJ2en6Ch' * 20, None, [], True))],
     Fixture('disclosure.terms', False, _said(PICTURE), HERON),
+    *[Fixture('disclosure.terms', True, _commits(Part('a.txt', b2a_base64(start + OTHER).decode())), HERON) for start in STARTS],
+    *[Fixture('disclosure.terms', found, _commits(Part('a.txt', text)), HERON) for text, found in (
+        ('data:x/y;base64,' + b2a_base64(OTHER).decode(), True), (b2a_base64(OTHER).decode(), False), ('data:x/y;base64,' + b2a_base64(b'Soup and bread. ' * 9).decode(), False))],
+    # `disclosure.keys` says it too, as it may be alone or have no list that holds for this place
+    *[Fixture('disclosure.keys', found, _commits(part, to='https://git.example/kitchen/recipes'), settings) for part, settings, found in (
+        (Part('a.bin', 'x\0', 'data'), {'required': False}, True), (Part('a.svg', PICTURE), {'required': False}, True), (Part('a.bin', 'x\0', 'data'), HERON, True),
+        (Part('a.bin', 'x\0', 'data'), {'required': False, 'seen': ['*.bin']}, False), (Part('a.svg', PICTURE), {'required': False, 'seen': ['a.*']}, False))],
+    Fixture('disclosure.terms', False, _commits(Part('a.bin', 'x\0', 'data'), to='https://git.example/kitchen/recipes'), HERON),
+    *[Fixture('disclosure.keys', found, _said(text), {'samples': samples}) for text, secret in (
+        ('postgres://cook:%s@git.example/menu' % PASSED, PASSED), ('"SecretAccessKey": "%s"' % SECRET, SECRET), ('AccountKey=%s==' % AZURE, AZURE + '=='),
+        (OPEN % '' + HIDDEN, HIDDEN), (OPEN % 'RSA ' + LOCKED + HIDDEN, HIDDEN), ('Private-Lines: 8\n' + HIDDEN, HIDDEN), (KEY, KEY))
+      for samples, found in (([secret], False), ([text], False), ([], True), ([text.replace(secret, '')], True))],
+    *[Fixture('disclosure.keys', found, _said(FIRST % ('QyNTUxOQAAACB%s' % text)), {'samples': [FIRST % 'QyNTUxOQAAACBsoup']}) for text, found in (('soup', False), ('bread', True))],
     *[Fixture('disclosure.keys', found, given, {'samples': ['sk_li' + 've_made0up1for2this3guide']}) for given, found in (
-        (_said('token: %s' % KEY), True), (_said('postgres://cook:%s@git.example/menu' % 's0up4nd7bre8d'), True), (_said('sk_li' + 've_made0up1for2this3guide'), False),
-        (_said('-----BEGIN PRIVATE' + ' KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQ'), True), (_said('gh' + 'p_' + 'x' * 36), False), (_said('"-----BEGIN PRIVATE' + ' KEY-----", "which starts a private key"'), False), (_said('a' + KEY), False),
+        (_said('token: %s' % KEY), True), (_said('sk_li' + 've_made0up1for2this3guide'), False),
+        (_said('gh' + 'p_' + 'x' * 36), False), (_said('"-----BEGIN PRIVATE' + ' KEY-----", "which starts a private key"'), False), (_said('a' + KEY), False),
         (_said('postgres://cook:$PASSWORD@git.example/menu', 'postgres://cook:postgres@localhost/menu'), False),
         (Input('change', (Part(KEY + '.md', 'x'),)), True), (Input('change', (Part('a.md', KEY, before='Soup\n' + KEY),)), False),
         (_commits(Part('commit 1', 'Add ' + KEY, 'commit')), True), (Input('tool', (Part('tool/input/text', KEY, 'input'),), tool=ToolCall('mail_send')), True))],

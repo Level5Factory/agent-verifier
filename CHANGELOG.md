@@ -21,4 +21,4 @@ Versions follow [Semantic Versioning](https://semver.org). While the version is 
 - `licences` can ask for the version at which each licence was read (`versions`), and then reads lock files too.
 - The pack `test-reports`: a report of tests shows no more skipped tests, and no fewer that ran, than a team allows.
 - `disclosure` finds a term in many more spellings, in encoded text and in archives, and the new check `disclosure.keys` finds keys and tokens of well-known services. A push with a file that nobody could read, such as a picture, is now refused until `seen` names it: before, that was a warning. So is a text that holds a picture or an archive in base64.
-- A pre-push hook in which git names nothing to push ends with 0, and no longer with 4.
+- A pre-push hook in which git names nothing to push ends with 0, and no longer with 4, where the destination has all of the current branch.

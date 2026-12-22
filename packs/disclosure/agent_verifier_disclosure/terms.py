@@ -42,7 +42,7 @@ class Pattern:
         for text in dict.fromkeys((t.text, t.one)):
             # a pattern takes these for an i and an s, and `lower` does not
             if self.needs in text.replace('\u0130', 'i').replace('\u0131', 'i').replace('\u017f', 's').lower():
-                yield text, self.made
+                yield text, self.made, text.replace('\v', '\n')      # there a line ended in what was packed
 
 
 class Term:
@@ -198,7 +198,8 @@ class Reading:
     """One reading of a text, with what the search needs of it. `one` is the text in one spelling."""
 
     def __init__(self, text, kind='text', lines=None):
-        self.text, self.lines, self.data, self.sealed = text, lines, kind == 'data', lines if kind == 'sealed' else ()
+        self.text, self.lines, self.data, self.sealed = text, lines, kind == 'data', lines if kind in ('sealed', 'cut') else ()
+        self.cut = kind == 'cut'                        # there is more in it than was read
         self.low = folded_letters(text)
 
     @cached_property
@@ -219,7 +220,7 @@ class Reading:
         for m in matches:
             if m.end() <= done:                         # the same line again
                 continue
-            line, at, more = line + text.count('\n', at, m.start()), m.start(), m.group().count('\n')
+            line, at, more = line + text.count('\n', at, m.start()), m.start(), text.count('\n', *m.span())
             end = text.find('\n', m.end())
             done = -1 if more else end if end >= 0 else len(text)
             first, last = (line, line + more) if self.lines is None else (self.lines[line - 1][0], self.lines[line + more - 1][1])
@@ -245,8 +246,8 @@ def hits(read, lists):
     seen = set()
     for t in read:
         for term in (term for x in lists for term in x.terms):
-            for text, made in term.find(t):
-                for first, last, words in t.places(text, made.finditer(text)):
+            for text, made, *lined in term.find(t):
+                for first, last, words in t.places(text, made.finditer(*lined or [text])):
                     if (term, first) not in seen:
                         seen.add((term, first))
                         yield first, last, term.which, words

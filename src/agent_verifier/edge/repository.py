@@ -17,6 +17,7 @@ GIT = ('git', '--no-replace-objects')     # what git was told to show in the pla
 LARGEST = 4 * 1024 * 1024               # a larger file is named as unread, not read
 SENT = 64 * 1024 * 1024                 # the same for a file that a push sends
 HELD = 16 * 1024 * 1024                 # of such files, how much one input holds, unless one file alone is larger
+OPENED = 4 * HELD                       # signs in its texts, after which the next file goes into another input, as archives hold more than their size
 COMMITS = 5000                          # that one input holds
 DEEP = 4                                # an archive in an archive is opened so often
 SUBMODULE = '160000'                    # git's mode for one
@@ -49,7 +50,7 @@ class Empty(ValueError):
 
 
 class NoPush(Empty):
-    """Git named nothing that it would push."""
+    """Git named nothing that it would push, and the destination has all that is here."""
 
 
 def _run(root, *args, stdin=None, env=()):
@@ -318,7 +319,8 @@ def _rows(lines):
             raise RepositoryError('line %d of standard input is not one of a pre-push hook' % n)       # it can name a branch that is private
         rows.append(tuple(fields[1:]))
     if not rows:
-        raise NoPush('git named no ref to push: all is up to date, or git itself refuses each, as when a branch is behind')
+        raise Empty('git named no ref to push: another command of the hook may have read the lines of git before (docs/PACKS.md says how to '
+                    'give them to both), or git itself refuses each ref, as when a branch is behind')
     return rows
 
 
@@ -417,10 +419,11 @@ def _readings(data):
     return list(dict.fromkeys(out))
 
 
-def _all_readings(path, data, room=None, deep=DEEP):
+def _all_readings(path, data, room=None, deep=DEEP, used=None):
     """(path, kind, text) for each way to read a file, and each file in it where it is an archive. Of an archive that was read to
-    its end, what it says of its files comes as a plain text, as nothing in it was left out."""
-    room, read = room or archives.Room(SENT), _readings(data)
+    its end, what it says of its files comes as a plain text, as nothing in it was left out. No two files have one path: `used`
+    holds those that are taken."""
+    room, read, used = room or archives.Room(SENT), _readings(data), used if used is not None else {path}
     yield from ((path, kind, text) for kind, text in read)
     if read[0][0] == 'file' and len(read) == 1:
         return
@@ -430,11 +433,14 @@ def _all_readings(path, data, room=None, deep=DEEP):
         yield from [(path, 'data', more.decode('utf-8', LOOSE))] if more else ()
         return
     yield path, 'file', b'\n'.join(opened[0]).decode('utf-8', LOOSE)
-    names = Counter()
+    times = Counter()
     for name, inner in opened[1]:                       # a name can come twice, and each file counts by itself
-        names[name] += 1
-        again = ' (%d)' % names[name] if names[name] > 1 else ''
-        yield from _all_readings('%s/%s%s' % (path, _shown(name), again), inner, room, deep - 1)
+        name = whole = '%s/%s' % (path, _shown(name))
+        while whole in used:
+            times[name] += 1
+            whole = '%s (%d)' % (name, times[name] + 1)
+        used.add(whole)
+        yield from _all_readings(whole, inner, room, deep - 1, used)
 
 
 def _groups(changed, sizes, seen):
@@ -466,6 +472,10 @@ def _sent(root, refs, there, to, event):
             parts.extend(told)
             unread.extend(['%s %s' % (kind, at[:9])] if odd else [])
 
+    def made(tree, piece):
+        return Input('commits', tuple(parts), event=event, source=root, to=to, time_ns=time.time_ns(), tree=tree,
+                     unread=tuple(dict.fromkeys(unread)), piece=piece)
+
     while level:
         about = _about(root, level)
         if set(level) - set(about):
@@ -476,7 +486,7 @@ def _sent(root, refs, there, to, event):
         heads('tag', tags)
         level = [data.split(None, 2)[1].decode() for data in tags.values()]      # object ID
     commits = _git(root, 'rev-list', '--stdin', stdin=_lines([*starts, *('^' + at for at in there)])).split() if starts else []
-    batches, seen = [commits[n:n + COMMITS] for n in range(0, len(commits) or 1, COMMITS)], set()
+    batches, seen, cut = [commits[n:n + COMMITS] for n in range(0, len(commits) or 1, COMMITS)], set(), False
     for some in batches:
         heads('commit', _objects(root, some))
         changed = list(_changed(root, some))
@@ -484,16 +494,20 @@ def _sent(root, refs, there, to, event):
         groups = list(_groups(changed, sizes, seen))
         for group in groups:
             data = _objects(root, sorted({x for _, _, new, old in group for x in (new, *(old or ())) if x and sizes[x] <= SENT}))
+            held, tree = 0, frozenset(path for _, path, _, _ in group)
             for commit, path, new, old in group:
+                if held > OPENED:
+                    cut, held = True, 0
+                    yield made(tree, True)
+                    parts, unread = [], []
                 if new and (new not in data or POINTER.fullmatch(data[new])):
                     unread.append(path)
                     continue
                 before = None if old is None else '\n'.join(text for x in old if x in data for _, _, text in _all_readings(path, data[x]))
-                parts += [Part(name, text, kind, before if name == path else before or '', commit)
-                          for name, kind, text in (_all_readings(path, data[new]) if new else [(path, 'file', '')])]
-            yield Input('commits', tuple(parts), event=event, source=root, to=to, time_ns=time.time_ns(),
-                        tree=frozenset(path for _, path, _, _ in group), unread=tuple(dict.fromkeys(unread)),
-                        piece=len(batches) > 1 or len(groups) > 1)
+                more = [Part(name, text, kind, before if name == path else before or '', commit)
+                        for name, kind, text in (_all_readings(path, data[new]) if new else [(path, 'file', '')])]
+                parts, held = parts + more, held + len(before or '') + sum(len(p.text) for p in more)
+            yield made(tree, cut or len(batches) > 1 or len(groups) > 1)
             parts, unread = [], []
 
 
@@ -513,6 +527,16 @@ def commits(root, lines, to, event='', remote='', theirs=None):
         yield from _sent(root, refs, sorted(here), shown, event)
     else:
         yield from _sent(root, refs, (), shown, event)
+
+
+def nothing_new(root, to, remote=''):
+    """Whether the address `to` has every commit that HEAD leads to, and the branch by its name. A hook that git names nothing to
+    asks this, because it cannot tell a push of nothing from lines that another command has read."""
+    branch, rows = _run(root, 'symbolic-ref', '-q', 'HEAD').stdout.decode('utf-8', LOOSE).strip(), _destination(root, to, remote)
+    if branch and branch not in {name for _, name in rows} or _run(root, 'rev-parse', '-q', '--verify', 'HEAD^{commit}').returncode:
+        return False
+    here = _about(root, [at for at, _ in rows], {'GIT_NO_LAZY_FETCH': '1'})
+    return not _git(root, 'rev-list', '-n', '1', '--stdin', stdin=_lines(['HEAD', *('^' + at for at in sorted(here))])).strip()
 
 
 def _destination(root, to, remote):
