@@ -1,5 +1,6 @@
 """Turn a git repository, or files and texts, into inputs."""
 import os
+import re
 import subprocess
 import time
 
@@ -9,6 +10,8 @@ from agent_verifier.model import Input, Part
 LARGEST = 4 * 1024 * 1024               # a larger file is named as unread, not read
 SUBMODULE = '160000'                    # git's mode for one
 ENCODING = 'working-tree-encoding'      # the attribute that makes git show another text than it keeps
+POINTER = re.compile(rb'version https://git-lfs\.\w+\.com/spec/v1\n(ext-\d-\w+ sha256:[0-9a-f]{64}\n)*'
+                     rb'oid sha256:[0-9a-f]{64}\nsize \d+\n')           # what Git LFS leaves in the place of a file
 # a branch could ask in its own .gitmodules that git keep quiet about a submodule
 DIFF = ('--name-only', '--no-renames', '--ignore-submodules=none', '-z')
 
@@ -43,7 +46,7 @@ def _shown(name):
 
 def _decode(data):
     """The text of a file, or None when it is binary, not UTF-8, or stands for one that Git LFS keeps elsewhere."""
-    if b'\0' in data[:8192] or data.startswith(b'version https://git-lfs.'):
+    if b'\0' in data[:8192] or POINTER.fullmatch(data):
         return None
     try:
         return data.decode('utf-8')
@@ -201,8 +204,8 @@ def repository(root='.', event=''):
 def change(root='.', base='main', event='', needs=(), branch=None):
     """What the current branch would add to `base`: each changed file as it stands with the text it replaces, each commit
     message, and the branch's name. A deleted file has an empty text, and one that was not text leaves nothing to look
-    at. A file that matches `needs` comes too when it has not changed, and then the text it replaces is its own. What is
-    not text is named in `unread`. `branch` is the branch's name, which must be given where HEAD is detached."""
+    at. What is not text is named in `unread`. The files that match `needs` and have not changed are in `still` and
+    `still_unread`, and the text that each replaces is its own. `branch` is the branch's name, which must be given where HEAD is detached."""
     start = _git(root, 'merge-base', base, 'HEAD').strip()
     branch = _branch(root, branch)
     files, tree = _standing(root)
@@ -211,14 +214,14 @@ def change(root='.', base='main', event='', needs=(), branch=None):
     changed |= {name for more in ((), ('--cached',)) for name in _names(root, 'diff', *DIFF, *more, start)}
     old = {name: entry for name, entry in _entries(root, 'ls-tree', '-r', '-z', start).items() if name in changed and _file(entry)}
     stored = _stored(root, [entry[1] for entry in old.values()])
-    wanted = {name for name in files if name not in changed and matches(name, needs)}
+    wanted = sorted(name for name in files if name not in changed and matches(_shown(name), needs))
     texts = _texts(root, {name: entry for name, entry in files.items() if name in changed or name in wanted})
     parts, unread = [], []
-    for name in sorted(changed | wanted):
+    for name in sorted(changed):
         before = stored[old[name][1]] if name in old else None
         text = texts.get(name)
         if text is not None:
-            parts.append(Part(_shown(name), text, before=text if name in wanted else before))
+            parts.append(Part(_shown(name), text, before=before))
         elif name in texts:
             unread.append(_shown(name))
         elif before is not None:                        # deleted, or a folder has taken its place
@@ -228,8 +231,9 @@ def change(root='.', base='main', event='', needs=(), branch=None):
         raise Empty('the branch %s adds no file and no commit to %s' % (branch, base))
     parts += commits
     parts.append(Part('branch', branch, kind='branch'))
-    return Input('change', tuple(parts), event=event, source=root, time_ns=time.time_ns(), tree=tree,
-                 unread=tuple(unread))
+    return Input('change', tuple(parts), event=event, source=root, time_ns=time.time_ns(), tree=tree, unread=tuple(unread),
+                 still=tuple(Part(_shown(name), text, before=text) for name in wanted if (text := texts[name]) is not None),
+                 still_unread=tuple(_shown(name) for name in wanted if texts[name] is None))
 
 
 def message(files, event='', stdin=None):

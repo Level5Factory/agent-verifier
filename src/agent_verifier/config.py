@@ -17,7 +17,7 @@
 An item is a name, or a table with one of: `all`, `gate`, `first` (lists of items), or `when`, `each`, `at` with `run`
 (an item). `when` takes `event` (the name of a suite), `surface`, `path` and `kind`, and holds when each one given matches. Its item then sees the
 whole input, not only what matched. `each = "part"` runs its item on one part at a time. For both, a file that could not
-be read counts too."""
+be read counts too, and one that only comes because a check `needs` it does not."""
 import os
 import posixpath
 import tomllib
@@ -110,9 +110,10 @@ def _condition(table, where, events):
                           'is in a folder is folder/**)' % (where, ', '.join(odd)))
 
     def holds(i):                                       # a file that could not be read is there too, for its check to miss
+        names = [p.name for p in i.parts if i.surface != 'change' or p.kind == 'file']      # a commit and a branch have no path
         return (('event' not in want or i.event in want['event'])
                 and ('surface' not in want or i.surface in want['surface'])
-                and ('path' not in want or any(matches(name, want['path']) for name in (*(p.name for p in i.parts), *i.unread)))
+                and ('path' not in want or any(matches(name, want['path']) for name in (*names, *i.unread)))
                 and ('kind' not in want or any(kind in want['kind'] for kind in (*(p.kind for p in i.parts), *('file' for _ in i.unread)))))
     return holds
 

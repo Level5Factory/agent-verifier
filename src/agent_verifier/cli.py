@@ -73,7 +73,7 @@ def _run(args, conf):
         i = repository.change(args.root, args.base, args.event, needs, args.branch)
     report, level = compose.compile_plan(suite)(i), level_number(args.fail_on)
     show = output.as_json if args.format == 'json' else output.as_text
-    _say(show(report, i.unread, level))
+    _say(show(report, i.unread + i.still_unread, level))
     return output.exit_code(report, level)
 
 

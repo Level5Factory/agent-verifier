@@ -65,7 +65,7 @@ A file that is not UTF-8 text, is larger than 4 MB or is kept by Git LFS, a link
 3. Name each check `<pack>.<rule>`, and give it:
    - the surfaces it reads: `change`, `push` or `message`;
    - its level: a new rule starts at `SHADOW` or `WARN`, until its false alarms are known;
-   - `needs`, if it must see files that a change leaves alone.
+   - `needs`, if it must see files that a change leaves alone. The check then gets them as parts whose `before` equals their text, and no other check gets them.
 
    A file that could not be read is named in the input's `unread`, and not among its parts. A check that is about such a file finds nothing in it, so it should say so, with a finding or an exception.
 4. List every setting with its default. A value must have the type of its default, and an unknown setting is refused.

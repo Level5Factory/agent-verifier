@@ -53,8 +53,8 @@ def test_a_change(repo):
     repo.write('latin.txt', 'caf\xe9'.encode('latin-1'))
     i = repository.change(str(repo.path), 'main', 'x', needs=['still.*'])
     files = {p.name: (p.text, p.before) for p in i.parts if p.kind == 'file'}
-    assert files == {'soup.md': ('Leek\nSalt\n', 'Leek\n'), 'old.md': ('', 'Old\n'), 'café menu.md': ('New\n', None),
-                     'still.md': ('Still\n', 'Still\n')}
+    assert files == {'soup.md': ('Leek\nSalt\n', 'Leek\n'), 'old.md': ('', 'Old\n'), 'café menu.md': ('New\n', None)}
+    assert [(p.name, p.text, p.before) for p in i.still] == [('still.md', 'Still\n', 'Still\n')]
     assert [p.text.strip() for p in i.parts if p.kind == 'commit'] == ['Add salt\n\nA pinch.']
     assert [p.text for p in i.parts if p.kind == 'branch'] == ['lunch']
     assert i.unread == ('latin.txt', 'photo.png')
@@ -87,7 +87,8 @@ def test_what_cannot_be_read_is_named(repo):
     repo.git('checkout', '-q', '-b', 'lunch')
     (repo.path / 'shelf').mkdir()
     (repo.path / 'link').symlink_to('shelf')
-    assert repository.change(str(repo.path), needs=['still.md']).unread == ('link', 'still.md')
+    i = repository.change(str(repo.path), needs=['still.md'])
+    assert i.unread == ('link',) and i.still_unread == ('still.md',)
     assert repository.repository(str(repo.path)).unread == ('link', 'still.md')
 
 
@@ -196,7 +197,7 @@ def test_a_file_that_a_sparse_checkout_leaves_out(repo):
     assert not (repo.path / 'far').exists()
     i = repository.change(str(repo.path), needs=['far/*'])
     assert files(i) == {'far/old.md': ('Far, with salt\n', 'Far\n'), 'far/new.md': ('Salt\n', None)}
-    assert i.unread == ('far/new.png', 'far/photo.png')
+    assert i.unread == ('far/new.png',) and i.still_unread == ('far/photo.png',)
     whole = repository.repository(str(repo.path))
     assert files(whole)['far/new.md'] == ('Salt\n', None) and whole.unread == ('far/new.png', 'far/photo.png')
 
@@ -278,6 +279,11 @@ def test_a_commit_cannot_hide_its_message(repo):
 def test_a_file_that_git_lfs_keeps_is_named(repo):
     repo.write('soup.md', 'version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize 5\n' % ('ab' * 32))
     assert repository.change(str(repo.path)).unread == ('soup.md',)
+
+
+def test_a_text_below_the_first_line_of_git_lfs_is_looked_at(repo):
+    repo.write('soup.md', 'version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize 5\nSalt\n' % ('ab' * 32))
+    assert files(repository.change(str(repo.path)))['soup.md'][0].endswith('Salt\n')
 
 
 def test_the_old_text(repo, monkeypatch):
@@ -522,6 +528,47 @@ def test_an_empty_value_is_refused(run, args):
     with pytest.raises(SystemExit) as e:
         run(*args)
     assert e.value.code == 2
+
+
+NEEDS = '''
+from agent_verifier import Check, Finding, Pack
+def checks(s):
+    def look(name):
+        return lambda i: [Finding(name, p.name, 'seen') for p in i.parts if p.kind == 'file'] + [
+            Finding(name, x, 'not read') for x in i.unread]
+    return [Check('menu.' + n, look('menu.' + n), frozenset({'change'}), needs=needs) for n, needs in (
+        ('soup', ('soup.*', 'docs/**')), ('all', ()))]
+pack = Pack('menu', (1, 0), checks)
+'''
+
+
+@pytest.mark.parametrize('suite, expected', [
+    ('all = ["menu"]', {('all', 'a.py'), ('soup', 'a.py'), ('soup', 'soup.md'), ('soup', 'docs/x.png'), ('soup', 'docs/index.md')}),
+    ('all = [{ when = { path = "docs/**" }, run = "menu" }]', set()),
+    ('all = [{ when = { path = "b*" }, run = "menu" }]', set()),                # the name of a branch is no path
+    ('first = [{ when = { path = "docs/**" }, run = "menu.soup" }, "menu.all"]', {('all', 'a.py')}),
+    ('all = [{ each = "part", run = { when = { path = "a.py" }, run = "menu" } }]',
+     {('all', 'a.py'), ('soup', 'a.py'), ('soup', 'soup.md'), ('soup', 'docs/x.png'), ('soup', 'docs/index.md')}),
+])
+def test_what_one_check_needs_changes_nothing_for_another(run, repo, suite, expected):
+    repo.git('checkout', '-q', 'main')
+    repo.write('checks.py', NEEDS)
+    repo.write('verifier.toml', '[pack.menu]\npath = "checks.py"\n[suite.x]\n%s\n' % suite)
+    repo.write('docs/index.md', 'Index\n')
+    repo.write('docs/x.png', b'\0')
+    repo.commit('Add docs')
+    repo.git('checkout', '-q', '-B', 'lunch')
+    repo.write('a.py', 'New\n')
+    out = json.loads(run('run', 'x', '--format', 'json')[1])
+    assert {(f['rule'][5:], f['where']) for f in out['findings']} == expected
+    assert out['unread'] == ['docs/x.png']
+
+
+def test_a_guard_on_the_path_of_a_text(run, repo, tmp_path):
+    repo.write('verifier.toml', '[pack.kitchen]\npath = "checks.py"\n[suite.x]\nall = [{ when = { path = "**/to-*" }, run = "kitchen" }]\n')
+    for name, count in (('to-ann', 1), ('ann', 0)):
+        (tmp_path / name).write_text('Salt')
+        assert len(json.loads(run('run', 'x', '--format', 'json', '--message', str(tmp_path / name))[1])['findings']) == count
 
 
 def test_packs(run, repo):

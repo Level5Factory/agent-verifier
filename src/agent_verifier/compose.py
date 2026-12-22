@@ -16,6 +16,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from agent_verifier.check import Check
+from agent_verifier.match import matches
 from agent_verifier.model import ENFORCE, LEVELS, Report
 
 
@@ -124,8 +125,16 @@ def checks_in(c):
     return checks_in(c.item)
 
 
+def _with_needs(i, needs):
+    """The input as a check with these needs sees it: with the files that it needs, and none that only others need."""
+    if not i.still and not i.still_unread:
+        return i
+    return replace(i, parts=i.parts + tuple(p for p in i.still if matches(p.name, needs)), still=(),
+                   unread=i.unread + tuple(name for name in i.still_unread if matches(name, needs)), still_unread=())
+
+
 def _leaf(c):
-    reads, run, level, name = c.reads, c.run, c.level, c.name
+    reads, run, level, name, needs = c.reads, c.run, c.level, c.name, c.needs
 
     def step(i, out):
         if i.surface not in reads:
@@ -133,7 +142,7 @@ def _leaf(c):
             return
         out.ran += 1
         try:
-            found = [f if f.level is not None else replace(f, level=level) for f in run(i)]
+            found = [f if f.level is not None else replace(f, level=level) for f in run(_with_needs(i, needs))]
         except (Exception, SystemExit) as e:        # a broken check is reported, and never taken for a pass
             out.errors.append((name, '%s: %s' % (type(e).__name__, e)))
         else:

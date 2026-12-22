@@ -29,7 +29,10 @@ class Part:
 @dataclass(frozen=True, slots=True)
 class Input:
     """What is checked. `tree` holds every path that exists around the parts, and `unread` the parts that are not
-    text, so that a check can tell "absent" from "not looked at"."""
+    text, so that a check can tell "absent" from "not looked at".
+
+    `still` holds the files that a change leaves alone and some check `needs`, and `still_unread` those that are not
+    text. No guard looks at them. Each check gets the ones that it needs itself among its parts and `unread`."""
     surface: str
     parts: tuple[Part, ...] = ()
     event: str = ''
@@ -38,6 +41,8 @@ class Input:
     time_ns: int = 0
     tree: frozenset[str] = frozenset()
     unread: tuple[str, ...] = ()
+    still: tuple[Part, ...] = ()
+    still_unread: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

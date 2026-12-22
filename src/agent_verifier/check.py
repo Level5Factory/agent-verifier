@@ -12,7 +12,7 @@ class Check:
     """A check: `run` takes an input and gives its findings, with no input or output of its own.
 
     `reads` names the surfaces it applies to. `needs` holds patterns of files it must see even where a change leaves
-    them alone: they come as parts whose `before` equals their text. `provenance` says where the rule comes from."""
+    them alone. They come to this check alone, as parts whose `before` equals their text. `provenance` says where the rule comes from."""
     name: str
     run: Callable[[Input], Iterable[Finding]]
     reads: frozenset[str]
