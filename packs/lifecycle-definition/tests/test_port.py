@@ -1,8 +1,8 @@
 """The planted faults of the script this pack was ported from, on the life cycle that it guards.
 
-`data/` holds the structure of agentic-lifecycle's lifecycle.yaml and its adoption template at a07e4d3: the ids, names
-and numbers that the checks read, with every sentence taken out. Each case breaks one thing, and expects the finding to
-name it."""
+`data/` holds the structure of agentic-lifecycle's lifecycle.yaml and its adoption template, version 2.0.0 at a07e4d3 and
+version 3.0.0 at ca3f4dd: the ids, names and numbers that the checks read, with every sentence taken out. Each case breaks
+one thing, and expects the finding to name it. Every test that takes `doc` runs with both versions."""
 import copy
 import os
 import sys
@@ -26,7 +26,7 @@ def load(name):
         return yaml.safe_load(f)
 
 
-LIFECYCLE, TEMPLATE = load('lifecycle.yaml'), load('lifecycle-adoption.yaml')
+VERSIONS = {'2.0.0': (load('lifecycle.yaml'), load('lifecycle-adoption.yaml')), '3.0.0': (load('lifecycle-3.yaml'), load('lifecycle-adoption-3.yaml'))}
 
 
 def dump(data):
@@ -43,14 +43,19 @@ def found(doc, record=None):
     return [f.why for f in report.findings]
 
 
-@pytest.fixture
-def doc():
-    return copy.deepcopy(LIFECYCLE)
+@pytest.fixture(params=VERSIONS)
+def version(request):
+    return request.param
 
 
 @pytest.fixture
-def record():
-    filled = copy.deepcopy(TEMPLATE)
+def doc(version):
+    return copy.deepcopy(VERSIONS[version][0])
+
+
+@pytest.fixture
+def record(version):
+    filled = copy.deepcopy(VERSIONS[version][1])
     filled["lifecycle"]["ref"] = "0123abc"
     filled["project"] = {"name": "Example", "human_operator": "A. Person"}
     filled["model_map"] = {tier: "some-model" for tier in filled["model_map"]}
@@ -91,7 +96,7 @@ LIFECYCLE_FAULTS = {
     "2.4.1: lead Verifier decides its own gate": lambda d: put(step(d, "2.4.1"), "gate_decided_by", ["Verifier"]),
     "2.2.2: Builder decides the gate but is not": lambda d: put(step(d, "2.2.2"), "gate_decided_by", ["Builder"]),
     "2.3.1: comprehension estimate 'M-H' is not a tier": lambda d: put(step(d, "2.3.1")["estimates"], "comprehension", "M-H"),
-    "2.3.3: runs_from names unknown step 2.9.9": lambda d: put(step(d, "2.3.3"), "runs_from", "2.9.9"),
+    "3.2.1: runs_from names unknown step 2.9.9": lambda d: put(step(d, "3.2.1"), "runs_from", "2.9.9"),
     # Flow
     "2.2.2: has no transitions": lambda d: step(d, "2.2.2").pop("transitions"),
     "2.2.2: transition to unknown step 2.9.9": lambda d: put(step(d, "2.2.2")["transitions"][0], "to", "2.9.9"),
@@ -122,7 +127,7 @@ LIFECYCLE_FAULTS = {
     "profile research: work can start without passing 0.3 (CR-02)": lambda d: step(d, "0.2")["transitions"].insert(0, {"when": "x", "to": "RESUME"}),
     "it has no profile": lambda d: d["adoption"]["profiles"].clear(),
     "5.1: is in no profile": lambda d: put(step(d, "4.2"), "id", "5.1"),
-    "core_rules must be exactly": lambda d: d["adoption"]["core_rules"].pop("CR-03"),
+    "core_rules leaves out ['CR-03']": lambda d: d["adoption"]["core_rules"].pop("CR-03"),
     "signed_files leaves out ['lifecycle-adoption.yaml'] (CR-02)": lambda d: d["flow_rules"]["signed_files"].remove("lifecycle-adoption.yaml"),
     "signed_files leaves out ['guardrail_policy.yaml'] (CR-02)": lambda d: d["flow_rules"]["signed_files"].remove("guardrail_policy.yaml"),
     "3.2.1: an incident must not wait": lambda d: step(d, "3.2.1")["transitions"][0].pop("gate"),
@@ -192,6 +197,78 @@ def test_lifecycle_fault_is_named(doc, expected):
     assert any(expected.strip() in problem for problem in problems), problems
 
 
+def isolation(doc):
+    return step(doc, "2.3.2")["isolation"]
+
+
+def protected(doc):
+    return doc["artifact_templates"]["qa_policy"]["protected_paths"]
+
+
+MERGE_FAULTS = {
+    "core_rules leaves out ['CR-10']": lambda d: d["adoption"]["core_rules"].pop("CR-10"),
+    "core_rules leaves out ['CR-09', 'CR-10', 'CR-11']": lambda d: [d["adoption"]["core_rules"].pop(f"CR-{n}") for n in ("09", "10", "11")],
+    "profile full: 2.3.3 can be reached without passing 2.3.2 (CR-10)": lambda d: put(step(d, "2.3.1")["transitions"][-1], "to", "2.3.3"),
+    "profile full: 2.4.1 can be reached without passing 2.3.3 (CR-09)": lambda d: put(step(d, "2.3.2")["transitions"][-1], "to", "2.3.4"),
+    "profile development: 2.3.3 can be reached without passing 2.3.2 (CR-10)": lambda d: step(d, "0.3")["transitions"].insert(-1, {"when": "x", "to": "2.3.3"}),
+    "profile development: 2.4.1 can be reached without passing 2.3.3 (CR-09)": lambda d: step(d, "0.3")["transitions"].insert(-1, {"when": "x", "to": "2.4.1"}),
+    "2.3.2: only deterministic checks may allow a merge (CR-09)": lambda d: put(step(d, "2.3.2"), "gate_decided_by", ["Planner"]),
+    "2.3.3: only deterministic checks may allow a merge (CR-09)": lambda d: step(d, "2.3.3")["gate_decided_by"].append("Governance"),
+    "qa_policy must protect governance/ and .github/ (CR-09)": lambda d: d["artifact_templates"].pop("qa_policy"),
+    "qa_policy must protect governance/ and .github/": lambda d: protected(d).remove(".github/"),
+    "qa_policy must protect governance/": lambda d: protected(d).remove("/governance/*"),
+    "qa_policy must protect": lambda d: put(d["artifact_templates"]["qa_policy"], "protected_paths", None),
+    "qa_policy lifts the protection of /governance/qa_policy.yaml (CR-09)": lambda d: protected(d).append("!/governance/qa_policy.yaml"),
+    "2.3.2: the review must be isolated and not led by the author's role (CR-10)": lambda d: put(step(d, "2.3.2")["roles"], "lead", "Builder"),
+    "2.3.2: the review must be isolated and not led by the author's role": lambda d: step(d, "2.3.2").pop("isolation"),
+    "2.3.2: the review must be isolated and not led": lambda d: isolation(d).pop("never_sees"),
+    "2.3.2: the review must be isolated": lambda d: put(isolation(d), "sees", []),
+    "2.3.2: the review must be": lambda d: put(isolation(d), "never_sees", "nothing"),
+    "system_prompts has no Independent_Review for 2.3.2 (CR-10)": lambda d: d["system_prompts"].pop("Independent_Review"),
+    "Class E does not say when a commit is settled and how main is restored (CR-11)": lambda d: failures(d, "Class_E_Broken_Main").pop("settled"),
+    "Class E does not say when a commit is settled and how main is restored": lambda d: put(failures(d, "Class_E_Broken_Main"), "restore", ""),
+    "Class E does not say when a commit is settled": lambda d: d["escalation_and_retry_policy"]["failure_taxonomy"].pop("Class_E_Broken_Main"),
+}
+
+
+@pytest.mark.parametrize("version", ["3.0.0"], indirect=True)
+@pytest.mark.parametrize("expected", MERGE_FAULTS)
+def test_a_fault_in_the_rules_on_merging_is_named(doc, expected):
+    MERGE_FAULTS[expected](doc)
+    problems = found(doc)
+    assert any(expected in problem for problem in problems), problems
+
+
+@pytest.mark.parametrize("version", ["3.0.0"], indirect=True)
+@pytest.mark.parametrize("kept", ["CR-11", "isolation", "qa_policy", "Independent_Review", "Class_E_Broken_Main", None])
+def test_a_life_cycle_with_a_part_of_the_rules_on_merging_needs_them_all(doc, kept):
+    parts = {"isolation": step(doc, "2.3.2"), "qa_policy": doc["artifact_templates"], "Independent_Review": doc["system_prompts"],
+             "Class_E_Broken_Main": doc["escalation_and_retry_policy"]["failure_taxonomy"],
+             **dict.fromkeys(("CR-09", "CR-10", "CR-11"), doc["adoption"]["core_rules"])}
+    for name, section in parts.items():
+        if name != kept:
+            section.pop(name)
+    assert any("core_rules leaves out ['CR-09', 'CR-10'" in problem for problem in found(doc)) == bool(kept)
+
+
+@pytest.mark.parametrize("version", ["3.0.0"], indirect=True)
+def test_no_more_than_the_policy_and_the_workflows_has_to_be_protected(doc):
+    protected(doc)[:] = ["/governance/*", ".github/"]
+    assert found(doc) == []
+
+
+@pytest.mark.parametrize("rules, named", [(["CR-12"], "CR-12"), (["CR-12", "CR-13"], "CR-12 and 1 more")])
+def test_a_core_rule_that_the_pack_does_not_know_is_not_passed_over(doc, rules, named):
+    doc["adoption"]["core_rules"].update(dict.fromkeys(rules, ""))
+    broken = copy.deepcopy(doc)
+    broken["adoption"]["core_rules"].pop("CR-03")
+    for given, findings in ((doc, []), (broken, ["core_rules leaves out ['CR-03']"])):
+        report = ALONE(Input("change", (Part("lifecycle.yaml", dump(given)),), tree=frozenset(["lifecycle.yaml"])))
+        assert [f.why for f in report.findings] == findings
+        assert report.errors == [("lifecycle-definition.core-rules", "LookupError: lifecycle.yaml has the core rule %s, "
+                                                                     "which this version of the pack does not know" % named)]
+
+
 CHANGE = {"target": "1.2.1", "change": "Compare 5", "reason": "Crowded field"}
 RECORD_FAULTS = {
     "is for version 1.0.0": lambda r: put(r["lifecycle"], "version", "1.0.0"),
@@ -234,6 +311,11 @@ def test_the_real_life_cycle_and_a_filled_record_pass(doc, record):
     assert found(doc, record) == []
 
 
+def test_without_a_known_profile_no_command_is_asked_for(doc, record):
+    record.update(profile="Full", automated_checks={})
+    assert found(doc, record) == [f"profile 'Full' is not one of {sorted(doc['adoption']['profiles'])}"]
+
+
 def test_nothing_may_be_held_in_reserve(doc):
     doc["artifact_templates"]["autonomy_matrix"]["global_budget"]["contingency_reserve"] = 0
     assert found(doc) == []
@@ -256,8 +338,15 @@ def test_ordinary_numbers_are_not_step_references(doc):
     assert found(doc) == []
 
 
+def test_the_checks_of_phases_left_out_are_not_needed_but_for_a_merge(doc, record, version):
+    commands, record["automated_checks"], record["profile"] = record["automated_checks"], {}, "research"
+    needed = ("2.3.2", "2.3.3") if version == "3.0.0" else ()
+    assert found(doc, record) == [f"automated_checks has no command for step {s}" for s in needed]
+    record["automated_checks"] = {s: commands[s] for s in needed}
+    assert found(doc, record) == []
+
+
 @pytest.mark.parametrize("change", [
-    {"profile": "research", "automated_checks": {}},                # the checks of phases left out are not needed
     {"layout_overrides": {"design/": "app/", "src/": "app/"}},      # one owner may merge its own folders
     {"layout_overrides": {"src/": "verification-src/"}},            # a similar name is not inside a folder
     {"tailoring": [CHANGE]},
@@ -266,9 +355,9 @@ def test_what_a_project_may_change(doc, record, change):
     assert found(doc, {**record, **change}) == []
 
 
-@pytest.mark.parametrize("ref", ["2.0.0", "v2.0.0", "0123ABC", "a" * 40])
-def test_fixed_refs_are_accepted(doc, record, ref):
-    record["lifecycle"]["ref"] = ref
+@pytest.mark.parametrize("ref", ["{}", "v{}", "0123ABC", "a" * 40])
+def test_fixed_refs_are_accepted(doc, record, version, ref):
+    record["lifecycle"]["ref"] = ref.format(version)
     assert found(doc, record) == []
 
 
