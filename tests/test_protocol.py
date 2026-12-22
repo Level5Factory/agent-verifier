@@ -325,10 +325,10 @@ def test_the_examples_in_the_guide():
     ('ana@example.com, eve@example.org', ['tool/input/to']), (['ana@example.com', 'eve@example.org'], ['tool/input/to/1']),
     ('eve@example.org (@example.com', ['tool/input/to']), ({'name': 'ana@example.com', 'address': 'eve@example.org'}, ['tool/input/to/address']),
 ])
-def test_the_check_in_the_guide(to, found):
+def test_the_check_in_the_guide(decide, tmp_path, to, found):
     with open(os.path.join(ROOT, 'docs', 'PROTOCOL.md'), encoding='utf-8') as f:
         code, = re.findall(r'```python\n(.*?)```', f.read(), re.S)
-    names: dict[str, Any] = {'Finding': Finding, 'ASK': ASK}
-    exec(code, names)
-    i, _ = as_input({'event': 'before-tool', 'tool': {'name': 'mail_send', 'input': {'to': to, 'cc': 'eve@example.org'}}})
-    assert [f.where for f in names['recipients'](i)] == found
+    (tmp_path / 'post.py').write_text('from agent_verifier import ASK, Check, Finding, Pack\n%s\n' % code
+                                      + "pack = Pack('post', (1, 1), lambda s: [Check('post.sent', recipients, frozenset({'tool'}))])\n")
+    _, answer = decide({'event': 'before-tool', 'tool': {'name': 'mail_send', 'input': {'to': to, 'cc': 'eve@example.org'}}})
+    assert (answer['decision'], [f['where'] for f in answer['findings']]) == ('ask' if found else 'allow', found)
