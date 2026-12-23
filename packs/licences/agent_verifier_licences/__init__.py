@@ -55,6 +55,7 @@ MODULE = re.compile(r'(?:^|[;:])[ \t]*(?:from[ \t]+([A-Za-z_]\w*)(?:\.[\w.]*)?[ 
 PIN = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*\s*(?:\[[^\]]*\]\s*)?\(?={2,3}\s*([^\s;,*()|]+)\s*(?:\)\s*)?(?:(?:;|--).*)?', re.S)
 FIX = 'read the licence at the package\'s own source, and add the package under [pack.licences] settings.packages'
 LOCK = 'keep a lock file, or pin the version. For a package of any version, write version = "*" beside its licence'
+PIN_IT = 'pin the version, as pip reads no lock file. For a package of any version, write version = "*" beside its licence'
 AGAIN = 'read the licence of this version at its own source, then write it down under settings.packages: NAME = { licence = "...", version = "..." }'
 
 
@@ -516,13 +517,14 @@ def checks(s):
                 yield Finding('licences.versions', p.name, 'the manifest cannot be read: %s' % e)
                 continue
             line = _lines_of(text)
-            covered = [locked[x] for x in ('', *(p.name[:n] for n, c in enumerate(p.name) if c == '/')) if x in locked]
+            alone = reader(p.name) is _requirements
+            covered = [locked[x] for x in ('', *(p.name[:n] for n, c in enumerate(p.name) if c == '/')) if x in locked and not alone]
             for name in sorted((names - own) & set(packages)):          # licences.dependencies asks for the others
                 there = pinned.get(name, {''})
                 for why in filter(None, (aged(name, version) for version in sorted(there - {''}))):
                     yield Finding('licences.versions', p.name, why, AGAIN, line(name))
                 if '' in there and '*' not in at[name] and not any(_bare(name) in x for x in covered):
-                    yield Finding('licences.versions', p.name, 'no lock file and no pin says which version of %s is in use' % name, LOCK, line(name))
+                    yield Finding('licences.versions', p.name, 'no lock file and no pin says which version of %s is in use' % name, PIN_IT if alone else LOCK, line(name))
 
     reads = frozenset({'change'})
     made = [Check('licences.dependencies', dependencies, reads, ENFORCE), Check('licences.imports', imports, reads, ENFORCE)]
@@ -553,6 +555,7 @@ OURS = '[[package]]\nname = "our-soup"\nversion = "0.1"\nsource = { editable = "
 GIT = '[[package]]\nname = "stew"\nversion = "3"\n%s\n'
 NPM = '{"packages": {"": {"name": "ours"}, "node_modules/tidy": {"version": "%s"}, "node_modules/a/node_modules/x": {"name": "tidy", "version": "2.0.0"}}}'
 PEER = '{"peerDependencies": {"leek": "3"}, "peerDependenciesMeta": {"leek": {"optional": %s}}}'
+NEEDS = '[project]\ndependencies = ["%s"]\n'
 POETRY = '[project]\ndependencies = [%s]\n[tool.poetry.group.dev.dependencies]\nleft-pad-py = %s\n'
 TGZ = 'https://files.example/stew-2.0.0.tgz'
 READ = {'versions': True, 'packages': {'left-pad-py': {'licence': 'MIT', 'version': '1.2'}, 'npm:tidy': {'licence': 'ISC', 'version': ['1.0.0', '2.0.0']},
@@ -697,20 +700,21 @@ FIXTURES = [
         'left_pad.py==1.3\n', 'left_pad.py>=1.2\n', 'left_pad.py==1.*\n', 'left_pad.py==1.2,<2\n', 'old==1\n', 'left_pad.py==1.2\nleft_pad.py==1.3; python_version < "3"\n')],
     Fixture('licences.versions', True, _change('pyproject.toml', '[build-system]\nrequires = ["left-pad-py==1.3"]\n'), READ),
     *[Fixture('licences.versions', bad, _locked('uv.lock', GIT % 'source = { git = "https://git.example/stew?rev=main#ab12" }', (
-        'requirements.txt', 'stew @ git+https://git.example/%s.git@feature/x\n' % x)), READ) for x, bad in (('stew', False), ('salt', True))],
+        'pyproject.toml', NEEDS % ('stew @ git+https://git.example/%s.git@feature/x' % x))), READ) for x, bad in (('stew', False), ('salt', True))],
     *[Fixture('licences.versions', bad, _change('pyproject.toml', POETRY % x), READ) for bad, x in (
         (False, ('"left-pad-py==1.2"', '{source = "kitchen"}')), (True, ('"left-pad-py==1.2"', '">=1"')), (True, ('', '{source = "kitchen"}')),
         *((False, ('', x)) for x in ('"1.2"', '"==1.2"', '{version = "1.2"}')), *((True, ('', x)) for x in ('"1.3"', '"^1.2"', '"1.2 || 1.3"')))],
     Fixture('licences.versions', True, _change('pyproject.toml', POETRY.replace('poetry', 'kitchen') % ('', '"1.2"')), READ),
-    Fixture('licences.versions', True, Input('change', (Part('uv.lock', '', before=UV % '1.2'), Part('requirements.txt', 'left_pad.py>=1\n', before='left_pad.py>=1\n'))), READ),
+    Fixture('licences.versions', True, Input('change', (Part('uv.lock', '', before=UV % '1.2'), Part('pyproject.toml', NEEDS % 'left_pad.py>=1', before=NEEDS % 'left_pad.py>=1'))), READ),
     *[Fixture('licences.versions', True, Input('change', (Part('package.json', '{', before=x),)), READ) for x in ('{', '{}')],
     Fixture('licences.versions', False, Input('change', (Part('uv.lock', '', before='['),)), READ), Fixture('licences.versions', True, _change('uv.lock', ''), READ),
-    *[Fixture('licences.versions', bad, _locked(lock, UV % '1.2', (name, 'left_pad.py==1.*\nleft_pad.py==1.2,<2\n')), READ) for bad, lock, name in (
-        (False, 'uv.lock', 'requirements.txt'), (False, 'uv.lock', 'a/requirements.txt'), (False, 'a/uv.lock', 'a/b/c/requirements.txt'),
-        (True, 'a/uv.lock', 'b/requirements.txt'), (True, 'a/uv.lock', 'ab/requirements.txt'), (True, 'a/uv.lock', 'requirements.txt'))],
+    *[Fixture('licences.versions', bad, _locked(lock, UV % '1.2', (name, NEEDS % 'left_pad.py==1.*", "left_pad.py==1.2,<2')), READ) for bad, lock, name in (
+        (False, 'uv.lock', 'pyproject.toml'), (False, 'uv.lock', 'a/pyproject.toml'), (False, 'a/uv.lock', 'a/b/c/pyproject.toml'),
+        (True, 'a/uv.lock', 'b/pyproject.toml'), (True, 'a/uv.lock', 'ab/pyproject.toml'), (True, 'a/uv.lock', 'pyproject.toml'))],
+    Fixture('licences.versions', True, _locked('uv.lock', UV % '1.2', ('requirements.txt', 'left_pad.py>=1\n')), READ),
     Fixture('licences.versions', False, _locked('uv.lock', UV % '1.2', ('pyproject.toml', POETRY % ('', '"1.2||1.3"'))), READ),
     Fixture('licences.versions', False, _locked('uv.lock', UV % '1.3', ('requirements.txt', 'left_pad.py==1.4\n')), {**READ, 'own': ['left-pad-py']}),
-    *[Fixture('licences.versions', bad, _locked('uv.lock', '[[package]]\nname = "stew"\nversion = "%s"\nsource = { directory = "stew" }\n' % x, ('requirements.txt', 'stew\n')), READ)
+    *[Fixture('licences.versions', bad, _locked('uv.lock', '[[package]]\nname = "stew"\nversion = "%s"\nsource = { directory = "stew" }\n' % x, ('pyproject.toml', NEEDS % 'stew')), READ)
       for bad, x in ((False, '3'), (True, '4'))],
 ]
 

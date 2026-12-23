@@ -1,5 +1,5 @@
 """The one interface that every check has."""
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
 from agent_verifier.match import idle
@@ -16,7 +16,7 @@ class Check:
     them alone. They come to this check alone, as parts whose `before` equals their text. `provenance` says where the rule comes
     from. `alone` says that it judges each part by itself. Only then does it get a push that comes in pieces, because what it
     compares could lie in another piece. `notes` names the notes of git that it looks at, such as `leaks/reader` for
-    refs/notes/leaks/reader."""
+    refs/notes/leaks/reader. `hide` gives texts back without what may not be printed: what other packs say goes through it."""
     name: str
     run: Callable[[Input], Iterable[Finding]]
     reads: frozenset[str]
@@ -26,6 +26,7 @@ class Check:
     provenance: str = ''
     alone: bool = False
     notes: tuple[str, ...] = ()
+    hide: Callable[[Sequence[str]], Sequence[str]] | None = None
 
     def __post_init__(self):
         if self.cost not in COSTS:
