@@ -57,7 +57,7 @@ Orchestrators and sandboxes, read for V26 and V27:
 | [Cline](https://github.com/cline/cline) | `9989d14323e8` | Apache-2.0 | plugins of its SDK, with `beforeTool`, `afterTool`, `beforeModel`, `afterModel`, `beforeRun`, `afterRun` (`docs/sdk/plugins.mdx`) | a plugin in its language, not a command: the adapter calls `verify serve` from the plugin |
 | [OpenAI Agents SDK](https://github.com/openai/openai-agents-python) | `14970b205abd` | MIT | input guardrails, output guardrails and tool guardrails, run before or beside the model (`docs/guardrails.md`) | a framework's guardrail: the adapter is a guardrail that calls the library (`agent_verifier.check`, planned) |
 | [opencode](https://github.com/sst/opencode) | `0ba8cb07adf7` | MIT | a plugin package (`packages/plugin`); its hook names were not found at this commit | to be read again before its adapter |
-| Cursor, GitHub Copilot | not read | closed source | their documentation could not be reached from where this survey was made | a later entry |
+| Cursor, GitHub Copilot | not read | closed source | their documentation could not be reached when this survey was made | a later entry |
 
 ## 4. The order of V16's adapters
 
