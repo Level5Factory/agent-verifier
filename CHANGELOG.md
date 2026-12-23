@@ -4,6 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org). While the version is 
 
 ## 0.1.0a1, not released yet
 
+- A survey of comparable tools, standards and harnesses' hook points (V19, `docs/SURVEY.md`), each with its licence read at a named commit. It sets the order of V16's adapters.
 - The core: the check interface, the combinators and their laws, suites from `verifier.toml`, packs found by path or by entry point, and the command `verify`.
 - The harness protocol and the command `verify decide`: an agent's messages and tool calls are judged before and after they happen.
 - `verify serve` stays running and answers one event after another, a tool call in about a millisecond. A check that crashes or never ends costs one answer.

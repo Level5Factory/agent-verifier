@@ -514,7 +514,7 @@
       "id": "V16",
       "track": "outside",
       "size": "M",
-      "title": "More harness adapters, in the order the survey gives: an MCP gateway, agent frameworks' guardrails, other coding agents' hooks",
+      "title": "More harness adapters, in the order the survey gives (docs/SURVEY.md, section 4): other coding agents' hooks, an MCP gateway, agent frameworks' guardrails",
       "goals": [
         "G1"
       ],

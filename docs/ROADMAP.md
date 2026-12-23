@@ -116,7 +116,7 @@ Mojo        V11 the port
 | V13 | The first general packs, each opt-in and none on by default: licences, secrets, git safety, shell safety, file scope | packs | M | V4, V6, V12, V14 | K1, N1, C2, L1 |
 | V14 | The extension API: packs by anyone, found by entry points or by path, under a versioned interface; the pack author's guide | outside | M | V12, V4 | C2, G2, S2 |
 | V15 | Outputs and workflows: findings as JSON and SARIF, exit codes, a GitHub Action, pre-commit and git hooks | outside | M | V12, V3 | G1, G2, X2 |
-| V16 | More harness adapters, in the order the survey gives: an MCP gateway, agent frameworks' guardrails, other coding agents' hooks | outside | M | V6, V19 | G1 |
+| V16 | More harness adapters, in the order the survey gives (docs/SURVEY.md, section 4): other coding agents' hooks, an MCP gateway, agent frameworks' guardrails | outside | M | V6, V19 | G1 |
 | V17 | Validation packs: tests ran and passed after the last change, acceptance criteria, the deliverable against its task's stated form | validation | M | V8, V12 | E2 |
 | V18 | Security: a threat model of an agent evading checks, evasion tests, failing open visibly, no network and no telemetry by default | outside | M | V6 | X3 |
 | V19 | A survey of comparable tools and of harnesses' hook points, each licence read before any idea is used | survey | S | none | B1, X4, L1 |
