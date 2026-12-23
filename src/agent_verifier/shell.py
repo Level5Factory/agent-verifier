@@ -56,12 +56,11 @@ TAKEN = re.compile(r'BASH_FUNC_|(?:BASH_CMDS|BASH_ALIASES|BASHOPTS|SHELLOPTS)$')
 INDEX = re.compile(r'[A-Za-z_0-9](?:\[|\+?=\()')
 NAMED = re.compile(r'[-\w]*(?:\[|\+?=\()')               # for a command that takes names, where only the begin counts
 # What a gap says itself for the case that a variable has no value, or some: the `a` of ${x:-a}.
-DEFAULT = re.compile(r'\$\{(?:[!#]?(?:%s|[0-9]+|[@*#?$!-])(?:\[[^{}]*\])?:?[-+=?]([^{}]*)|[^{}]*)\}' % NAME)
+DEFAULT = re.compile(r'\$\{(?:[!#]?(?:%s|[0-9]+|[@*#?$!-])(?:\[[^][{}]*(?:\[[^][{}]*\][^][{}]*)*\])?:?[-+=?]([^{}]*)|[^{}]*)\}' % NAME)
 SETTING = re.compile(r'\$\{(%s)(?:\[.*?\])?:?=.*\}' % NAME, re.S)
-BRACES = re.compile(r'\{([^{}]*,[^{}]*)\}')
+BRACES = re.compile(r'\{([^{}]*)\}')
 QUOTES = re.compile(r"""'([^']*)'|\\(.)|"|([$<>]\(.*\)|`.*`|\$(?:%s|[0-9@*#?!$-]))""" % NAME, re.S)
 PART = re.compile(r'[!#]?(?:%s|[0-9]+|[@*#?$!-])' % NAME)                             # the name in ${...}
-COUNTED = re.compile(r'[!#]?(?:%s|[0-9]+|[@*#?$!-])(?:\[|:(?![-=?+]))' % NAME)       # `${a[` or `${a:`, where a calculation follows
 STDIN = re.compile(r'(?:^|[/-])(?:stdin\b|fd/)')          # where a script is what comes in
 NUMBER = re.compile(r'(?:\./+)*[0-9]+$')                  # and that after a `cd /dev/fd`
 PARAMETER = re.compile(r'(?:[!#]?[\w%s-%s]+|#?[@*#?$!-])(?:\}|:?[-+=?]|[#%%/,^@[]|:[\w (])' % (chr(HOLES[0]), chr(HOLES[-1])))      # what every shell reads alike after ${
@@ -203,6 +202,10 @@ class _Run:
                 these.add(hole)
         return hole
 
+    def open_gap(self, m):
+        """The same gap where a script has it outside of quotes, so that it may be no word there, or several."""
+        return m.group() if m.group() in self.loose else self.hole(m.group(), True, m.group() in self.wide)
+
     def is_wide(self, *words):
         """Whether one of the words may be several, and the line itself says which. What the command gets is then another
         one than it looks like."""
@@ -230,7 +233,7 @@ class _Run:
         for word in {word, self.filled(word)}:
             word = _joined(HOLE.sub(lambda m: '[' if self.written(m.group()) == '[' else 'a', word))
             m = NAMED.match(word) if names else INDEX.search(word)
-            if m and HIDDEN.search(word, m.end()):
+            if m and (HIDDEN.search(word, m.end()) or word[m.end() - 1] == '(' and re.search('[$`]', word)):      # a list is read like a line
                 return True
         return False
 
@@ -254,7 +257,7 @@ class _Run:
     def braces(self, text):
         """The words that one with braces stands for."""
         self.again(len(text))
-        m = BRACES.search(text)
+        m = next((m for m in BRACES.finditer(text) if ',' in m[1]), None)
         return [x for part in m[1].split(',') for x in self.braces(text[:m.start()] + part + text[m.end():])] if m else [text]
 
     def from_input(self, word):
@@ -393,6 +396,7 @@ class _Run:
                 continue
             if isinstance(value, _Draft):
                 value = ' '.join(value.words if _name(value.words) == 'printf' else (text for feed in value.feeds for text in feed.texts))
+                value += re.sub(r'\\(.)', r'\1', value)         # as `read` takes them out
             self.again(len(value))
             if counts and self.hides(value):
                 raise _Unclear('a value that is calculated may run a command that stands in a text')
@@ -472,6 +476,7 @@ class _Reader:
         self.value = 0                                  # where the value begins in the word read last, if that is `a[...]=b`
         self.inside = 0                                 # how many $(...) or <(...) are open
         self.deep = 0                                   # how many ${...} and calculations, since the last $(...)
+        self.twice = False                              # whether a ${...} between double quotes is among them
         self.bodies = []                                # the here-documents whose text comes after this line
         self.feed, self.gives = _Feed(), []             # what goes into the command being read, and the feeds that it fills
         self.leaves = []                                # what its >(...) write to where it writes
@@ -889,7 +894,7 @@ class _Reader:
             self.bodies.append((self.feed, len(files) - 1, mark.group(), self.stdin, self.at))
         else:
             files.append((m.group(), self.word(False)))
-            if m.group().endswith('>&') and re.search(r'[$<>]\(|`', self.run.filled(files[-1][1])):
+            if m.group().endswith('>&') and re.search(r'''[$<>]\(|`|\$\{.*["'\\].*[(`]''', self.run.filled(files[-1][1]) + self.run.written(files[-1][1])):
                 self.fail('a redirection may run a command that stands in a text', _Unclear)
         return True
 
@@ -935,7 +940,7 @@ class _Reader:
             if m := PLAIN.match(self.text, self.at):
                 self.at = sign = m.end()
                 bare[len(out)] = m.group()
-                out.append(m.group())
+                out.append(m.group() if self.by is None else HOLE.sub(self.run.open_gap, m.group()))
             elif c == "'":
                 end = self.text.find("'", self.at + 1)
                 if end < 0:
@@ -1068,6 +1073,8 @@ class _Reader:
             return self.run.hole(m.group(), True, True)
         elif self.at == start:
             self.at += 1
+            if self.twice and re.compile(r'["\\]+[({[]').match(self.text, self.at):     # `bash` takes out the quotes first
+                self.fail('a $ that not every shell reads in the same way', _Unclear)
             if quoted or not self.sees('"'):
                 return '$'
             return self.run.hole('$') if self.plain else ''
@@ -1076,13 +1083,13 @@ class _Reader:
 
     def inner(self, stdin):
         """The commands up to a closing bracket, as the places of those whose output leaves."""
-        before, self.bodies, self.deep = (self.bodies, self.deep), [], 0
+        before, self.bodies, self.deep, self.twice = (self.bodies, self.deep, self.twice), [], 0, False
         self.inside += 1
         out = self.list((')',), stdin, True)
         self.no_bodies()
         self.at += 1
         self.inside -= 1
-        self.bodies, self.deep = before
+        self.bodies, self.deep, self.twice = before
         return out
 
     def process(self, c):
@@ -1109,16 +1116,25 @@ class _Reader:
 
     def parameter(self, quoted):
         """The rest of `${...}`."""
+        before, self.twice = self.twice, self.twice or quoted
         self.deep += 1
+        self.value_of(quoted)
+        self.deep -= 1
+        self.twice = before
+
+    def value_of(self, quoted):
         if self.sees(' ', '\t', '\n', '|', '(') or self.plain and not PARAMETER.match(self.text, self.at):
             self.fail('a ${ that not every shell reads in the same way', _Unclear)
-        counted = COUNTED.match(self.text, self.at)
-        if counted and counted.group()[-1] == '[':
-            self.at = counted.end() - 1
-            self.squares('}')
-            at = self.at
-        else:
-            at = m.end() if (m := PART.match(self.text, self.at)) else self.at
+        at = self.at
+        if m := PART.match(self.text, at):
+            self.at = at = m.end()
+            if self.sees('['):
+                self.squares('}')
+                at = self.at
+            if self.sees(':') and not self.sees(':-', ':=', ':?', ':+'):        # which the numbers follow in ${a:1:2}
+                self.at += 1
+                self.until('}')
+                return
         how = self.text[at:at + 2]                      # and what follows the name, on which it depends whether a ' quotes
         cuts, puts = how[:1] in ('#', '%'), how[:1] == '/' and not self.plain
         while not self.take('}'):
@@ -1129,7 +1145,7 @@ class _Reader:
                 self.at += 1
             elif puts and c == '/' and self.at > at + (how == '//'):
                 self.at, puts = self.at + 1, False      # what follows is no pattern
-            elif (quoted or counted) and c == "'":      # between double quotes, some of them quote and some do not
+            elif quoted and c == "'":                  # between double quotes, some of them quote and some do not
                 m = HARMLESS.match(self.text, self.at)
                 if not m:
                     self.fail("a ' that not every shell reads in the same way", _Unclear)
@@ -1137,17 +1153,16 @@ class _Reader:
             elif c in ("'", '\\', ''):
                 self.quote_or_fail(c)
             elif c in '<>' and self.text.startswith('(', self.at + 1):
-                if quoted or counted:                   # that depends on the sign before it, and on the shell
+                if quoted:                              # that depends on the sign before it, and on the shell
                     self.fail('a %s( that not every shell reads in the same way' % c, _Unclear)
                 self.process(c)
             elif m := ANSI.match(self.text, self.at):   # some shells take the $ for a sign of its own here, or the quotes
-                apart = r'''[$`()'"\\{}]''' if quoted or counted or self.inside or self.plain else '[$`(]'
+                apart = r'''[$`()'"\\{}]''' if quoted or self.inside or self.plain else '[$`(]'
                 if re.search(apart, _escapes(m.group(1))):
                     self.fail("a ' that not every shell reads in the same way", _Unclear)
                 self.at = m.end()
             else:
-                self.any(c, quoted or bool(counted))
-        self.deep -= 1
+                self.any(c, quoted)
 
     def quote_or_fail(self, c):
         end = self.at + 1 if c == '\\' else self.text.find("'", self.at + 1) if c else -1
@@ -1170,7 +1185,7 @@ class _Reader:
 
     def until(self, end, apart=''):
         """Pass over a calculation. None if its brackets close, but not with `end`. A sign of `apart` must not stand in it."""
-        depth, odd, opening = 0, False, '[' if end == ']' else '('
+        depth, odd, opening = 0, False, {']': '[', '}': '{'}.get(end, '(')
         self.deep += 1
         while depth or not self.take(end):
             self.join()

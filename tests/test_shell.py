@@ -214,7 +214,7 @@ def test_what_a_command_starts(line, found):
         "a=(['$(b)']=1)", "a['$(b)']=1", "a[ '$(b)' ]=1", "a $[x[0]+'$(b)']", 'a=(["\\$(b)"]=1)', 'a[\\`b\\`]=1', 'a[$(b ])]=1', 'a=([1<(b)]=1)', '((1>(b)))', "((a[$'$(b)']))",
         '>a b[1 2]=3', '[[ a && b[1 2] -eq 1 ]]', '[[ ! b[1<2] ]]', "a[']']=1")),
     ('((${a:-)} + 1))', 'brackets that not every shell reads'), ('a[1', 'a bracket or a quote has no end'), ('\\time a[1]=b c', 'time: whether a[1]=b sets a variable'),
-    ('a "${b#<(c)}"', 'a <( that not every shell reads'), ("a ${?:'$(b)'}", "a ' that not every shell reads"), ("a ${b[${c:-'$(d)'}]}", "a ' that not every shell reads"),
+    ('a "${b#<(c)}"', 'a <( that not every shell reads'), ("a ${?:'$(b)'}", 'a calculation that not every shell reads'), ("a ${b[${c:-'$(d)'}]}", "a ' that not every shell reads"),
     ("a ${b[$'$(c)']}", 'a calculation that not every shell reads'), ("a ${b#$'$(c)'}", "a ' that not every shell reads"),
     # what bash reads twice, or as two words
     ("a >&'$(b)'", 'a redirection may run'), ('a 2>&"\\`b\\`"', 'a redirection may run'), ('a >&-b', 'what follows - is a word of its own'),
@@ -268,7 +268,10 @@ HIDDEN = [
     'a <<E\n`: \\";b;: \\"`\nE', 'a $((`: \\";b;: \\"`))', 'a[`: \\";b;: \\"`]=1', 'a "${x-`: \\"; b; : \\"`}"', ': "$(: ${x-$\'$(b)\'})"', ': "`: ${x-$\'$(b)\'}`"',
     ": ${a[}'$(b)']}", ": ${a[<('$(b)')]}", ': "$$("\'$(b)\'")"', ': "$${"\'$(b)\'"}"', "eval $': \\c\\\\;b'", "$'\\x{62}'", "$'b\\c@'", ": $(a=(\\;) '\nb\n')",
     'shopt -s extglob\nx=a@((${y:-)}); b\nc\n)', 'shopt -s extglob\neval x=@(a\\$(b))', '[[ x =~ (`: \\)`(${y:-)}) ]]; b',
+    ': "${x:-"$"(b)}"', ': "${x-"$\\(b)"}"', ': "${x:=${y:-"$""(b)"}}"',
     # calculations, and texts that are read once more
+    ': ${0:a[\\$(b)]}', ': ${0:"a["\\$(b)"]"}', "x=1; : ${x:'a[$(b)]'}", ': "${0:0:a[\\`b\\`]}"', 'a=1; : ${a[0]:b[\\$(b)]}', ': ${0:${x:-a["$"(b)]}}', 'declare -a "a=([a[\\$\\(b)]]=1)"', "declare -a 'a=([a[$\\(b)]]=1)'",
+    'declare -i x; read x <<< "a[\\$\\(b)]"',
     ': $(( #(\nb)))', '((#${x-(})$(b)\n))', 'a=(["$"(b)]=1)', "RANDOM='a[$(b)]'", "for RANDOM in 'a[$(b)]'; do :; done", "read RANDOM <<< 'a[$(b)]'", "declare -i x; x='a[$(b)]'",
     "declare -n r; r='a[$(b)]'; : $r", "integer x='a[$(b)]'", 'let "${x-a[\\$(b)]}"', "[[ ${x-'a[$(b)]'} -eq 0 ]]", "test -${V-v} 'a[$(b)]'", "let ${x-a}'[$(b)]'", ': $(( ${x:-"$"(b)} ))',
     "declare -a 'x=(<(b))'", "declare 'a[$\\\n(b)]'", "compgen -W '<(b)'", "let 'a[${ b; }]'", "BASH_ENV='$(b)' bash -c :", "export PS4='$(b)'; set -x; :",
@@ -276,7 +279,7 @@ HIDDEN = [
     "a <<'\\a'\n\\a\nb\na", 'a <<"x\\y"\nx\\y\nb\nxy', 'a <<$()\n$()\nb\n$\n:', "a <<-'\tx'\n\t\tx\n: '\n\tx\nb\n#'", '((a <<E\nb\nE\n) )', 'a <<E; ((\nb\nE\n) )',
     ": <<E;a=(\nE\n)\n: '\n\nb\n#'", ': <<A <<B\nb\nA\n$(sh)\nB', '{ :<<E;}<<F\n$(sh)\nE\nb\nF', 'for x in $(sh); do :; done <<E\nb\nE', 'case $(sh) in x) ;; esac <<< b', '((1 + $(sh))) <<< b',
     'x=$(sh) <<E\nb\nE', ': <<< b > "$(sh)"', 'exec <<E\nb\nE\nsh', 'exec 3<<< b; . /dev/fd/3', 'f() { sh; }\nf <<E\nb\nE', 'f() { sh; }; { f; } <<< b', 'g() { sh; }; f() { g; }; f <<< b',
-    'bash $X <<< b', 'bash ${X:+-x} -s <<< b', 'bash /dev/std?n <<< b', 'sh /dev//stdin <<< b', 'cd /dev; bash ./stdin <<< b', '. "${F:-/dev/stdin}" <<< b', 'xargs env <<< b', 'xargs sh -c <<< b',
+    'bash $X <<< b', 'eval "bash $X" <<< b', 'bash ${X:+-x} -s <<< b', 'bash /dev/std?n <<< b', 'sh /dev//stdin <<< b', 'cd /dev; bash ./stdin <<< b', '. "${F:-/dev/stdin}" <<< b', 'xargs env <<< b', 'xargs sh -c <<< b',
     'xargs find . -exec <<< "b ;"', 'bash --rcfile /dev/stdin -ic : <<< b', 'BASH_ENV=/dev/stdin bash -c : <<< b', "bash -i <<'E'\n: b\n!:1\nE",
     # words of the shell's own, where they are none, or not where they seem to be
     ': $(>y ! b)', ': $(>y coproc b)', ': $(time -- -- b)', ': $(time >y -p b)', 'coproc a=1 [[ x && b ]]', "function a=(b)\n'a='", 'a=(x=(\nb\n))',
@@ -429,7 +432,7 @@ def test_a_long_line_does_not_take_long():
                  'find -exec ' * 100, 'bash <<<a\n' * 1000, '{ ' + 'a; ' * 900 + '} | { ' + 'b; ' * 900 + '}', 'a ' + '{b' * 40000, 'sudo ' + 'A=1 ' * 20000 + 'a',
                  '[[ x =~ ' + '(' * 9000 + ')' * 9000 + ' ]]', 'a ' + "{''" * 40000, 'a ' + "{''\\\n" * 9000, 'a ' + '{b' * 40000 + ',}', '((a $((b $( ' * 30 + ') )) ))' * 30,
                  'f() { f; };' * 1500, 'f() { a; }; f;' * 1500, 'f() { g | f; }; g() { f | g; };' * 600, ''.join('f%d() { f%d; };' % (n + 1, n) for n in range(600)), 'exec > >(a); b;' * 900,
-                 'let ' + '{b,c}' * 1500, '{ ' + 'read RANDOM; ' * 1500 + "} <<< '" + 'a[1]' * 1500 + "'"):
+                 'let ' + '{b,c}' * 1500, 'a {' + ',' * 90000 + '{}', 'env ${a[' + ']-' * 90000 + '${b}}', '{ ' + 'read RANDOM; ' * 1500 + "} <<< '" + 'a[1]' * 1500 + "'"):
         for plain in (False, True):
             with contextlib.suppress(shell.ShellError):
                 shell.commands(text, plain)
