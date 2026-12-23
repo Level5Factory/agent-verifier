@@ -138,7 +138,22 @@ Standing for every package: the licence check runs with its checks (L1).
 
 ### 3.3 What is built
 
-As of 23 December 2026, on `main` (the pull requests that built each in brackets): V2, the skeleton (#39, #45, #57); V12, composition (#39). In part: V6, the harness protocol, `verify decide` and `verify serve` (#53, #59), with the resident process, Claude Code's hooks and the shell lexer still to come; V7, the pack `guidance` (#45, #57), which checks references, lost statements and the length of prose, with contradictions between guidance files, rules with no test and the index of the rules still to come; V13, the packs `licences` (#45, #57, #85, #91) and `git-safety` (#45, #57), with secrets, shell safety and file scope still to come; V14, the extension interface (#39, #53, #64): packs found by entry points or a path, under a versioned interface, loaded only when a suite names them, with a template and the guide in `PACKS.md`, and a pack from the template loaded from outside this repository, as its test asks, still to come; V15, findings as JSON and the exit codes (#39, #53, #60 and after), with SARIF, the GitHub Action and the pre-commit hook still to come; V23, the pack `lifecycle-definition` (#68), with the life cycles as configuration still to come; V31, the pack `disclosure` (#77 and after). V2 was built before this review (V1), so its need on V1 is taken out.
+As of 23 December 2026, on `main` (the pull requests that built each in brackets): V2, the skeleton (#39, #45, #57); V12, composition (#39).
+
+In part, each with what is still to come:
+
+- V3, reading and the data model: the first core's records of a change, a push, a message, a tool call and commits (#39); still to come are the one data model of the architecture's section 5.1, kinds declared by a tag, and the types that packs declare.
+- V6, the harness protocol: `verify decide` and `verify serve` (#53, #59); still to come are the resident process, Claude Code's hooks and the shell lexer.
+- V7, guidance lint: the pack `guidance` (#45, #57), which checks references, lost statements and the length of prose; still to come are contradictions between guidance files, rules with no test, and the index of the rules.
+- V8, evidence: the pack `records` (#45, #57), which checks totals, numbering and copies within and across files; still to come is each claim checked against its witness.
+- V13, the first general packs: `licences` (#45, #57, #85, #91) and `git-safety` (#45, #57); still to come are secrets, shell safety and file scope.
+- V14, the extension interface (#39, #53, #64): packs are found by entry points or a path, under a versioned interface, and loaded only when a suite names them; a template and the pack author's guide are in `PACKS.md`. Still to come is the test its done criteria ask for, a pack made from the template outside this repository.
+- V15, outputs: findings as JSON and the exit codes (#39, #53, #60 and after); still to come are SARIF, the GitHub Action, and the pre-commit and git hooks.
+- V17, validation packs: the pack `test-reports` (#85), which counts the tests that ran and were skipped; still to come are tests run after the last change, acceptance criteria, and the deliverable against its stated form.
+- V23, life cycles: the pack `lifecycle-definition` (#68, #87, #89), which checks a life cycle written as YAML; still to come are life cycles as configuration, a suite per gate, and the four life cycles shipped as packs.
+- V31, the disclosure pack: `disclosure` (#45, #57, #77, #81, #91), which covers files and their names, commit and tag messages, branch and tag names, past commits with `--history`, and a text or what an agent gives to a tool before it goes out. Issues, pull requests and comments are checked only as texts before they are posted, not once they are on the tracker.
+
+The packs `readings` (#81) and `plans` (#45, #57) are the maintainers' own checks and belong to no package. V2 was built before this review (V1), so its need on V1 is taken out.
 
 ## 4. Decisions taken
 
