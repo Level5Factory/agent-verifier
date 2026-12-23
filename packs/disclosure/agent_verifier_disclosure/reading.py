@@ -124,6 +124,9 @@ INLINE = frozenset('- -- a abbr b bdi bdo big charset cite code color data del d
 ENDING = frozenset('br cr p tab tbl tc tr'.split())      # and the ones in the files of an office that do
 
 
+EVEN = re.compile(r'\r?\n|\r')                         # an end of a line that a sign stands for is none of the text
+
+
 def _bytes(data):
     try:
         return data.decode('utf-8')
@@ -147,7 +150,7 @@ def _decoded(m):
             out = _bytes(bytes(signs))
         else:
             out = ''.join(chr(n) for n in signs if n < 0x110000).encode('utf-16', 'surrogatepass').decode('utf-16', 'replace')
-    return re.sub(r'\r?\n|\r', '\v', out)
+    return EVEN.sub('\v', out)
 
 
 def _joined(m):
@@ -404,7 +407,7 @@ def _paragraphs(text, gap, place):
     for start, stop in _documents(text):
         line, at, out, rows = line + text.count('\n', at, start), stop, [], []
         for some in ENDS.split(text[start:stop]):
-            some = SURE.sub(_decoded, NUMBER.sub(lambda m: chr(int(m[1]) % 65536) + '\n' * m.group().count('\n'), some))
+            some = SURE.sub(_decoded, NUMBER.sub(lambda m: EVEN.sub('\v', chr(int(m[1]) % 65536)) + '\n' * m.group().count('\n'), some))
             parts = CONTROL.sub(lambda m: ' ' if m[1] or m[2] else m[3] or '\n' * (m.group() == '\n'), some).split('\n')
             out.append(gap.join(parts))
             rows.append(_row(parts, [place(n) for n in range(line, line + len(parts))], len(gap)))
@@ -436,9 +439,6 @@ def _together(said, apart, ends, place):
         else:                                           # a sign has a part in two of them
             out.append(_place(places, 0, last - n))
     return out
-
-
-EVEN = re.compile(r'\r?\n|\r')
 
 
 def _packed(text, room, inner=False):

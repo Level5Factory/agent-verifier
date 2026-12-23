@@ -80,7 +80,7 @@ class Before:
         return frozenset(self.whole.split('\n'))
 
     def has(self, lines):
-        return lines[0] in self.lines if len(lines) == 1 else '\n%s\n' % '\n'.join(lines) in self.whole
+        return lines[0] in self.lines if len(lines) == 1 else bool(lines) and '\n%s\n' % '\n'.join(lines) in self.whole
 
 
 def names(i):

@@ -2,6 +2,7 @@
 look like it."""
 import re
 from collections import defaultdict
+from itertools import islice
 
 PRIVATE, PASSWORD = 'a private key', 'an address with a password'
 # two lines of a key, also as a program, a quote or a patch has them, and the names that some languages have for the end of a line
@@ -123,7 +124,7 @@ def _real(what, m, samples):
         if some and (re.fullmatch(r'\d{0,3}', some[1]) or SAYS.search(said)):
             return False
         return len(set(said)) > 5 and sum(bool(re.search(x, said)) for x in ('[a-z]', '[A-Z]', '[0-9]', r'[^\w-]')) > 1
-    for more in MORE.finditer(m.group()):
+    for more in islice(MORE.finditer(m.group()), 4):        # each try reads all before it
         if m.re.fullmatch(m.group()[:more.start()]):
             said = m.group()[:more.start()]
             break

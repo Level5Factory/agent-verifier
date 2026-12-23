@@ -907,9 +907,30 @@ def test_each_line_is_told_by_its_own_number():
     ('icon: c291cCBmb3IgT3NwcmV5\nname: leek', 'icon: c291cCBmb3IgT3NwcmV5\nname: salt', 0), ('soup=\nwith Osprey and =\nleek', 'soup=\nwith Osprey and =\nsalt', 0),
     ('{\\rtf1 \\u223?\\u223?\\u223?\nOsp{\\b rey}\nsoup}', '{\\rtf1 \\u223?\\u223?\\u223?\nOsp{\\b rey}\nsalt}', 0), ('{\\rtf1 Osp{\\b rey} soup\n{\\b le}ek}', '{\\rtf1 Osp{\\b rey} soup\n{\\b sa}lt}', 0),
     # a text in RTF that nothing closes, before one that is whole, and inside of another
-    ('{\\rtf1 is its start\n{\\rtf1 Osp{\\b rey}}\nleek', '', 2), ('{\\rtf1 is its start\n{\\rtf1 leek}\nOsp{\\b rey}', '', 3), ('{\\rtf1 {\\rtf1 leek}\nOsp{\\b rey}}', '', 2), ('{\\rtf1 cook=\nOsp{\\b rey}}', '', 2)])
+    ('{\\rtf1 is its start\n{\\rtf1 Osp{\\b rey}}\nleek', '', 2), ('{\\rtf1 is its start\n{\\rtf1 leek}\nOsp{\\b rey}', '', 3), ('{\\rtf1 {\\rtf1 leek}\nOsp{\\b rey}}', '', 2), ('{\\rtf1 cook=\nOsp{\\b rey}}', '', 2),
+    # and a sign that stands for the end of a line, which is none in the file
+    ('{\\rtf1 \\u10?Osp{\\b rey}}', '', 1), ('{\\rtf1 \\u-65526?Osp{\\b rey}}', '', 1), ('{\\rtf1 \\u10?\nand Osp{\\b rey}\nleek}', '{\\rtf1 \\u10?\nand soup\nleek}', 2),
+    (base64.b64encode(b'{\\rtf1 \\u13?\\u10?Osp{\\b rey}}').decode(), '', 1)])
 def test_a_term_is_told_at_its_own_line(text, before, found):
     assert _rules(text, ['Osprey'], before=before) == [('terms', found)] * bool(found)
+
+
+def test_a_new_term_is_told_whatever_stands_around_it():
+    """Each of these signs can stand for the end of a line, or for none, or start a text in which they mean another thing."""
+    signs = ['\n', '\n', '\r\n', '\v', '\x85', '\u2028', '{\\rtf1 ', '{', '}', '{\\b ', '\\par ', '\\cell', '\\\n', '\\u10?', "\\u10\\'0a", '\\u13?', '\\u-65526?', "\\'0a", '\\u000a', '\\n', '\\r\\n', '\\x0a', '\\012',
+             '&#10;', '&#13;&#10;', '&NewLine;', '%0A', '%250A', '=0A', '=\n', '=\v', '=', '=3D\n', '=?utf-8?q?', '?=', '?=\n =?utf-8?q?', 'CkEKQgpDCkQK', '0a 0a 0a 6c 65 65 6b', 'soup', ' ', '-\n', '<b>', '<br>', '\x1b$B', '\\ss ', '\xdf', '> ']
+    rng, pack, tried = random.Random(3), ext.find('disclosure', folder('disclosure')).checks.__globals__, 0
+    lists = [pack['read']('a list', ['Osprey'])]
+    checks = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['Osprey'], 'required': False})))
+    for _ in range(2000):
+        start, end = (''.join(rng.choice(signs) for _ in range(rng.randrange(9))) for _ in range(2))
+        start = '{\\rtf1 ' * rng.randrange(2) + start
+        text, old = (start + x + end for x in (rng.choice(('Osprey', 'Osp{\\b rey}', '\\u79?sprey', '%4Fsprey', 'T3NwcmV5IGlz', 'Osp=\nrey')), 'leek'))
+        found, line = [x[:2] for x in pack['hits'](pack['read_as'](pack['even'](text)), lists)], pack['even'](start + 'x').count('\n') + 1
+        if found:
+            report, tried = checks(Input('change', (Part('a.txt', text, before=old),))), tried + 1
+            assert any(first <= line <= last for first, last in found) and report.findings and not report.errors, ascii(text)
+    assert tried > 1000
 
 
 def test_a_key_in_a_paragraph_is_told_once():
@@ -1009,6 +1030,8 @@ def test_what_begins_like_many_keys_takes_no_long_time():
                 start = time.perf_counter()
                 list(pattern.finditer((sign + more) * (100_000 // len(sign + more))))
                 assert time.perf_counter() - start < 1, (what, sign, more)
+    start = time.perf_counter()
+    assert _rules('ey' + 'JhbGciOiJIUzI1.' + 'eyJ' + 'soup_key_' * 20_000 + '.kP3mX9qLr5TnWzY7bCfJh') == [('keys', 1)] and time.perf_counter() - start < 2
 
 
 def test_many_keys_take_no_longer_than_their_text():
