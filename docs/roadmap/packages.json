@@ -80,9 +80,7 @@
         "S2",
         "L1"
       ],
-      "needs": [
-        "V1"
-      ],
+      "needs": [],
       "what": [
         "`pyproject.toml` with the SPDX expression `MIT OR Apache-2.0`, Python 3.11 or later, and no runtime dependency in the core.",
         "The layout: `src/agent_verifier/` is the core and holds no check; `packs/<name>/` holds each pack as its own distribution, installed only when wanted.",

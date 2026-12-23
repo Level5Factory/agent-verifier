@@ -29,7 +29,8 @@ def test_a_need_that_names_no_package_is_caught():
 
 def test_a_cycle_of_needs_is_caught():
     doc = copy.deepcopy(DOC)
-    doc['packages'][0]['needs'].append('V2')  # V2 already needs V1
+    doc['packages'][0]['needs'].append('V2')  # planted: V1 needs V2, and V2 needs V1
+    doc['packages'][1]['needs'].append('V1')
     assert any(p.startswith('a cycle of needs') for p in cr.problems(doc))
 
 
