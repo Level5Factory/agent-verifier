@@ -77,7 +77,7 @@ The roadmap, [`docs/ROADMAP.md`](ROADMAP.md), holds their goals and packages (V2
 | Deterministic | The same input and rules give the same findings, in the same order, on every machine. |
 | Relevant only | A check runs when its kind applies and its expected value beats its cost (section 5.6). |
 | Explains | Every finding names its rule, the part it read, why it holds (a derivation) and the fix. |
-| Fails open, visibly | An internal error never blocks the agent's work. It is logged, and after three in a session the verifier stands down for that session and says so (from ratchet's breaker). What waits for a pass, such as a merge or a push, gets a third outcome, "could not check", which is never a pass. Planned: the breaker and the third outcome come with V18; the first core has neither. |
+| Fails open, visibly | An internal error never blocks the agent's work. It is logged, and after three in a session the verifier stands down for that session and says so (from ratchet's breaker). What waits for a pass, such as a merge or a push, gets a third outcome, "could not check", which is never a pass. The first core has the third outcome, which `verify run` prints as `unchecked`; the breaker is planned, with V18. |
 | Pure core | The core does no input or output: reading files, git and the hosting service sit at the edge, so the core is tested and ported alone. |
 | Python first, a Mojo port | The Python version is the reference. The Mojo port passes the same conformance cases and drops in behind the same face. Porting rules hold from the first line (section 7). |
 | Licences | The verifier is licensed `MIT OR Apache-2.0`: a user takes either, and a contribution comes under both. Every dependency is permissive. Code taken from ratchet keeps its MIT notice. |
