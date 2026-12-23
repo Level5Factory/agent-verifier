@@ -100,9 +100,11 @@ The output is short, because agents read it, and it says what it leaves out. [`C
 5. Give every check a fixture that it must find something in, and one that it must not. `verify test` fails on a check that lacks either one.
 6. Keep the pack in your repository with `path = "..."` under `[pack.<name>]`, which names the folder that holds its `__init__.py`, or install it: the entry point in `pyproject.toml` makes it known.
 
+7. If your checks look at the items of a message, declare the types of their kinds in `types`: `Type('booking', (Field('date', r'\d{1,2} [A-Z][a-z]+'), Field('place', r'^Place: ')))`. A type may refine another (`refines='summary'`), and then holds its parent's fields and its own; it may not declare one of its parent's again. Two packs may not declare one kind. `agent_verifier.kinds.items` cuts a message into items at its headings, each with the kind its tag declares, and the syntax of the tag is a setting (`Tagging`), so take it from your pack's settings: the core knows none, and declares no type.
+
 A check that cannot do its work raises an exception. The run then ends as "could not check", which is never a pass.
 
-**Versions.** A pack states the version of the interface it was written for, now `(1, 2)`. `(1, 1)` added the surface `tool`, and `(1, 2)` the surface `commits` and the notes of git. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
+**Versions.** A pack states the version of the interface it was written for, now `(1, 3)`. `(1, 1)` added the surface `tool`, `(1, 2)` the surface `commits` and the notes of git, and `(1, 3)` the types that a pack declares (`Pack.types`, section 2). It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
 
 ## 3. The packs here
 
