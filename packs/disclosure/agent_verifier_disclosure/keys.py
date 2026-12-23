@@ -1,25 +1,28 @@
 """What the keys, tokens and passwords look like that the usual services give out. Each has a sign of its own, so few other texts
 look like it."""
 import re
+from collections import defaultdict
 
-PASSWORD = 'an address with a password'
-BETWEEN = r'\\[nr]|[\s"\'`+,;|>*#]'     # two lines of a key, also as a program or a quote has them
+PRIVATE, PASSWORD = 'a private key', 'an address with a password'
+# two lines of a key, also as a program, a quote or a patch has them, and the names that some languages have for the end of a line
+BETWEEN = r'\\{1,16}+(?:[nr]|(?=\s))|[\s"\'`+,;|>*#./&_-]|[bBuU](?=["\'])|(?:vb(?:CrLf|Lf|Cr|NewLine)|PHP_EOL|Environment\.NewLine|os\.EOL)(?![A-Za-z0-9+/])'
 ALONE = '(?<![A-Za-z0-9])'              # before a key whose start can also be the end of a word, such as `task-`
 OVER = '(?![_-]{0,3}[A-Za-z0-9])'       # behind one of a known length that can hold `-` and `_` itself
 # what it is, the signs of which each one holds one, and its pattern, whose first group is the part that is secret. `\b` is the end of a
 # key: a `_` or a letter of another script can follow. What comes before it does not count, as in an address that ends in `bot` there
 ROWS = [(what, signs.split(), re.compile(pattern.replace(r'\b', '(?![A-Za-z0-9])'), re.A)) for what, signs, pattern in (
-    ('a private key', 'PRIVATE', r'-{4,5} ?BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)? ?-{4,5}(?:%s)*(?:(?:Proc-Type|DEK-Info|Version|Comment|Subject|Hash|Charset|MessageID): '
+    (PRIVATE, 'PRIVATE', r'-{4,5} ?BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)? ?-{4,5}(?:%s)*(?:(?:Proc-Type|DEK-Info|Version|Comment|Subject|Hash|Charset|MessageID): '
                                  r'(?:(?!-----)[\s\S]){0,600}?(?:%s))?([A-Za-z0-9+/]{20,})' % (BETWEEN, BETWEEN.replace(',', ''))),        # a comma leads to no key
-    ('a private key', 'Private-Lines:', r'Private-Lines: \d+(?:%s)*([A-Za-z0-9+/]{20,})' % BETWEEN),
+    (PRIVATE, 'Private-Lines:', r'Private-Lines: \d+(?:%s)*([A-Za-z0-9+/]{20,})' % BETWEEN),
     ('an age key', 'AGE-SECRET-KEY-1', r'AGE-SECRET-KEY-1([0-9A-Z]{58})\b'),
     ('an AWS key', 'AKIA ASIA', r'A[KS]IA[A-Z2-7]{16}\b'),
-    ('an AWS secret', 'SECRET ecret', r'(?i:secret[_ -]?(?:access[_ -]?)?key)(?![A-Za-z0-9/+])[\\"\'\])]{0,4}\s{0,9}[=:,>?-]{0,3}\s{0,9}[\\"\'`]{0,2}([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])'),
+    ('an AWS secret', 'SECRET ecret', r'(?i:secret[_ -]?(?:access[_ -]?)?key)(?![A-Za-z0-9/+])[\\"\'\])]{0,4}'
+                                  r'(?:[\s,:{]{0,40}(?:\w{1,20}\s{0,9}[:=][^\n]{1,200}\n\s{0,40}){0,4}[\\"\']{0,2}(?i:value|default|string|str)[\\"\']{0,2})?\s{0,9}[=:,>?(|-]{0,3}\s{0,9}[\\"\'`]{0,2}([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])'),
     ('an Azure key', 'AccountKey= SharedAccessKey=', r'AccessKey=([A-Za-z0-9+/]{43}=)|AccountKey=([A-Za-z0-9+/]{86}==)'),
     ('a Google key', 'AIza', r'AIza[\w-]{35}' + OVER),
     ('a Google secret', 'GOCSPX-', r'GOCSPX-[\w-]{28}' + OVER),
-    ('a Google token', 'ya29.', r'ya29\.[\w-]{30,}'),
-    ('a GitHub token', 'ghp_ gho_ ghu_ ghs_ ghr_', r'gh[pousr]_[A-Za-z0-9]{36,}\b'),
+    ('a Google token', 'ya29.', r'ya29\.(?:[\w-]+\.){0,3}[\w-]{30,}'),
+    ('a GitHub token', 'ghp_ gho_ ghu_ ghs_ ghr_', r'gh[pousr]_[A-Za-z0-9]{36,}\b|ghs_[\w-]{20,400}\.[\w-]{20,4000}\.[\w-]{20,}'),
     ('a GitHub token', 'github_pat_', r'github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59}\b'),
     ('a GitLab token', 'glpat- gldt- glrt- glcbt- glptt- glft- glsoat-', r'gl(?:pat|dt|rt|cbt|ptt|ft|soat)-[\w-]{20,}'),
     ('a Slack token', 'xoxa xoxb xoxe xoxo xoxp xoxr xoxs', r'xox[abeoprs](?:\.xox[bp])?-[\w-]{20,}'),
@@ -47,48 +50,81 @@ ROWS = [(what, signs.split(), re.compile(pattern.replace(r'\b', '(?![A-Za-z0-9])
     ('an Atlassian token', 'ATATT3', r'ATATT3[\w=-]{60,}'),
     ('a Grafana token', 'glsa_', r'glsa_[A-Za-z0-9]{32}_[0-9a-f]{8}\b'),
     ('a signed token', 'eyJ', r'eyJ(?<![A-Za-z0-9]eyJ)(?:(?<![\w-][_-]eyJ)|(?<=!--eyJ))[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{20,}'),
-    (PASSWORD, '://', r'://[^\s/:@"\'<>]{0,200}:((?!\$)[^\s/:@"\'<>{}()\\]{8,128})@[\w\[\x80-\U0010ffff]'),
+    (PASSWORD, '://', r'://[^\s/:"\'<>]{0,200}:((?!\$)[^\s/:"\'<>{}()\\]{8,4000})@(?!sha\d{3}:)[\w\[/${<%"\'#\\\x80-\U0010ffff]'),
 )]
 END = re.compile('-{4,5}|Private-')      # of a private key, or the start of the next one
+ROW = re.compile('[A-Za-z0-9+/]{16,}={0,2}')                # a line of it, and all of them where no end is written
+ALL = re.compile(r'%s(?:(?:%s)*+%s)*+' % (ROW.pattern, BETWEEN, ROW.pattern))
+MAIL = re.compile(r'[\w-]+(?:\.[\w-]+)+|.*[?&=].*', re.S)          # what follows the `@` of a host or of a mail address
 SAMPLE = re.compile('|'.join([*(form(x) for x in ('example', 'sample', 'dummy', 'your', 'changeme', 'passw', 'secret', 'token', 'xxxx') for form in (str, str.upper, str.title)),
                                '0{6}', '1234567', r'\.\.\.',
                                'Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1', 'eyJzdWIiOiIxMjM0NTY3ODkwI']))      # as an emulator and a well-known guide have it
 # a password that says it is one, or what it is for. A real one has more than small letters. The longest word comes first, and each is
 # taken for good: a long row of them could be divided in very many ways
-WORDS = re.compile(r'(?i:(?:(?:%s)[_-]?)++[\d!.*]{0,6})' % '|'.join(sorted(
+WORDS = re.compile(r'(?i:(?:(?:%s)[_-]?)++([\d!.*]{0,6}))' % '|'.join(sorted(
     'my your the some new db user admin root test super secret strong pass password passwd pw token key example sample dummy changeme change me here '
-    'postgres postgresql mysql mongo redis rabbitmq guest foo bar baz x'.split(), key=len, reverse=True)))
+    'removed redacted masked hidden postgres postgresql mysql mongo redis rabbitmq guest foo bar baz x'.split(), key=len, reverse=True)))
+SAYS = re.compile('(?i:pass|pw|secret|token|key|test|example|sample|dummy|change|your|foo|bar)')       # `Admin2024!` does not say that it is made up
+MORE = re.compile('(?i:[_-](?:token|secret|key))')      # what can follow a key in a name, such as `-token.txt`
 
 
 def keys(read, samples=()):
-    """(first line, last line, what it is) for each key in the readings of a text, but not for one that only shows what it looks like,
-    or whose secret part is in one of the texts `samples`."""
-    seen = set()
+    """(first line, last line, what it is, its secret part) for each key in the readings of a text, but not for one that only shows what it
+    looks like, or whose secret part is in one of the texts `samples`. A place of several lines says nothing new where they have the
+    key alone: in a paragraph of RTF, the next line can stand right behind it."""
+    alone, wide = defaultdict(set), {}
     for t in (t for t in read if not t.wide):
         text = t.text if t.data else t.one
         for what, signs, pattern in ROWS:
             if any(sign in text for sign in signs):
-                for first, last, _ in t.places(text, (m for m in pattern.finditer(text) if _real(what, m, samples))):
-                    if (what, first) not in seen:
-                        seen.add((what, first))
-                        yield first, last, what
+                for first, last, m in t.places(text, (m for m in pattern.finditer(text) if _real(what, m, samples)), _end if what == PRIVATE else re.Match.end):
+                    group = m.lastindex or 0
+                    secret = m.group(group)
+                    if first < last:
+                        wide.setdefault((last - first, what, first, last, secret), t.said(m, group))
+                    elif secret not in alone[what, first]:
+                        alone[what, first].add(secret)
+                        yield first, last, what, t.said(m, group)
+    found, inside = defaultdict(list), {}
+    for (_, what, *at, secret), said in sorted(wide.items()):
+        place = what, *at
+        if place not in inside:
+            lines = range(at[0], at[1] + 1)
+            there = {x for n in lines for x in (*alone.get((what, n), ()), *(x for end, x in found.get((what, n), ()) if end <= at[1]))}
+            inside[place] = there, {len(x) for x in there}
+        there, sizes = inside[place]
+        if not any(secret[:n] in there for n in sizes):
+            found[what, at[0]].append((at[1], secret))
+            yield *at, what, said
+
+
+def _end(m):
+    """Where a private key ends. Those of one kind can begin with the same line, so all of it counts. One in a guide may only begin."""
+    start, end = m.start(1), END.search(m.string, m.start(1), m.start(1) + 20_000)
+    # few letters are in no whole line of it, such as those of its last one
+    if end and 5 * sum(map(len, ROW.findall(m.string, start, end.start()))) >= 4 * sum(map(str.isalnum, m.string[start:end.start()])):
+        return end.start()
+    return ALL.match(m.string, start).end()
 
 
 def _bare(text):
-    return re.sub(r'\\[nr]|[^A-Za-z0-9/=]', '', text)
+    return re.sub(r'\\+[nr]|[^A-Za-z0-9/=]', '', text)
 
 
 def _real(what, m, samples):
     said = m.group(m.lastindex or 0)
-    if what == 'a private key':
-        if not samples:
-            return True
-        # those of one kind can begin with the same line, so all of it counts
-        end = END.search(m.string, m.start(1), m.start(1) + 20_000)
-        said = _bare(m.string[m.start(1):end.start() if end else m.start(1) + 20_000])
-        return not any(said in _bare(x) for x in samples)
+    if what == PRIVATE:
+        return not samples or not any(_bare(m.string[m.start(1):_end(m)]) in _bare(x) for x in samples)
     if any(said in x for x in samples):
         return False
     if what == PASSWORD:
-        return len(set(said)) > 5 and not WORDS.fullmatch(said) and sum(bool(re.search(x, said)) for x in ('[a-z]', '[A-Z]', '[0-9]', r'[^\w-]')) > 1
+        first, _, rest = said.partition('@')
+        some = WORDS.fullmatch((first if MAIL.fullmatch(rest) else said).strip('[]%*_'))
+        if some and (re.fullmatch(r'\d{0,3}', some[1]) or SAYS.search(said)):
+            return False
+        return len(set(said)) > 5 and sum(bool(re.search(x, said)) for x in ('[a-z]', '[A-Z]', '[0-9]', r'[^\w-]')) > 1
+    for more in MORE.finditer(m.group()):
+        if m.re.fullmatch(m.group()[:more.start()]):
+            said = m.group()[:more.start()]
+            break
     return not SAMPLE.search(said) and len(set(said)) > 9

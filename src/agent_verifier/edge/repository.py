@@ -23,8 +23,8 @@ COMMITS = 5000                          # that one input holds
 DEEP = 4                                # an archive in an archive is opened so often
 SUBMODULE = '160000'                    # git's mode for one
 ENCODING = 'working-tree-encoding'      # the attribute that makes git show another text than it keeps
-POINTER = re.compile(rb'version https://git-lfs\.\w+\.com/spec/v1\n(ext-\d-\w+ sha256:[0-9a-f]{64}\n)*'
-                     rb'oid sha256:[0-9a-f]{64}\nsize \d+\n')           # what Git LFS leaves in the place of a file
+POINTER = re.compile(rb'\s*version https?://(?:(?:git-lfs|hawser)\.\w+\.com/spec/v1|git-media\.\w+/v/2)'
+                     rb'(?:\s+(?:(?:ext-\d-\S+|oid) sha256:[0-9a-f]{64}|size \d+))+\s*')         # what Git LFS leaves in the place of a file, also as an editor saved it
 MARKS = ((b'\xff\xfe\0\0', 'utf-32'), (b'\0\0\xfe\xff', 'utf-32'), (b'\xff\xfe', 'utf-16'), (b'\xfe\xff', 'utf-16'))    # at a text's start
 KINDS = ('commit', 'tag', 'tree', 'blob')   # of the objects that git keeps
 PERSON = re.compile(r'(.*?)(?: -?\d+ ([+-]\d+))?', re.S)                  # who, when and the time zone
@@ -421,21 +421,22 @@ def _readings(data):
 
 
 def _all_readings(path, data, room=None, deep=DEEP, used=None):
-    """(path, kind, text) for each way to read a file, and each file in it where it is an archive. Of an archive that was read to
-    its end, what it says of its files comes as a plain text, as nothing in it was left out. No two files have one path: `used`
-    holds those that are taken."""
-    room, read, used = room or archives.Room(min(SENT, max(OUT, 50 * len(data)))), _readings(data), used if used is not None else {path}
-    yield from ((path, kind, text) for kind, text in read)
-    if read[0][0] == 'file' and len(read) == 1:
-        return
+    """(path, kind, text) for each way to read a file, or each file in it where it is an archive that was read to its end. What that
+    says of its files comes as a plain text, as nothing in it was left out. No two files have one path: `used` holds those that are taken."""
+    room, used = room or archives.Room(min(SENT, max(OUT, 50 * len(data)))), used if used is not None else {path}
     opened = archives.inside(data, room) if deep else None
     if opened is None:
+        read = _readings(data)
+        yield from ((path, kind, text) for kind, text in read)
+        if read[0][0] == 'file' and len(read) == 1:
+            return
         more = archives.pieces(data, room)
         yield from [(path, 'data', more.decode('utf-8', LOOSE))] if more else ()
         return
-    yield path, 'file', b'\n'.join(opened[0]).decode('utf-8', LOOSE)
+    yield path, 'file', opened[0].decode('utf-8', LOOSE)
+    yield from ((path, 'data', text) for _, text in (_readings(opened[1]) if opened[1] else ()))
     times = Counter()
-    for name, inner in opened[1]:                       # a name can come twice, and each file counts by itself
+    for name, inner in opened[2]:                       # a name can come twice, and each file counts by itself
         name = whole = '%s/%s' % (path, _shown(name))
         while whole in used:
             times[name] += 1
@@ -549,7 +550,10 @@ def _on(root, key):
 
 def _refs(root):
     """[(name, id)] for each branch, tag, note and the like of this clone."""
-    rows = _git(root, 'for-each-ref', '--format=%(refname) %(objectname)', text=False, strict=True).decode('utf-8', LOOSE).split('\n')
+    try:
+        rows = _git(root, 'for-each-ref', '--format=%(refname) %(objectname)', text=False, strict=True).decode('utf-8', LOOSE).split('\n')
+    except RepositoryError as e:                        # what git says can hold a name that nobody may see
+        raise RepositoryError('git cannot read each branch and tag here: git for-each-ref says which') from e
     return [(name, at) for name, _, at in (row.partition(' ') for row in rows if row)]
 
 
@@ -636,8 +640,7 @@ def history(root, event='', notes=()):
     looks at are left out."""
     if _git(root, 'rev-parse', '--is-shallow-repository').strip() != 'false':
         raise RepositoryError('this clone lacks older commits: get them with git fetch --unshallow')
-    rows = _git(root, 'for-each-ref', '--format=%(refname) %(objectname)', text=False, strict=True).decode('utf-8', LOOSE)
-    refs = [(name, at) for name, _, at in (row.partition(' ') for row in rows.split('\n') if row) if name not in {NOTES + x for x in notes}]
+    refs = [(name, at) for name, at in _refs(root) if name not in {NOTES + x for x in notes}]
     with contextlib.suppress(RepositoryError):          # there is none before the first commit
         refs.append(('', _git(root, 'rev-parse', '-q', '--verify', 'HEAD').strip()))        # a place, and no name to look at
     if not refs:

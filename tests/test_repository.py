@@ -310,8 +310,12 @@ def test_a_commit_cannot_hide_its_message(repo):
     assert [p.text.strip() for p in repository.change(str(repo.path)).parts if p.kind == 'commit'].count('Leek') == 1
 
 
-def test_a_file_that_git_lfs_keeps_is_named(repo):
-    repo.write('soup.md', 'version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize 5\n' % ('ab' * 32))
+@pytest.mark.parametrize('form', ['%s', '%s\n', '\n%s', 'hawser'])
+@pytest.mark.parametrize('end', ['\n', '\r\n'])
+def test_a_file_that_git_lfs_keeps_is_named(repo, form, end):
+    """Also where an editor saved the pointer: git-lfs takes it all the same, and sends the file."""
+    text = 'version https://git-lfs.github.com/spec/v1\next-0-case-turn sha256:%s\noid sha256:%s\nsize 5' % ('cd' * 32, 'ab' * 32)
+    repo.write('soup.md', (form % text if '%' in form else text.replace('git-lfs', form)).replace('\n', end))
     assert repository.change(str(repo.path)).unread == ('soup.md',)
 
 
@@ -887,7 +891,7 @@ def test_two_files_of_one_name_in_an_archive_count_each(shop):
     shop.write('b.pdf', b'%PDF-1.4 in plain letters')
     shop.commit('Add')
     assert {(p.name, p.kind) for i in sent(shop, MAIN) for p in i.parts if p.name[0] in 'ab' and p.kind in ('file', 'data')} == {
-        ('a.tar', 'data'), ('a.tar', 'file'), ('a.tar/logo', 'data'), ('a.tar/logo (2)', 'file'), ('b.pdf', 'data')}
+        ('a.tar', 'file'), ('a.tar/logo', 'data'), ('a.tar/logo (2)', 'file'), ('b.pdf', 'data')}
 
 
 @pytest.mark.parametrize(('names', 'paths'), [
@@ -918,12 +922,15 @@ def _lies(name, more=b'', size=None, crc=None, method=8):
 def test_a_zip_that_holds_more_than_it_lists_is_no_plain_file(name, method):
     def kinds(data):
         return {kind for path, kind, _ in repository._all_readings('a', data) if path == 'a'}
-    assert kinds(_lies(name, method=method)) == {'data', 'file'}
+    assert kinds(_lies(name, method=method)) == {'file'}
     assert kinds(_lies(name, method=14)) == {'data'}    # nothing here can tell where such a file ends
     for lie in ({'more': b'Salt'}, {'size': 0}, {'size': 3}, {'crc': 7}, {'more': b'Salt', 'size': 0}):
         assert kinds(_lies(name, method=method, **lie)) == {'data'}, lie
     two = _packed('zip', ('salt.md', b'Salt'), (name, b'Leek'))
-    assert kinds(two) == {'data', 'file'} and kinds(two[:9] + two[9:].replace(b'PK\3\4', b'PK\3\5')) == {'data'}      # it lists a file where none starts
+    assert kinds(two) == {'file'} and kinds(two[:9] + two[9:].replace(b'PK\3\4', b'PK\3\5')) == {'data'}      # it lists a file where none starts
+    for other in (b'milk.md', b'sal\0.md'):              # one name before the file, and another in the list of them
+        assert kinds(two.replace(b'salt.md', other, 1)) == {'data'}
+    assert kinds(two.replace(b'salt.md', b'sal\0.md')) == {'data'}
 
 
 def test_nothing_says_what_an_archive_or_a_line_of_a_hook_holds(shop, recwarn):
@@ -945,7 +952,7 @@ def test_a_small_archive_does_not_hold_up_a_push():
     head, note = tarfile.TarInfo('g'), b'100012 comment=%s\n' % (b'soup ' * 19_999 + b's')
     head.type, head.size = b'g', len(note)
     data = head.tobuf() + note + bytes(-len(note) % 512) + _packed('tar', *(('%d.md' % n, b'') for n in range(5_000)))
-    assert sum(map(len, archives.inside(data, archives.Room(9))[0])) < 2 * len(data)
+    assert len(archives.inside(data, archives.Room(9))[0]) < 2 * len(data)
     head.size, note = 5_012, b'5012 uname=%s\n' % (b's' * 5_000)
     assert archives.inside(head.tobuf() + note + bytes(-len(note) % 512) + _packed('tar', MENU), archives.Room(99)) is None         # each file has that name
     assert time.perf_counter() - start < 5
@@ -957,21 +964,43 @@ def test_a_name_in_an_unknown_code_is_not_taken_for_read(code, name):
     raw = name.encode() if name else {'latin-1': 'm\xe9nu.md', 'cp866': '\u0449\u0438.md'}[code].encode(code)
     data = _packed('zip', ('x' * len(raw), b'Leek')).replace(b'x' * len(raw), raw)
     opened = archives.inside(data, archives.Room(99))
-    assert opened == ([b'Menus', raw], [(name, b'Leek')]) if name else opened is None
+    assert opened == (b'Menus\n' + raw, b'', [(name, b'Leek')]) if name else opened is None
     head = tarfile.TarInfo('x')
     head.size = 4
     data = head.tobuf(tarfile.GNU_FORMAT, 'ascii')
     data = raw + data[len(raw):148] + b' ' * 8 + data[156:]
     data = data[:148] + b'%06o\0 ' % sum(data) + data[156:] + b'Leek'.ljust(1536, b'\0')
     opened = archives.inside(data, archives.Room(99))
-    assert opened[1] == [(name, b'Leek')] if name else opened is None
+    assert opened[2] == [(name, b'Leek')] if name else opened is None
+
+
+@pytest.mark.parametrize(('code', 'known'), [('utf-8', True), ('cp1251', False), ('koi8-r', False)])
+def test_the_name_in_a_gzip_and_the_comment_of_a_zip_are_read_or_nobody_could(code, known):
+    raw = '\u0421\u0438\u043d\u044f\u044f \u0426\u0430\u043f\u043b\u044f.txt'.encode(code)
+    head, out, inner = b'\x1f\x8b\x08\x08\0\0\0\0\0\x03', io.BytesIO(), io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as z:
+        z.writestr('a.txt', b'Leek')
+        z.comment = raw
+    with zipfile.ZipFile(inner, 'w') as z:
+        z.writestr('a.txt', b'Leek')
+        z.filelist[0].comment = raw
+    for data in (head + raw + b'\0' + gzip.compress(b'Leek', mtime=0)[10:], out.getvalue(), inner.getvalue()):
+        opened = archives.inside(data, archives.Room(99))
+        assert (opened is not None and raw in opened[0] and opened[2][0][1] == b'Leek') is known
+
+
+def test_an_opened_archive_is_read_once():
+    """Its files come one by one, so the whole of it does not come once more in each code that it could be in."""
+    data = gzip.compress(_packed('tar', *(('%d.md' % n, b'Leek %d' % n) for n in range(50))))
+    read = list(repository._all_readings('a.tgz', data))
+    assert {kind for _, kind, _ in read} == {'file'} and all(sum('Leek %d' % n in text for _, _, text in read) == 1 for n in range(40, 50))
 
 
 @pytest.mark.parametrize('kind', ['zip', 'tar'])
 def test_an_archive_of_too_many_files_is_no_plain_file(monkeypatch, kind):
     monkeypatch.setattr(archives, 'MANY', 2)
     few, many = (archives.inside(_packed(kind, *((str(n), b'') for n in range(size))), archives.Room(9)) for size in (2, 20))
-    assert [name for name, _ in few[1]] == ['0', '1'] and many is None
+    assert [name for name, _ in few[2]] == ['0', '1'] and many is None
 
 
 def test_an_archive_is_not_opened_for_ever(shop):
@@ -1014,16 +1043,16 @@ def test_what_a_packed_file_says_of_itself(monkeypatch):
     out = io.BytesIO()
     with gzip.GzipFile('leek.md', 'wb', fileobj=out) as f:
         f.write(b'Soup')
-    assert archives.inside(out.getvalue(), archives.Room(9)) == ([b'leek.md'], [('content', b'Soup')])
+    assert archives.inside(out.getvalue(), archives.Room(9)) == (b'leek.md', b'', [('content', b'Soup')])
     monkeypatch.setattr(archives, 'MANY', 3)
-    assert archives.inside(gzip.compress(b'x') * 3, archives.Room(9))[1] == [('content', b'xxx')] and archives.inside(gzip.compress(b'x') * 4, archives.Room(9)) is None
+    assert archives.inside(gzip.compress(b'x') * 3, archives.Room(9))[2] == [('content', b'xxx')] and archives.inside(gzip.compress(b'x') * 4, archives.Room(9)) is None
     odd = tarfile.TarInfo('salt.md')
     for kind, known in ((tarfile.DIRTYPE, True), (tarfile.SYMTYPE, True), (b'Z', False)):
         odd.type = kind
         data = _packed('tar', MENU)
         data = data[:1024] + odd.tobuf() + data[1024:]
         opened = archives.inside(data, archives.Room(99))
-        assert opened and [x for x in opened[0] if b'ustar' not in x] == [b'menu.md', b'cook', b'salt.md'] and opened[1] == [('menu.md', b'Leek soup')] if known else opened is None
+        assert opened and {b'menu.md', b'cook', b'salt.md'} < {*opened[0].split(b'\n')} and opened[2] == [('menu.md', b'Leek soup')] if known else opened is None
 
 
 class Pipe(io.BytesIO):
@@ -1038,14 +1067,44 @@ class Pipe(io.BytesIO):
 def test_a_few_words_beside_the_files_of_an_archive_are_read():
     for data in (_noted(b'For the cook'), _noted(comment=b'For the cook'), _noted(extra=struct.pack('<2H', 7, 12) + b'For the cook'), _headed(4, b'\x0c\0For the cook'),
                  _headed(8, b'For the cook\0'), _headed(16, b'For the cook\0'), _headed(28, b'\x04\0soup' + b'menu.md\0For the cook\0'), _pax(b'21 menu=For the cook\n')):
-        about, files = archives.inside(data, archives.Room(99))
-        assert b'For the cook' in b'\n'.join(about) and [x for _, x in files] == [b'Leek soup']
+        about, _, files = archives.inside(data, archives.Room(99))
+        assert b'For the cook' in about and [x for _, x in files] == [b'Leek soup']
     out = Pipe()
     with zipfile.ZipFile(out, 'w') as z:
         z.writestr(*MENU)
         z.writestr('salt.md', b'Salt')
-    assert archives.inside(out.getvalue(), archives.Room(99))[1] == [MENU, ('salt.md', b'Salt')]
+    assert archives.inside(out.getvalue(), archives.Room(99))[2] == [MENU, ('salt.md', b'Salt')]
     assert archives.inside(out.getvalue().replace(b'PK\7\x08', b'PK\7\x07', 1), archives.Room(99)) is None       # these are no sums
+
+
+def test_what_an_archive_says_in_another_code_is_read_in_each_way():
+    """A tar can keep the comment that somebody gave to a file, in the form of the system that it comes from."""
+    words = '\u0421\u0438\u043d\u044f\u044f \u0426\u0430\u043f\u043b\u044f'
+    for raw, word in ((words.encode('utf-16-le'), words), (words.encode('utf-16-be'), words), ('Osprey'.encode('utf-16-le'), 'Osprey'), (b'bplist00Vosprey\x08\x0f', 'osprey')):
+        text = b' SCHILY.xattr.note=%s\n' % raw
+        size = next(n for n in range(len(text), len(text) + 9) if n == len(str(n)) + len(text))
+        for data in (_noted(comment=raw), _pax(b'%d%s' % (size, text))):
+            read = list(repository._all_readings('a', data))
+            assert any(kind == 'data' and word in text for _, kind, text in read) and ('a', 'file') in {x[:2] for x in read}
+    assert {kind for _, kind, _ in repository._all_readings('a', _packed('tar', MENU))} == {'file'}
+
+
+def test_a_zip_has_no_room_between_its_records():
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as z, z.open('menu.md', 'w', force_zip64=True) as f:
+        f.write(b'Leek')
+    data = out.getvalue()
+    end, room = len(data) - 22, archives.Room(999)
+    count, size, start = struct.unpack('<H2L', data[end + 10:end + 20])
+
+    def large(note):
+        """The same with the records of a large archive, whose first one can hold a note."""
+        return (data[:end] + struct.pack('<4sQ2H2L4Q', b'PK\6\6', 44 + len(note), 45, 45, 0, 0, count, count, size, start) + note
+                + struct.pack('<4sLQL', b'PK\6\7', 0, end, 1) + struct.pack('<4s4H2LH', b'PK\5\6', 0, 0, 65535, 65535, 2**32 - 1, 2**32 - 1, 0))
+    assert archives.inside(data, room)[2] == archives.inside(large(b''), room)[2] == [('menu.md', b'Leek')]
+    assert archives.inside(large(b'For the cook'), room) is None
+    plain = _packed('zip', MENU)
+    assert archives.inside(plain, room) and archives.inside(plain[:14] + b'For the cook' + plain[26:], room) is None      # in the place of its sizes
 
 
 def test_an_archive_after_one_that_holds_too_much_is_not_opened():
@@ -1060,7 +1119,7 @@ def test_an_archive_after_one_that_holds_too_much_is_not_opened():
 def test_a_file_of_many_parts_is_read_whole():
     for pack in (gzip.compress, bz2.compress, lzma.compress):
         parts = [b'Leek %d\n' % n * (n * n * 40) for n in range(9)]
-        assert archives.inside(b''.join(pack(x) + bytes(4 * n) for n, x in enumerate(parts)), archives.Room(9_000_000)) == ([], [('content', b''.join(parts))])
+        assert archives.inside(b''.join(pack(x) + bytes(4 * n) for n, x in enumerate(parts)), archives.Room(9_000_000)) == (b'', b'', [('content', b''.join(parts))])
 
 
 def test_what_comes_out_of_archives_is_not_held_at_once(shop, monkeypatch):
@@ -1376,7 +1435,7 @@ def test_all_that_there_is_or_no_answer(shop):
     (shop.path / '.git' / 'info' / 'grafts').write_text(shop.git('rev-parse', 'HEAD') + '\n')      # it cuts off what came before
     assert 'Add salt\n' in texts(repository.history(str(shop.path)), 'commit')
     (shop.path / '.git' / 'refs' / 'heads' / 'broken').write_text('')
-    with pytest.raises(repository.RepositoryError, match='broken'):
+    with pytest.raises(repository.RepositoryError, match='git cannot read each branch and tag here: git for-each-ref says which$'):      # and not its name
         list(repository.history(str(shop.path)))
 
 

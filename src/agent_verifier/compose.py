@@ -290,12 +290,16 @@ def _settled(out):
     return out
 
 
+def _hiding(suite):
+    return tuple((c.name, c.hide) for c in checks_in(suite) if c.hide)
+
+
 def as_written(suite):
     """The suite as one function, with none of the laws used. It is what the laws are tested on."""
-    step = _step(suite)
+    step, hide = _step(suite), _hiding(suite)
 
     def plan(i):
-        out = Report()
+        out = Report(hide=hide)
         step(i, out)
         return _settled(out)
     return plan
@@ -321,7 +325,7 @@ def over(suite, inputs):
     """One report of a suite on several inputs. Those that are pieces of one whole get the report of that whole. For that,
     every check runs on every piece, and only then `gate`, `first` and the guards decide which of them count. They see the
     whole without its texts, because it is too large to hold."""
-    suite, out, first_piece, surfaces = normal(suite), Report(), None, set()
+    suite, out, first_piece, surfaces = normal(suite), Report(hide=_hiding(suite)), None, set()
     plan, ends = as_written(suite), _ends(suite)
     steps, reports, parts, tree, unread = [_step(c) for c in ends], [Report() for _ in ends], [], set(), []
     for i in inputs:

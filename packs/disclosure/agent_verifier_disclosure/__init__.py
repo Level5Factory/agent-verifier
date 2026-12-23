@@ -33,7 +33,8 @@ from agent_verifier import ENFORCE, WARN, Check, Finding, Fixture, Input, Pack, 
 from agent_verifier.match import idle, matches
 
 from .keys import keys
-from .terms import even, hits, read, read_as
+from .reading import APART
+from .terms import Pattern, even, hits, read, read_as
 
 VARIABLE = 'AGENT_VERIFIER_DISCLOSURE'
 TERMS, KEYS, UNREAD = 'disclosure.terms', 'disclosure.keys', 'disclosure.unread'
@@ -88,11 +89,24 @@ def names(i):
     # what comes there without a text can be a file in an archive, which no tree names
     files = [(p.name, p.commit) for p in i.parts if p.kind in ('file', 'data') and p.before is None and (p.text or p.commit or p.name in i.tree)]
     yield from ((name, commit, 'rename the file') for name, commit in dict.fromkeys([*files, *((name, '') for name in i.unread)]))
-    yield from ((p.name, '', SAY) for p in i.parts if p.kind == 'input')        # it holds the keys that lead to the text
+    yield from ((p.name, '', SAY) for p in i.parts if p.kind == 'input')
 
 
 def within(commit):
     return ' in commit %s' % commit[:9] if commit else ''
+
+
+def _few(text, piece, size):
+    """(start, end) of every so many pieces of a text that follow each other."""
+    at = [m.span() for m in re.finditer(piece, text)]
+    return [(first, last) for (first, _), (_, last) in zip(at, at[size - 1:], strict=False)] or [(0, len(text))]
+
+
+def _without(text, spans):
+    out, end = '', 0
+    for a, b in spans:
+        out, end = out + (text[end:a] + '(hidden)' if a >= end else ''), max(b, end)
+    return out + text[end:]
 
 
 PLACES = {'branch': 'in the name', 'person': 'in who made it', 'header': 'in its header'}    # of a part that is no text of its own
@@ -104,15 +118,41 @@ def checks(s):
     private = listed()
     lists, samples = [read('settings.terms', s['terms']), *private], [x for text in s['samples'] for t in read_as(even(text)) for x in (t.text, t.one)]
 
+    def called(name):
+        """The readings of a part's name. That of what a tool is given holds the keys that lead there, as a JSON Pointer writes them."""
+        return read_as(even(name.replace('~1', '/').replace('~0', '~') if name.startswith('tool/') else name))
+
     def found(rule, name, why, fix, line=0, after=''):
         """A finding at a part of this name, which nothing may print when it holds a term or a key itself."""
-        read = read_as(even(name))
+        read = called(name)
         hidden = name if any(hits(read, () if s['show'] else lists)) or any(keys(read, samples)) else ''
         return Finding(rule, (SOME if hidden else name) + after, why, fix, line, hides=hidden)
 
-    def look(i):
-        """What the two checks find in what goes out, but not in lines that were there before."""
+    def hide(texts):
+        """The texts with a gap for each word, or each few of them, in which there is a listed term or a key."""
+        out = list(texts)
+        for piece, size in (r'[^\s/]+', 1), (r'\S+', 1), (r'\S+', 2), (r'\S+', 4):
+            left = {n: _few(out[n], piece, size) for n in held(out)}
+            if not left:
+                return out
+            some = list(dict.fromkeys(out[n][a:b] for n, spans in left.items() for a, b in spans))
+            bad = {some[n] for n in held(some)}
+            for n, spans in left.items():
+                out[n] = _without(out[n], [(a, b) for a, b in spans if out[n][a:b] in bad])
+        for n in held(out):
+            out[n] = '(hidden)'
+        return out
+
+    def held(texts):
+        """The number of each text that holds one. They are read at once, each on a line of its own."""
+        read = read_as(('\n%s\n' % APART).join(re.sub(r'[\n\v]', ' ', even(x)) for x in texts))
+        return {n for first, last, *_ in (*hits(read, () if s['show'] else lists), *keys(read, samples)) for n in range(first // 2, (last + 1) // 2)}
+
+    def look(i, told):
+        """What the two checks find in what goes out, but not in lines that were there before. `told` gets the secrets in
+        them, and the words that a pattern fits, which no other check may quote: it can fit them there alone, as at the start of a line."""
         here, last = [x for x in lists if x.terms and x.holds(i.to)], i.surface == 'commits'
+        patterns = () if s['show'] else {x.which for some in here for x in some.terms if isinstance(x, Pattern)}
         # a place that may hold every term has pictures that nobody has to look at
         level = WARN if not here and any(x.terms for x in lists) else None
         if last:
@@ -122,13 +162,17 @@ def checks(s):
                     yield replace(found(UNREAD, name, UNSEEN, LOOK), level=level)
 
         def places(read):
+            """(the rule, the first and the last line, why) for each place in the readings of a text, once."""
+            secrets = [*keys(read, samples)]
+            told.update(x[-1] for x in secrets)
             for first, stop, which, words in hits(read, here):
-                yield TERMS, first, stop, 'a listed term is %s: ' + ('"%s"' % words.replace('%', '%%') if s['show'] else which)
-            for first, stop, what in keys(read, samples):
-                yield KEYS, first, stop, 'what looks like a key is %s: ' + what
+                told.update([words] * (which in patterns))
+                shown = s['show'] and not any(a <= stop and first <= b for a, b, *_ in secrets)
+                yield TERMS, first, stop, 'a listed term is %s: ' + ('"%s"' % words.replace('%', '%%') if shown else which)
+            yield from dict.fromkeys((KEYS, first, stop, 'what looks like a key is %s: ' + what) for first, stop, what, _ in secrets)
 
         for name, commit, rename in names(i):
-            for rule, _, _, why in places(read_as(even(name))):
+            for rule, _, _, why in places(called(name)):
                 yield found(rule, name, why % 'in the name', REVOKE if rule == KEYS else rename, 0, within(commit))
         cut, before = False, Before('')
         for p in (p for p in i.parts if p.kind != 'output'):            # what a tool gives comes in, and does not go out
@@ -136,10 +180,11 @@ def checks(s):
             text, before = even(p.text), before if (p.before or '') == before.text else Before(p.before or '')
             read, lines, after = read_as(text, p.kind == 'data'), text.split('\n'), within(p.commit) if p.kind in ('file', 'data') else ''
             for rule, first, stop, why in places(read):
-                if not before.has(lines[first - 1:stop]):
-                    f = found(rule, p.name, why % PLACES.get(p.kind, 'here'), REVOKE if rule == KEYS else SAY, first, after)
-                    # another check can name it
-                    yield replace(f, hides=p.text) if p.kind == 'branch' and (rule == KEYS or not s['show']) else f
+                if before.has(lines[first - 1:stop]):
+                    continue
+                f = found(rule, p.name, why % PLACES.get(p.kind, 'here'), REVOKE if rule == KEYS else SAY, first, after)
+                # another check can name it
+                yield replace(f, hides=p.text) if p.kind == 'branch' and (rule == KEYS or not s['show']) else f
             if last and not matches(p.name, s['seen']):
                 yield from [replace(found(UNREAD, p.name, SEALED, LOOK, first, after), level=level)
                             for r in read for first, stop in r.sealed if not before.has(lines[first - 1:stop])][:1]
@@ -147,7 +192,7 @@ def checks(s):
         if cut:                                         # `seen` is about what a push sends
             raise ValueError('more is packed in a text than is read here')
 
-    done = [(None, [], None)]
+    done = [(None, [], (), None)]
 
     def of(rule):
         """The check of a rule. Both rules read each text in the same way, so that is done once. What nobody could read is the same
@@ -157,19 +202,24 @@ def checks(s):
                 raise LookupError('there is no list of private terms: name one in %s' % VARIABLE)
             last = done[0]
             if last[0] is not i:
-                have, broken = [], None
+                have, told, broken = {}, set(), None    # each finding once: a file can be read in more than one way
                 try:
-                    for f in look(i):
-                        have.append(f)
+                    for f in look(i, told):
+                        have[f] = None
                 except Exception as e:                  # what was found up to here holds, and both checks have to say that they broke
                     broken = e
-                last = done[0] = i, have, broken
-            _, have, broken = last                      # and not what another run may have put there
+                last = done[0] = i, have, tuple(sorted(told)), broken
+            _, have, told, broken = last                # and not what another run may have put there
             looks = rule == KEYS or any(x.terms and x.holds(i.to) for x in lists)
-            yield from (f for f in have if f.rule == rule or f.rule == UNREAD and looks)
+            for f in have:
+                if f.rule == rule:
+                    yield replace(f, words=told)
+                    told = ()                           # one that has them is enough
+                elif f.rule == UNREAD and looks:
+                    yield f
             if broken:
                 raise broken
-        return Check(rule, run, frozenset({'change', 'message', 'tool', 'commits'}), ENFORCE, alone=True)
+        return Check(rule, run, frozenset({'change', 'message', 'tool', 'commits'}), ENFORCE, alone=True, hide=hide)
 
     def people(i):
         for x in (x for x in lists if x.holds(i.to)):

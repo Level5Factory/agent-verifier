@@ -11,6 +11,7 @@ import re
 import string
 import subprocess
 import sys
+import textwrap
 import time
 import tomllib
 import unicodedata
@@ -19,7 +20,7 @@ import zlib
 
 import pytest
 
-from agent_verifier import ENFORCE, WARN, Finding, Input, Part, Report, all_, cli, compile_plan, config, ext, fixtures, output
+from agent_verifier import ENFORCE, WARN, Finding, Input, Part, Report, all_, cli, compile_plan, compose, config, ext, fixtures, output, protocol
 from agent_verifier.edge import repository
 from agent_verifier.match import matches
 
@@ -402,6 +403,31 @@ def test_in_data_only_a_longer_term_is_looked_for_in_other_spellings(term, text,
     assert bool(list(pack['hits'](pack['read_as'](text, True), [pack['read']('a list', [term])]))) == found
 
 
+@pytest.mark.parametrize('text', [
+    'https://git.example/?a=1&q=F5%20Kitchen', 'q%3DF5%20Kitchen', 'q%253DF5%2520Kitchen', '<b a=F5&#32;Kitchen>', 'q=F5 <b>Kit</b>chen', '{"a": "b\\u003dF5\\u0020Kitchen"}', 'a&equals;F5&nbsp;Kitchen', 'a\nq=F5%20\nKitchen\nb',
+    'q=%46%35%20Kitchen', 'q=\\x46\\x35 Kit\\x63hen', '50%25F5%20Kitchen', 'id=4635204b69746368656e', 'id=3DRjUgS2l0Y2hlbg==', 'data:x;base64,46 35 20 4b 69 74 63 68 65 6e', 'a.70,53,32,75,105,116,99,104,101,110.',
+    '\\tRjUgS2l0Y2hlbg==', '-RjUgS2l0', 'a/b/RgA1ACAASwBpAHQAYwBoAGUAbgA='])
+def test_a_term_that_looks_like_a_part_of_what_is_before_it_is_found(text):
+    pack, line = ext.find('disclosure', folder('disclosure')).checks.__globals__, 1 + text.startswith('a\n')
+    lists = [pack['read']('a list', ['F5 Kitchen' if text != '-RjUgS2l0' else 'F5 Kit'])]
+    assert [x[:2] for x in pack['hits'](pack['read_as'](text), lists)] == [(line, 2 * line - 1)]
+
+
+@pytest.mark.parametrize(('text', 'term'), [('a=1&section%20nine', 'Section Nine'), ('{"a": "b=\\nosprey"}', 'Osprey'), ('v=66,108,117,101,32,72,101,114,111,110', 'Blue Heron'), ('x=\nblue%20heron', 'Blue Heron')])
+def test_a_term_behind_a_sign_that_could_mean_more_is_found(text, term):
+    pack = ext.find('disclosure', folder('disclosure')).checks.__globals__
+    assert list(pack['hits'](pack['read_as'](text), [pack['read']('a list', [term])]))
+
+
+@pytest.mark.parametrize(('before', 'after'), [('The soup is Blue=20=\nand\n', 'The soup is Blue=20=\nHeron\n'), ('=4F=\nsoup and\nBlue=\nleek\n', '=4F=\nsprey and\nBlue=\nleek\n'),
+    ('Salt=20=\nand=20=\nBlue=20=\nsoup\n', 'Salt=20=\nand=20=\nBlue=20=\nHeron\n')])
+def test_a_term_whose_end_came_later_is_new(before, after):
+    """In a mail, a word goes on in the next line, and the line where it starts was there before."""
+    checks = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['Blue Heron', 'Osprey'], 'required': False})))
+    assert len(checks(Input('change', (Part('a.eml', after, before=before),))).findings) == 1
+    assert not checks(Input('change', (Part('a.eml', after + 'Soup\n', before=after),))).findings
+
+
 @pytest.mark.parametrize(('asks', 'who', 'wrong'), [
     ('zone:+0000', 'A Cook <cook@home.example> +0900', 1), ('zone:+0000', 'A Cook <cook@home.example> +0000', 0),
     ('author:.*@kitchen.example>', 'A Cook <cook@home.example> +0000', 1), ('author:.*@kitchen.example>', 'A Cook <cook@kitchen.example> +0900', 0),
@@ -451,7 +477,7 @@ def test_each_kind_of_key_is_found():
     for what, *shape in SHAPES:
         key = ''.join(x if isinstance(x, str) else ''.join(rng.choice(x[0]) for _ in range(x[1])) for x in shape)
         for text, line in ((key, 1), ('a\nit = <%s>\n' % key, 2), ('a\n\n' + base64.b64encode(b'it is ' + key.encode()).decode(), 3), *((x % key, 1) for x in AROUND)):
-            assert (line, what) in {(first, x) for first, _, x in pack['keys'](pack['read_as'](text))}, (what, text)
+            assert (line, what) in {(first, x) for first, _, x, _ in pack['keys'](pack['read_as'](text))}, (what, text)
         if what not in ('a private key', 'an address with a password'):
             alone = shape[0] in ('SK', 'eyJ', 'SG.') or key.startswith('sk-') and 'T3BlbkFJ' not in key
             assert bool(list(pack['keys'](pack['read_as']('https://git.example/bot%s,' % key)))) != alone, key
@@ -709,10 +735,302 @@ def test_no_other_check_names_a_branch_with_a_term(kitchen, capsys, monkeypatch)
 
 
 def test_many_names_are_hidden_fast():
-    findings = [Finding('t.x', 'blue-heron/%d.md' % n, 'x', hides='blue-heron/%d.md' % n) for n in range(4000)]
+    names = ['%s-heron/%d.md' % (color, n) for color in ('blue', 'red', 'green', 'white') for n in range(2000)]
     start = time.perf_counter()
-    report, _ = output.without_hidden(Report(findings=findings))
-    assert {f.where for f in report.findings} == {'(hidden)'} and time.perf_counter() - start < 2
+    report, _ = output.without_hidden(Report(findings=[Finding('t.x', 'a place', 'x', hides=name) for name in names] + [Finding('t.y', names[-1], 'x')]))
+    assert {f.where for f in report.findings} == {'a place', '(hidden)'} and time.perf_counter() - start < 2
+
+
+def _rules(text, terms=(), before=None, surface='message', **settings):
+    checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': [*terms], 'required': False, **settings})
+    return [(f.rule.split('.')[1], f.line) for f in compile_plan(all_(*checks))(Input(surface, (Part('a.txt', text, before=before),))).findings]
+
+
+def _openssh(seed):
+    """One as `ssh-keygen -t ed25519` writes it without a passphrase: all of them begin with the same line."""
+    lines = textwrap.wrap(base64.b64encode(b'openssh-key-v1\0\0\0\0\4none\0\0\0\4none\0\0\0\0\0\0\0\1\0\0\0\x33\0\0\0\x0bssh-ed25519\0\0\0 ' + random.Random(seed).randbytes(200)).decode(), 70)
+    return '\n'.join([BEGIN % 'OPENSSH ', *lines, END, ''])
+
+
+def test_a_private_key_that_begins_like_the_one_before_it_is_new():
+    old, new = _openssh(1), _openssh(2)
+    assert old.split('\n')[1] == new.split('\n')[1] and not _rules(old + 'Soup\n', before=old, surface='change')
+    assert _rules(new, before=old, surface='change') == [('keys', 1)] and _rules(old + new, before=old, surface='change') == [('keys', 1 + old.count('\n'))]
+
+
+@pytest.mark.parametrize('form', [
+    '%s\n%s\n%s\n', '"{\\"key\\": \\"%s\\\\n%s\\\\n%s\\"}"', '"key = \\"%s\\\\n%s\\\\n%s\\"\\n",', 'KEY = (\n    b"%s\\n"\n    b"%s\\n"\n    b"%s\\n"\n)', '#define KEY \\\n"%s\\n"\\\n"%s\\n"\\\n"%s\\n"\n',
+    'const key = "%s\\n\\\n%s\\n\\\n%s"\n', '$key = "%s\\n" .\n    "%s\\n" .\n    "%s";\n', '// %s\n// %s\n// %s\n', '-%s\n-%s\n-%s\n', 'k = "%s" & vbCrLf & _\n    "%s" & vbCrLf & _\n    "%s"\n', '$k = "%s" . PHP_EOL .\n    "%s" . PHP_EOL .\n    "%s";\n'])
+def test_a_private_key_is_found_as_a_program_or_a_patch_has_it(form):
+    assert [x for x, _ in _rules(form % (BEGIN % '', 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC' + 'BKcwggSjAgEAAoIBAQC7Vq2', END))] == ['keys']
+
+
+def test_a_private_key_that_only_begins_in_a_guide_ends_there():
+    """Else each change below it would count as one of the key, and no sample could cover it."""
+    start = '# How it looks\n\n    %s\n    MIIEvQIBADANBgkqhkiG9w0BAQEFAASC...\n' % (BEGIN % '')
+    for below in ('\nSoup is good for you.\n', '\n| Soup | Bread |\n|-----|-----|\n'):
+        old = start + below * 200 + 'Serve it with leek.\n'
+        assert _rules(old) == [('keys', 3)] and not _rules(old.replace('leek', 'bread'), before=old) and not _rules(old, samples=[start])
+        assert _rules(old.replace('FAASC', 'FAASD'), before=old) == [('keys', 3)]
+
+
+PASSED = 's0up4nd' + '7bre8d'
+
+
+@pytest.mark.parametrize(('text', 'found'), [
+    ('postgresql://cook:%s@/menu?host=/cloudsql/kitchen:eu:soup', True), ('postgres://cook:%s@${DB_HOST}:5432/menu', True), ('f"postgres://cook:%s@{host}:5432/menu"', True), ('"mongodb://cook:%s@" + host', True),
+    ('smtp://cook@kitchen.example:%s@smtp.kitchen.example:587', True), ('https://aws:' + 'k9Lm2Pq7Xw' * 90 + '%s@git.example/pypi/', True), ('postgres://cook:S0up@%s@db.example/menu', True),
+    ('{"x":"postgres:\\/\\/cook:%s@db.example\\/menu"}', True), ('"postgres://cook:%s@#{host}/menu"', True), ('uses: docker://node:22.11.0-%s@sha256:' + '0f1e2d3c' * 8, False)])
+def test_a_password_is_found_in_each_kind_of_address(text, found):
+    assert _rules(text % PASSED) == [('keys', 1)] * found
+
+
+@pytest.mark.parametrize(('text', 'found'), [
+    ('AWS_SECRET_ACCESS_KEY=%s', True), ('  - name: AWS_SECRET_ACCESS_KEY\n    value: %s\n', True), ('{"name": "AWS_SECRET_ACCESS_KEY", "value": "%s"}', True), ('variable "aws_secret_access_key" {\n  default = "%s"\n}', True),
+    ('variable "aws_secret_access_key" {\n  type        = string\n  description = "for the kitchen"\n  sensitive   = true\n  default     = "%s"\n}', True), ('secret_access_key: str = "%s"', True), ('  AwsSecretAccessKey:\n    Type: String\n    Default: %s\n', True),
+    ("process.env.AWS_SECRET_ACCESS_KEY || '%s'", True), ('const secretAccessKey: string = "%s"', True), ('config.setSecretKey("%s");', True), ('  - name: AWS_SECRET_ACCESS_KEY\n    valueFrom: %s\n', False)])
+def test_a_secret_is_found_where_its_name_is_a_field_of_its_own(text, found):
+    assert _rules(text % FORTY) == [('keys', 1)] * found
+
+
+@pytest.mark.parametrize('text', ['%s-token.txt', 'revoked %s_secret today', 'fix/revoke-%s-token-now', '%s'])
+def test_a_word_behind_a_key_does_not_make_it_a_sample(text):
+    assert _rules(text % ('glp' + 'at-a1B2c3D4e5F6g7H8i9J0')) == [('keys', 1)] and not _rules(text % ('glp' + 'at-your-token-goes-in-here'))
+
+
+def test_a_token_ends_before_the_dots_that_follow_it():
+    """Some have dots in them, and what follows one is no part of it."""
+    for token in ('ya2' + '9.a0AfB9cD3eF7gH1iJ5kL2mN8oP4qR6sT0uV7wX9yZ1', 'ya2' + '9.c.b0AfB9cD3eF7gH1iJ5kL2mN8oP4qR6sT0uV7wX9yZ1', 'gh' + 's_8273645_eyJhbGciOiJSUzI1.eyJpc3MiOiIxMjM0Iiwi.kP3mX9qLr5TnWzY7bCfJ'):
+        for text in ('%s', 'refreshing %s... done', 'Bearer %s..."', 'rm %s.token.json', 'It is %s.'):
+            assert _rules(text % token) == [('keys', 1)] and not _rules(text % token, samples=[token]), text
+
+
+def _deflated(data):
+    packed = zlib.compressobj(9, zlib.DEFLATED, -15)
+    return packed.compress(data) + packed.flush()
+
+
+@pytest.mark.parametrize('before', ['6F9619FF-8B86-D011-B42D-00CF4FC964FF,', 'SoupOfTheDayInAutumn\t', '<diagram name="Page-1" id="C5RBs43oDa-KdzZeNtuy">', '<image id="KitchenPicture2024">\n'])
+@pytest.mark.parametrize('pack', [lambda x: x, gzip.compress, zlib.compress, _deflated], ids=['as it is', 'gzip', 'zlib', 'deflate'])
+def test_what_is_packed_right_behind_another_value_is_read(before, pack):
+    line = 1 + before.count('\n')
+    assert _rules(before + _held(pack('Brot f\u00fcr Frau M\u00fcller, und Suppe'.encode())), ['M\u00fcller']) == [('terms', line)]
+
+
+def test_a_picture_right_behind_another_value_is_seen():
+    text = '<image id="KitchenPicture2024">%s</image>' % _held(b'\x89PNG\r\n\x1a\n' + bytes(range(256)))
+    assert _rules(text, surface='commits') == [('unread', 1)]
+
+
+@pytest.mark.parametrize('pack', [lambda x: x, gzip.compress, zlib.compress], ids=['as it is', 'gzip', 'zlib'])
+def test_what_is_packed_is_read_as_php_and_a_patch_have_it(pack):
+    rng = random.Random(6)
+    for _ in range(40):
+        words = [' '.join(rng.choice(('soup', 'leek', 'bread', 'salt', 'pan')) for _ in range(12)) for _ in range(2)]
+        data = pack(('%s M\u00fcller %s' % tuple(words)).encode())
+        patch = ['@@ -1 +1,9 @@', ' a: 1', *('+' + x for x in _lines(data).splitlines())]
+        assert _rules(json.dumps({'a': _held(data)}).replace('/', '\\/'), ['M\u00fcller']) == [('terms', 1)] and _rules('\n'.join(patch), ['M\u00fcller']) == [('terms', 3)]
+
+
+@pytest.mark.parametrize('pack', [zlib.compress, _deflated], ids=['zlib', 'deflate'])
+def test_what_is_too_large_is_not_passed_over_however_it_is_packed(pack):
+    text = _held(pack(b'Soup for Blue Heron. ' + b'leek, salt and bread. ' * 60_000))
+    assert _rules(text, ['Blue Heron'], surface='commits') == [('terms', 1), ('unread', 1)]
+    report = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {'required': False})))(Input('message', (Part('reply', text, 'message'),)))
+    assert report.errors
+
+
+@pytest.mark.parametrize(('text', 'term'), [
+    ("{\\rtf1 M\\u252\\'fcller}", 'M\u00fcller'), ('{\\rtf1 M\\u252 ?ller}', 'M\u00fcller'), ("{\\rtf1 {\\loch\\b\\loch Blue}{\\loch  Heron.}}", 'Blue Heron'), ('{\\rtf1 Blue\\~Heron}', 'Blue Heron'), ('{\\rtf1 {\\b Blue} Heron}', 'Blue Heron'),
+    ('{\\rtf1 \\u1095 ?\\u1072 ?\\u1081 ?\\u1082 ?\\u1072 ?}', '\u0427\u0430\u0439\u043a\u0430'),
+    ('{\\rtf1\n{{\\pard\\intbl \\ql \\f0 \\sa0 \\li0 \\fi0 blue {\\b heron}\\par}\n\\cell}}', 'Blue Heron'), ('{\\rtf1\\pard\\sa200\\f0\\fs22\\lang7 blue \\b heron\\b0\\par}', 'Blue Heron'),
+    ('{\\rtf1 the soup\\emdash blue {\\b heron}\\emdash it is late\\par}', 'Blue Heron'), ('{\\rtf1 {\\loch\\i\\loch\no}{\\loch\nsprey is late}}', 'Osprey'), ("{\\rtf1 M\\'FCller}", 'M\u00fcller'),
+    ('id,note\n1,"{\\rtf1 Soup\\par}"\n2,"{""cook"": ""M\\u00fcller""}"\n', 'M\u00fcller'), ('A file in RTF starts with `{\\rtf1`.\n\nThe log says "soup\\nosprey is late".\n', 'Osprey'),
+    (json.dumps({'a': 'name: "soup"\nosprey: 1\n'}), 'Osprey'), ("s = 'it is \\'soup\\'\\nosprey is late'", 'Osprey'), ('M\\"{\\i}ller', 'M\u00efller'),
+    ('author = {M{\\"u}ller, Ada}', 'M\u00fcller'), ('M\\"uller', 'M\u00fcller'), ("H\\'eron", 'H\u00e9ron'), ('Zo\\"{e} Wren', 'Zo\u00eb Wren'), ('Fran\\c{c}ois', 'Fran\u00e7ois'), ('S{\\o}ren', 'S\u00f8ren'), ('Stra\\ss e', 'Stra\u00dfe'),
+    ('Subject: =?UTF-8?q?f=C3=BCr=20Blue=20Hero?=\n =?UTF-8?q?n=20und=20Leek?=', 'Blue Heron'), ('Subject: =?utf-8?b?0YHRg9C/INC00LvRjyDQp9Cw?=\n =?utf-8?b?0LnQutCwINC4INGA0YvQsdCw?=', '\u0427\u0430\u0439\u043a\u0430'),
+    ('INSERT INTO a VALUES (\'\\x%s\');' % b'Blue Heron and leek'.hex(), 'Blue Heron'), ('1\t\\\\x%s' % gzip.compress(b'Blue Heron and leek').hex(), 'Blue Heron'),
+    (json.dumps({'type': 'Buffer', 'data': [*'S\u00fc\u00df f\u00fcr M\u00fcller'.encode()]}), 'M\u00fcller'), (json.dumps([*gzip.compress(b'Blue Heron and leek')], indent=1), 'Blue Heron'),
+    ('echo -e "\\e[32mosprey\\e[0m"', 'Osprey'), ('^[[32mosprey^[[0m is up', 'Osprey'), ('[1;32mosprey[0m is up', 'Osprey'), ('\\e[1mblue\\e[0m heron', 'Blue Heron')])
+def test_a_term_is_found_in_the_marks_and_escapes_of_many_programs(text, term):
+    assert [x for x, _ in _rules(text, [term])] == ['terms'] and not _rules(text, ['Egret'])
+
+
+@pytest.mark.parametrize(('term', 'text', 'found'), [
+    ('Blue Heron', 'BLUE HERON\u2122 is out', True), ('Blue Heron', 'Blue\u2122 Heron', True), ('Wren', 'Wren\u2122', True), ('Wren', 'Wren\xb9', True), ('Blue Heron\u2122', 'Blue Heron', True), ('hx\xb2', 'HX\xb2', True), ('hx\xb2', 'hx2', True),
+    ('Blue 7', 'It is blue. 7 cooks came.', False), ('Blue 7', 'It is blue 7', True), ('Wren2', 'Wren\xb2 is late', True), ('CO2 Soup', 'the CO\xb2 Soup', True), ('Wren2', 'Wren\xb3 is late', False), ('hx\xb2', 'an hx', False), ('Blue Heron', '\u1d2e\u02e1\u1d58\u1d49 \u1d34\u1d49\u02b3\u1d52\u207f', True),
+    ('\u0417\u0435\u043b\u0451\u043d\u044b\u0439 \u0413\u0443\u0441\u044c', '\u0437\u0435\u043b\u0435\u043d\u044b\u0439 \u0433\u0443\u0441\u044c', True), ('\u0391\u03b8\u03ae\u03bd\u03b1', '\u0391\u0398\u0397\u039d\u0391', True),
+    ('\u0393\u03b1\u03bb\u03ac\u03b6\u03b9\u03bf\u03c2 \u0395\u03c1\u03c9\u03b4\u03b9\u03cc\u03c2', '\u0393\u0391\u039b\u0391\u0396\u0399\u039f\u03a3 \u0395\u03a1\u03a9\u0394\u0399\u039f\u03a3', True),
+    ('\u0413\u0430\u0433\u0430\u0440\u0430', '\u0433\u0430\u0433\u0430-\n\u0440\u0430', True), ('\u0413\u0430\u0433\u0430\u0440\u0430', '\u041f\u0440\u043e\u0435\u043a\u0442\u0413\u0430\u0433\u0430\u0440\u0430', True),
+    ('\u0413\u0430\u0433\u0430\u0440\u0430', '\u0433\u0430\u0433\u0430\u0440\u0430\u043c\u0438', False),
+    ('\u84dd\u9e6d\u9879\u76ee', '\u5173\u4e8e\u84dd\u9e6d\n\u9879\u76ee\u7684\u8ba1\u5212', True), ('\uc65c\uac00\ub9ac', '\uc65c\uac00\n  \ub9ac', True), ('\u84dd\u9e6d\u9879\u76ee', '\u84dd\u9e6d\u7684\u9879\u76ee', False),
+    ('Anna Wren', '1;Anna;Wren', True), ('Anna Wren', 'We saw Anna; Wren was off.', False), ('Blue Heron', '$a = "for Blue " .\n     "Heron";', True), ('Blue Heron', 'a = "for Blue " .. "Heron"', True),
+    ('Blue Heron', 'It is "Blue". "Heron" is off.', False), ('Prof Wren', 'Prof. Wren', True), ('Blue Heron', 'It is blue. Heron is off.', False)])
+def test_a_term_is_found_beside_signs_and_in_any_script(term, text, found):
+    assert _rules(text, [term]) == [('terms', 1)] * found
+
+
+@pytest.mark.parametrize(('line', 'found'), [
+    ('"re:\\bhx-\\d+"', True), ('- "re:\\\\bhx-\\\\d+",', True), ("'re:\\bhx-\\d+'", True), ('\ufeffre:\\bhx-\\d+', True), ('"HX-12",', True), ('"re:\\bab-\\d+"', False)])
+def test_a_line_of_a_list_can_stand_in_quotes(line, found):
+    assert _rules('as in hx-12', [line]) == [('terms', 1)] * found
+
+
+def test_a_quoted_line_for_the_people_holds_and_one_that_means_nothing_is_refused():
+    pack = ext.find('disclosure', folder('disclosure')).checks.__globals__
+    some = pack['read']('a list', ['"zone:+0000"', '- "author:.* <.*@kitchen\\\\.example>",', '"private:kitchen/recipes"'])
+    assert some.zones == ['+0000'] and some.authors[0].fullmatch('A <a@kitchen.example>') and some.homes == [['kitchen', 'recipes']] and not some.terms
+    for line in ('"re:x', '[zone:+0000]', '"- re:x"'):
+        with pytest.raises(ValueError, match='line 1 has a sign before its first word'):
+            pack['read']('a list', [line])
+
+
+def test_each_line_is_told_by_its_own_number():
+    """In a text in RTF its own lines mean nothing, and between two subjects of a mail one can be empty."""
+    assert _rules('{\\rtf1 Soup\\par\nblue\n {\\b heron}\\par\nleek\\par\nosprey}', ['Blue Heron']) == [('terms', 2)]
+    assert _rules('Soup\n' + _lines(b'{\\rtf1 {\\loch\\i\\loch\r\no}{\\loch\r\nsprey is late}}'), ['Osprey']) == [('terms', 2)]
+    assert _rules("{\\rtf1 Soup\\par\nleek\\par\n\\loch\\f1\nM\\'fc\\loch\nller}", ['M\u00fcller']) == [('terms', 4)]
+    old = '=?UTF-8?q?Soup?=\n\n=?UTF-8?q?Leek?=\nsalt\n'
+    assert _rules(old + 'M=C3=BCller\n', ['M\u00fcller']) == [('terms', 5)] == _rules(old + 'M=C3=BCller\n', ['M\u00fcller'], before=old)
+
+
+@pytest.mark.parametrize(('text', 'before', 'found'), [
+    ('{\\rtf1 Osp{\\b rey}}\nleek', '', 1), ('{\\rtf1 Soup}\n{\\rtf1 leek\\par\nOsp{\\b rey}\\par}\nbread', '', 3), ('{\\rtf1 Os{\\b p=\nrey}}', '', 1), ('{\\rtf1 leek\\\nOsp{\\b rey}\\\nsoup too}', '{\\rtf1 leek\\\nOsp{\\b rey}\\\nsoup}', 0),
+    ('{\\rtf1 leek\\\nOsp{\\b rey}\\\nsoup}', '', 2), ('{\\rtf1 Osprey\nOsp{\\b rey}}', '{\\rtf1 Osprey\nsoup}', 2), ('{\\rtf1 Osprey\nand {\\b leek}}', '{\\rtf1 Osprey\nsoup}', 0),
+    ('an Osprey and Osp=\nrey', 'an Osprey and Osp=\nsoup', 1), ('an Osprey and Osp=\nleek', 'an Osprey and Osp=\nsoup', 0), (base64.b64encode(b'a\r\nSubject: =?utf-8?Q?Osp?=\r\n =?utf-8?Q?rey?=\r\n').decode(), '', 1),
+    # beside one that was there, in the next line or written in another way
+    ('<key>\nc291cCBzb3VwIG9zcHJleSBwYW4gc3RldyBtZW51\nIGxlbW9u</osprey>', '<key>\nc291cCBzb3VwIHNhbHRlZCBwYW4gc3RldyBtZW51\nIGxlbW9u</osprey>', 2),
+    ('=?utf-8?Q?=4Fsprey?=\n =?utf-8?Q?_soup?= {\\rtf1 \\u79?sprey}', '=?utf-8?Q?=4Fnion?=\n =?utf-8?Q?_soup?= {\\rtf1 \\u79?sprey}', 1),
+    ('=?utf-8?Q?=4Fsprey?=\n =?utf-8?Q?_soup?= an Osprey\n =?utf-8?Q?_leek?=', '=?utf-8?Q?=4Fnion?=\n =?utf-8?Q?_soup?= an Osprey\n =?utf-8?Q?_leek?=', 1),
+    ('{\\rtf1 Osprey\nand Osp{\\b rey}\\par}', '{\\rtf1 Osprey\nand soup\\par}', 2), ('79, 115, 112, 114, 101, 121, 32, 105, 115\nNGY3MzcwNzI2NTc5', '79, 115, 112, 114, 101, 121, 32, 105, 115\nNGY3MzcwNzI', 2),
+    # and one that was there itself, where only the line behind it is another one
+    ('icon: c291cCBmb3IgT3NwcmV5\nname: leek', 'icon: c291cCBmb3IgT3NwcmV5\nname: salt', 0), ('soup=\nwith Osprey and =\nleek', 'soup=\nwith Osprey and =\nsalt', 0),
+    ('{\\rtf1 \\u223?\\u223?\\u223?\nOsp{\\b rey}\nsoup}', '{\\rtf1 \\u223?\\u223?\\u223?\nOsp{\\b rey}\nsalt}', 0), ('{\\rtf1 Osp{\\b rey} soup\n{\\b le}ek}', '{\\rtf1 Osp{\\b rey} soup\n{\\b sa}lt}', 0),
+    # a text in RTF that nothing closes, before one that is whole, and inside of another
+    ('{\\rtf1 is its start\n{\\rtf1 Osp{\\b rey}}\nleek', '', 2), ('{\\rtf1 is its start\n{\\rtf1 leek}\nOsp{\\b rey}', '', 3), ('{\\rtf1 {\\rtf1 leek}\nOsp{\\b rey}}', '', 2), ('{\\rtf1 cook=\nOsp{\\b rey}}', '', 2)])
+def test_a_term_is_told_at_its_own_line(text, before, found):
+    assert _rules(text, ['Osprey'], before=before) == [('terms', found)] * bool(found)
+
+
+def test_a_key_in_a_paragraph_is_told_once():
+    key = 'glpat' + '-a1B2c3D4e5F6g7H8i9J0'
+    assert _rules('{\\rtf1 soup\nand %s\nleek}' % key) == [('keys', 2)] and not _rules('{\\rtf1 soup\nand %s\nleek}' % key, before='{\\rtf1 soup\nand %s\nsalt}' % key)
+    assert _rules('{\\rtf1 soup\nand %s\n%s}' % (key, key), before='{\\rtf1 soup\nand %s\nsalt}' % key) == [('keys', 3)]
+
+
+def test_what_stands_far_apart_is_not_put_together():
+    assert not _rules("Caf\\'e\nis blue\n%sheron soup\nCr\\`eme\n" % ('leek\n' * 9), ['Blue Heron']) and not _rules('Caf%C3%A9 is blue\n' + 'leek\n' * 9 + 'heron soup f%C3%BCr=42', ['Blue Heron'])
+    assert _rules("Rio\n\n\\'{E}po\n", ['Rio \xc9po']) == [('terms', 1)]
+
+
+def test_a_table_of_small_numbers_is_no_picture():
+    rng = random.Random(1)
+    for _ in range(200):
+        assert not _rules('soup,leek,bread\n' + '\n'.join(rng.choice(('1,0,0', '0,1,0', '0,0,1')) for _ in range(150)) + '\n', surface='commits')
+    assert _rules(json.dumps([*b'\x89PNG\r\n\x1a\n', *range(256)]), surface='commits') == [('unread', 1)]
+
+
+@pytest.mark.parametrize('name', ['wren.md', 'docs/wren.md', 'docs/wren/menu.md', 'blue/heron.md', 'https://cook:%s@git.example/menu' % PASSED, 'a~b/wren.md'])
+def test_a_key_of_what_a_tool_is_given_is_read_as_it_was(name):
+    checks = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['Wren', 'Blue Heron'], 'required': False})))
+    for some, count in ((name, 1), ('docs/soup.md', 0)):
+        i = protocol.as_input({'event': 'before-tool', 'tool': {'name': 'post', 'input': {'files': {some: 'x'}}}})[0]
+        found = checks(i).findings
+        assert len(found) == count and all(f.where.startswith('a place whose name') for f in found)
+
+
+@pytest.mark.parametrize('show', [False, True])
+def test_no_other_check_quotes_what_was_found_in_a_text(show):
+    """A key never, and a term only where it may be shown. What only looks alike stays, or the gap would tell the term."""
+    text = 'git+https://cook:%s@git.example/kitchen/soup.git\nBlue_Heron_Client==1.2\ndocs/wren.md\nsee docs/menu.md\n' % PASSED
+    said = ['git+https://cook:%s@git.example has no licence' % PASSED, 'blue-heron-client has no licence', 'docs/wren.md leads nowhere', 'docs/wrench.md leads nowhere', 'a listed term is here: docs/menu.md']
+    checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['Blue Heron', 'Wren', 'listed'], 'required': False, 'show': show})
+    report = compile_plan(all_(*checks))(Input('change', (Part('requirements.txt', text + 'listed\n'),)))
+    report.findings += [Finding('t.x', 'a.md', why) for why in said]
+    out = output.without_hidden(report)[0].findings
+    others = [f.why for f in out if f.rule == 't.x']
+    assert others == ['git+https://cook:(hidden)@git.example has no licence', *(said[1:] if show else
+                      ['(hidden) has no licence', 'docs/(hidden) leads nowhere', 'docs/wrench.md leads nowhere', 'a (hidden) term is here: docs/menu.md'])]
+    assert {f.why for f in out if f.rule == 'disclosure.terms'} == ({'a listed term is here: "Blue_Heron"', 'a listed term is here: "wren"', 'a listed term is here: "listed"'} if show else
+                                                                    {'a listed term is here: settings.terms, line %d' % n for n in (1, 2, 3)})
+    assert not any(f.words or f.hides for f in out)
+
+
+def test_a_name_that_another_check_writes_in_its_own_way_is_hidden_too():
+    """In small letters, with other signs, or in the middle of a line where a pattern asks for the start of one."""
+    key = 'shp' + 'at_3F9a0c7be1d24586a07b3c9e5d18f264'
+    checks = [*ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['re:^hx-\\d+'], 'required': False}), *ext.checks_of(ext.find('licences', folder('licences')))]
+    report = output.without_hidden(compile_plan(all_(*checks))(Input('change', (Part('requirements.txt', 'soup==1\n%s\nhx-12\n' % key),), tree=frozenset(['requirements.txt']))))[0]
+    said = '\n'.join(f.why for f in report.findings)
+    assert said.count('(hidden)') == 2 and 'dependency soup' in said and '3f9a' not in said.lower() and 'hx' not in said
+
+
+@pytest.mark.parametrize('word', ['\u00c4pf3l-S\u00fcp7', 'Gr\u00f6\u00df3-Kl\u00f6\u00df3', 'S\u200b0upTim3'])
+def test_a_password_with_other_letters_is_hidden_as_it_is_written(word):
+    checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'required': False})
+    report = compile_plan(all_(*checks))(Input('message', (Part('a.txt', 'Stra\u00dfe\nhttps://cook:%s@git.example/menu' % word),)))
+    report.findings.append(Finding('t.x', 'a.md', 'soup for %s is late' % word))
+    out = output.without_hidden(report)[0].findings
+    assert [f.why for f in out if f.rule == 't.x'] == ['soup for (hidden) is late'] and len(out) == 2
+
+
+def test_very_many_words_are_hidden_fast():
+    words = ['soup-%d_Leek%d' % (n, n) for n in range(20_000)]
+    start = time.perf_counter()
+    report = Report(findings=[Finding('t.x', 'here', 'x', words=tuple(words)), *(Finding('u.y', 'there', 'the %s, in $%s' % (x.lower(), x.replace('_', '-'))) for x in words)])
+    assert {f.why for f in output.without_hidden(report)[0].findings} == {'x', 'the (hidden), in $(hidden)'} and time.perf_counter() - start < 4
+
+
+def test_what_other_checks_quote_is_searched_as_a_text_is():
+    """In each spelling, also of a term that was there before, and each secret of a line."""
+    checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['Gr\xfcne \xc4pfel', 'Blue Heron', 'Wren'], 'required': False})
+    other = 'L3ek5nd' + 'Salt9x'
+    said = {'docs/Gr\xfcne \xc4pfel.md leads nowhere': '(hidden) leads nowhere', 'docs/Gr\xfcne%20\xc4pfel/menu.md leads nowhere': 'docs/(hidden)/menu.md leads nowhere',
+            'docs/blue\\_heron.md leads nowhere': 'docs/(hidden) leads nowhere', 'docs/blue/heron.md leads nowhere': '(hidden) leads nowhere', 'it says Qmx1ZSBIZXJvbg==': 'it says (hidden)',
+            'the plan for\nBlue\nHeron has gone': 'the plan for\n(hidden) has gone', 'B l u e  H e r o n is there': '(hidden)', 'the wrench is blue': 'the wrench is blue',
+            'git+https://cook:%s@git.example/soup.git has no licence' % PASSED: 'git+https://cook:(hidden)@git.example/soup.git has no licence', 'the password %s is short' % other: 'the password (hidden) is short',
+            'glpat' + '-a1B2c3D4e5F6g7H8i9J0 has no licence': '(hidden) has no licence'}
+    text = 'a = ["https://cook:%s@git.example/soup", "https://cook:%s@git.example/stew"]\n' % (PASSED, other)
+    report = compile_plan(all_(*checks))(Input('change', (Part('a.toml', text),)))
+    report.findings += [Finding('t.x', 'docs/wren.md', why, why) for why in said]
+    report.errors.append(('t.y', 'no wren'))
+    out, unread = output.without_hidden(report, ['a.png', 'soup/blue heron.png'])
+    assert [(f.where, f.why, f.fix) for f in out.findings if f.rule == 't.x'] == [('docs/(hidden)', x, x) for x in said.values()]
+    assert out.errors == [('t.y', 'no (hidden)')] and unread == ('a.png', '(hidden)')
+    for made in (compose.over(all_(*checks), [Input('message', (Part('a', 'Soup'),))]), compile_plan(all_(*checks))(Input('message', (Part('a', 'Soup'),)))):
+        made.findings.append(Finding('t.x', 'a', 'no wren'))        # nothing was found, and it is hidden all the same
+        assert output.without_hidden(made)[0].findings == [Finding('t.x', 'a', 'no (hidden)')]
+
+
+def test_what_begins_like_many_keys_takes_no_long_time():
+    for what, signs, pattern in ext.find('disclosure', folder('disclosure')).checks.__globals__['keys'].__globals__['ROWS']:
+        for sign in signs:
+            for more in ('', 'a-', '.', ': ', 'a1B2c3D4e5F6g7H8i9J0k1L2.'):
+                start = time.perf_counter()
+                list(pattern.finditer((sign + more) * (100_000 // len(sign + more))))
+                assert time.perf_counter() - start < 1, (what, sign, more)
+
+
+def test_many_keys_take_no_longer_than_their_text():
+    rng, start = random.Random(2), time.perf_counter()
+    text = '\n'.join('http://user%d:%s@10.0.0.%d:8080' % (n, ''.join(rng.choices(string.ascii_letters + string.digits, k=12)), n % 99) for n in range(8000))
+    for some in (text, text.replace('\n', ' ')):
+        report = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {'required': False})))(Input('change', (Part('a.txt', some),)))
+        assert report.findings and output.without_hidden(report)
+    assert time.perf_counter() - start < 8
+
+
+def test_no_term_is_shown_with_a_key_in_it():
+    checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['re:\\S+kitchen\\.example\\S*', 'Heron'], 'required': False, 'show': True})
+    report = compile_plan(all_(*checks))(Input('change', (Part('menu.yml', 'url: postgres://cook:%s@db.kitchen.example/menu\nHeron\n' % PASSED),)))
+    assert sorted(f.why for f in report.findings) == ['a listed term is here: "Heron"', 'a listed term is here: settings.terms, line 1', 'what looks like a key is here: an address with a password']
+
+
+def test_a_file_that_is_read_in_two_ways_is_one_file_for_each_part():
+    parts = [Part('soup.txt', x, kind, commit='a' * 40) for kind, x in repository._readings('Leek soup'.encode('utf-16'))]
+    plan = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {'required': False})))
+    some = config._parts(Input('commits', (*parts, Part('commit 1', 'Add soup', 'commit'), Part('commit 1', 'A Cook', 'person')), to='x', unread=('film.mp4',)))
+    assert [(len(i.parts), len(i.unread), len(plan(i).findings)) for i in some] == [(len(parts), 0, 0), (1, 0, 0), (1, 0, 0), (0, 1, 1)]
 
 
 @pytest.mark.parametrize('zero', ['', '\0'])

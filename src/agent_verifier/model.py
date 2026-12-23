@@ -8,7 +8,7 @@ The surface `commits` is what a push sends, commit by commit, or all that a repo
 is there though a later one takes it out. It has a part for each version of a file (`data` where it is no text), message (of
 a commit or of a tag with one), person (who made it: `name <address> +0200`), other line of its header, and name of a branch
 or tag. A change that several commits make alike comes once, with the last of them."""
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 SHADOW, WARN, ASK, ENFORCE = 0, 1, 2, 3
@@ -99,7 +99,8 @@ class Input:
 @dataclass(frozen=True, slots=True)
 class Finding:
     """One thing wrong: the rule, where, why it holds, and the fix. `level` None takes the level of its check. `hides` is a
-    name that must not be printed, such as that of a file: the command leaves it out of all that it says."""
+    name that must not be printed, such as that of a file: the command leaves it out of all that it says. `words` are parts
+    of the text that no other check may quote."""
     rule: str
     where: str
     why: str
@@ -107,21 +108,23 @@ class Finding:
     line: int = 0
     level: int | None = None
     hides: str = ''
+    words: tuple[str, ...] = ()
 
     def key(self):
-        return (self.where, self.line, self.rule, self.why, self.fix, -1 if self.level is None else self.level, self.hides)
+        return (self.where, self.line, self.rule, self.why, self.fix, -1 if self.level is None else self.level, self.hides, self.words)
 
 
 @dataclass(slots=True)
 class Report:
     """What a suite found. `errors` names each check that could not finish: such a run is never a pass. `ran` counts
     each time that a check looked at an input (under `each`, once for a part), `skipped` the checks that a guard or a gate kept from it, and `other` the ones
-    that read other kinds of input."""
+    that read other kinds of input. `hide` has the name of each check in the suite that hides something, and how."""
     findings: list[Finding] = field(default_factory=list)
     errors: list[tuple[str, str]] = field(default_factory=list)
     ran: int = 0
     skipped: int = 0
     other: int = 0
+    hide: tuple[tuple[str, Callable[[Sequence[str]], Sequence[str]]], ...] = ()
 
     def blocks(self, level=ENFORCE):
         return any(f.level >= level for f in self.findings)

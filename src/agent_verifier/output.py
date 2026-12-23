@@ -5,7 +5,7 @@ it is asked for in full, and it counts whatever it leaves out (docs/COST.md). Th
 import json
 import posixpath
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import replace
 from itertools import groupby
 
@@ -18,6 +18,7 @@ PASSED, FAILED, MISUSED, UNCHECKED, NOTHING = 0, 1, 2, 3, 4
 MOST, LONGEST, ROOM, KEPT = 10, 200, 8000, 1000
 COMPACT = (',', ':')
 FIX = '    fix%s: %s'
+PARTS = re.compile(r'[^\W_]+')            # of a word, between its signs
 CODES = {'pass': PASSED, 'fail': FAILED, 'unchecked': UNCHECKED}
 
 
@@ -37,17 +38,44 @@ def _name(text):
     return text if re.match(r'[\w./-]', text) else '"%s"' % text
 
 
-def without_hidden(report, unread=()):
-    """The report and the names of what was not read, without the names that a finding hides, whoever wrote them down."""
-    names = {form for f in report.findings if f.hides for form in (f.hides, plain(f.hides), repr(f.hides)[1:-1])}
-    if not names:
-        return report, tuple(unread)
-    any_name = re.compile('|'.join(map(re.escape, sorted(names, key=len, reverse=True))))
+def _without(text, known, sizes):
+    """The text with a gap for each of the words {its parts: the word}. Another check can write one in small letters, or with other signs
+    between its parts. `sizes` tells how many parts there are in those that begin with one: there can be very many words."""
+    out, end, at = '', 0, [m.span() for m in PARTS.finditer(text)] if sizes else []
+    said = [text[a:b].lower() for a, b in at]
+    for n, (start, _) in enumerate(at):
+        size = max((x for x in sizes.get(said[n], ()) if tuple(said[n:n + x]) in known), default=0) if start >= end else 0
+        if size:
+            word = known[tuple(said[n:n + size])]
+            first = start - PARTS.search(word).start()
+            whole = first >= end and text.startswith(word, first)                   # with the signs around it
+            out, end = out + text[end:first if whole else start] + '(hidden)', first + len(word) if whole else at[n + size - 1][1]
+    return out + text[end:]
 
-    def clean(text):
-        return any_name.sub('(hidden)', text)
-    found = [replace(f, where=clean(f.where), why=clean(f.why), fix=clean(f.fix), hides='') for f in report.findings]
-    return replace(report, findings=found, errors=[(check, clean(e)) for check, e in report.errors]), tuple(map(clean, unread))
+
+def without_hidden(report, unread=()):
+    """The report and the names of what was not read, without the names and words that a finding hides, and without what a check of the
+    suite hides, whoever wrote it down. What the packs of such checks say themselves stays as it is: a gap there would tell the word."""
+    hidden = {form for f in report.findings if f.hides for form in (f.hides, plain(f.hides), repr(f.hides)[1:-1])}
+    words = {x for f in report.findings for x in f.words}
+    if not hidden and not words and not report.hide:
+        return report, tuple(unread)
+    known, sizes = {tuple(PARTS.findall(x.lower())): x for x in words}, defaultdict(set)
+    for parts in filter(None, known):
+        sizes[parts[0]].add(len(parts))
+    own = {name.split('.')[0] for name in (*(name for name, _ in report.hide), *(f.rule for f in report.findings if f.words))}
+    names = re.compile('|'.join(map(re.escape, sorted(hidden, key=len, reverse=True))) or r'(?!)')
+    own_ones = {f for f in report.findings if f.rule.split('.')[0] in own}
+    texts = list(dict.fromkeys([*unread, *(e for _, e in report.errors), *(x for f in report.findings if f not in own_ones for x in (f.where, f.why, f.fix))]))
+    clean = [_without(names.sub('(hidden)', x), known, sizes) for x in texts]
+    for hide in dict.fromkeys(hide for _, hide in report.hide) if texts else ():
+        clean = hide(clean)
+    said = dict(zip(texts, clean, strict=True))
+
+    def told(f):
+        where, why, fix = (names.sub('(hidden)', x) if f in own_ones else said[x] for x in (f.where, f.why, f.fix))
+        return replace(f, where=where, why=why, fix=fix, hides='', words=())
+    return replace(report, findings=list(map(told, report.findings)), errors=[(check, said[e]) for check, e in report.errors]), tuple(said[x] for x in unread)
 
 
 def _short(text):
