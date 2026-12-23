@@ -7,7 +7,6 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 
-from agent_verifier.model import Part
 
 ATX = r'#{1,6}[ \t]+(?P<heading>[^\n]*?)[ \t#]*'          # a Markdown heading, the default
 FENCE = re.compile(r'[ ]{0,3}(`{3,}|~{3,})')
