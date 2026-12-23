@@ -849,7 +849,7 @@ def test_what_is_too_large_is_not_passed_over_however_it_is_packed(pack):
     (json.dumps({'a': 'name: "soup"\nosprey: 1\n'}), 'Osprey'), ("s = 'it is \\'soup\\'\\nosprey is late'", 'Osprey'), ('M\\"{\\i}ller', 'M\u00efller'),
     ('author = {M{\\"u}ller, Ada}', 'M\u00fcller'), ('M\\"uller', 'M\u00fcller'), ("H\\'eron", 'H\u00e9ron'), ('Zo\\"{e} Wren', 'Zo\u00eb Wren'), ('Fran\\c{c}ois', 'Fran\u00e7ois'), ('S{\\o}ren', 'S\u00f8ren'), ('Stra\\ss e', 'Stra\u00dfe'),
     ('Subject: =?UTF-8?q?f=C3=BCr=20Blue=20Hero?=\n =?UTF-8?q?n=20und=20Leek?=', 'Blue Heron'), ('Subject: =?utf-8?b?0YHRg9C/INC00LvRjyDQp9Cw?=\n =?utf-8?b?0LnQutCwINC4INGA0YvQsdCw?=', '\u0427\u0430\u0439\u043a\u0430'),
-    ('INSERT INTO a VALUES (\'\\x%s\');' % b'Blue Heron and leek'.hex(), 'Blue Heron'), ('1\t\\\\x%s' % gzip.compress(b'Blue Heron and leek').hex(), 'Blue Heron'),
+    ('data = \'\\x%s\'::bytea' % b'Blue Heron and leek'.hex(), 'Blue Heron'), ('1\t\\\\x%s' % gzip.compress(b'Blue Heron and leek').hex(), 'Blue Heron'),
     (json.dumps({'type': 'Buffer', 'data': [*'S\u00fc\u00df f\u00fcr M\u00fcller'.encode()]}), 'M\u00fcller'), (json.dumps([*gzip.compress(b'Blue Heron and leek')], indent=1), 'Blue Heron'),
     ('echo -e "\\e[32mosprey\\e[0m"', 'Osprey'), ('^[[32mosprey^[[0m is up', 'Osprey'), ('[1;32mosprey[0m is up', 'Osprey'), ('\\e[1mblue\\e[0m heron', 'Blue Heron')])
 def test_a_term_is_found_in_the_marks_and_escapes_of_many_programs(text, term):
