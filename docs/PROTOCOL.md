@@ -2,7 +2,7 @@
 
 A harness is the program that runs an agent. It tells the verifier what the agent is about to do or has done, and gets a decision back: `allow`, `warn`, `ask` or `deny`. Both are JSON, and the names belong to no harness.
 
-**What works today:** the command `verify decide`, which reads one event and answers it, and `verify serve`, which stays running and answers one after another. **Planned** in [issue 6](https://github.com/Level5Factory/agent-verifier/issues/6): an adapter for a first harness, and a reader for shell commands.
+**What works today:** the command `verify decide`, which reads one event and answers it, and `verify serve`, which stays running and answers one after another. **Planned** in [issue 6](https://github.com/Level5Factory/agent-verifier/issues/6): an adapter for a first harness.
 
 ## 1. Try it
 
@@ -153,7 +153,7 @@ An event becomes an `Input` (`src/agent_verifier/model.py`), and the suite of it
 | `message`, `turn-end` | `message` | one, named `text`, of the kind `message` |
 | `before-tool`, `after-tool` | `tool` | one per value in the tool's input and output, of the kind `input` or `output`. Its name is where it stands, such as `tool/input/to/0`. What is not text is written as JSON. A key is only in the name, so a check that looks for words reads the names too |
 
-`i.tool` holds the tool's `name` and `failed`, and `i.event`, `i.role`, `i.context` and `i.prompts` the rest. A pack that reads the surface `tool` states the interface `(1, 1)`.
+`i.tool` holds the tool's `name` and `failed`, and `i.event`, `i.role`, `i.context` and `i.prompts` the rest. A pack that reads the surface `tool` states the interface `(1, 1)` or a later one.
 
 ```python
 from email.utils import getaddresses
@@ -166,6 +166,38 @@ def recipients(i):
 ```
 
 `agent_verifier.protocol.as_input` makes such an input from an event, for a fixture: `as_input({...})[0]`.
+
+### What a shell command runs
+
+One line for a shell can run many commands, and a check that searches its text misses most of them. `agent_verifier.shell.commands` finds each one, and runs nothing. It came with the interface `(1, 2)`.
+
+```python
+from agent_verifier import shell
+
+def no_deletions(i):
+    for part in i.parts:
+        if part.name == 'tool/input/command':
+            for command in shell.commands(part.text):
+                if command.name == 'rm':
+                    yield Finding('my-pack.deletions', part.name, 'it runs ' + ' '.join(command.words), 'move the files away instead', level=ASK)
+```
+
+This finds the `rm` in `ls && rm x`, `echo "$(rm x)"`, `sudo -u ana rm x`, `find . -exec rm {} +`, `sh -c 'rm x'` and `r\m x`, and none in `echo 'rm x'`. Each command has:
+
+- **`words`**, as the program gets them, without quotes. `word.literal` is false where only the run can tell the word: a variable, `*.txt`, `~` or `$(...)`. The word then stands there as it is written.
+- **`name`**, the program without its folder, or `''` where only the run can tell. A rule that must hold should ask or deny there too, because `$X y` can run anything. A command without words has no name either, so the question for that is `command.words and not command.name`.
+- **`env`** and **`files`**, the variables set for it and its redirections, such as `('2>', 'log')`. `> notes.txt` alone empties a file and is a command without words, and so is `x=1`.
+- **`takes`**, the places of the commands whose output can reach it. In `curl example.com | sudo sh`, `sh` takes from `curl`. Where something stays open for the lines that follow, as after `exec > >(tee log)`, it names more places than need be.
+- **`by`**, the place of the command that starts it, or `None`.
+
+What it does not do:
+
+- **It reads a line as `bash` does.** Say `commands(text, plain=True)` for a line that goes to `sh`, which is a smaller shell on some systems. A script for `zsh`, `ksh`, `csh` or `fish` is read as one for `bash`, so what only they know can be missed. It is not for PowerShell or `cmd`.
+- **It never guesses.** These are a `ShellError`: a line whose brackets, quotes or words of the shell do not fit together, one that shells read in different ways, a name that the line itself gives to a text with `alias`, and a text that a shell reads once more as code, as in `let 'a[$(rm x)]'` or `PS4='$(rm x)'`. Some rare ways to write a line are refused too, such as `timeout {5,rm} x` or a script for `bash -i`, because they serve best to hide a command. If your check lets the error pass, the decision is `null`: nobody could check.
+- **It follows what starts another command only where it knows how**: a shell with `-c` or with its script behind `<<`, `eval`, `trap`, `exec`, `command`, `builtin`, `jobs -x`, `env`, `sudo`, `doas`, `su`, `runuser`, `chroot`, `xargs`, `find -exec`, `timeout`, `time`, `watch`, `nice`, `ionice`, `nohup`, `setsid`, `stdbuf`, `busybox`, and `noglob`, `nocorrect` and `repeat` of `zsh`. All other programs are taken for what they are, so it does not see what `ssh`, `docker exec`, `python -c`, `flock`, `strace` or `make` start.
+- **It cannot see what only the run brings**: a script in a file, an alias from before, the text that `echo` hands to `sh`, what `find` puts for `{}`, the words that `xargs` adds, the program that a name stands for after a change of `PATH`, or how a script behind `<<` goes on after a `read` in it has taken a line of it.
+- **It does not follow the value of a variable**, not even one that the line sets. In `x=rm; $x y` it finds `x=rm` and a command without a name. A variable without quotes, or a `*`, counts as one word: in `timeout $X 5 rm y` it finds a command `5`, and `rm` runs if `$X` is empty. It does follow what the line itself says for a value, as in `timeout ${X:-5} rm y`. In a script for `eval` or `sh -c`, a value can bring more commands, so look at `literal` of its word there. Where the shell itself reads a value as code, only the setting shows: `x='a[$(rm y)]'; ((x))` runs `rm`, and so can `${x@P}`.
+- **All else in the line is found**, also what an `if` may never reach.
 
 ## 6. Good to know
 

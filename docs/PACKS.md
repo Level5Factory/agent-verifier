@@ -86,7 +86,7 @@ The output is short, because agents read it, and it says what it leaves out. [`C
 
 A check that cannot do its work raises an exception. The run then ends as "could not check", which is never a pass.
 
-**Versions.** A pack states the version of the interface it was written for, now `(1, 2)`. `(1, 1)` added the surface `tool`, and `(1, 2)` the surface `commits` and the notes of git. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
+**Versions.** A pack states the version of the interface it was written for, now `(1, 2)`. `(1, 1)` added the surface `tool`, and `(1, 2)` the surface `commits`, the notes of git, and the reader of shell commands, `agent_verifier.shell`. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
 
 ## 3. The packs here
 

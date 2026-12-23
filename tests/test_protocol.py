@@ -323,6 +323,23 @@ def test_the_examples_in_the_guide():
     assert list(decision) == list(made) and list(decision['findings'][0]) == list(made['findings'][0])
 
 
+def from_the_guide(tmp_path, n, check):
+    with open(os.path.join(ROOT, 'docs', 'PROTOCOL.md'), encoding='utf-8') as f:
+        code = re.findall(r'```python\n(.*?)```', f.read(), re.S)[n]
+    (tmp_path / 'post.py').write_text('from agent_verifier import ASK, Check, Finding, Pack\n%s\n' % code
+                                      + "pack = Pack('post', (1, 2), lambda s: [Check('post.sent', %s, frozenset({'tool'}))])\n" % check)
+
+
+@pytest.mark.parametrize('line, decision', [
+    ('ls && rm x', 'ask'), ('echo "$(rm x)"', 'ask'), ('sudo -u ana rm x', 'ask'), ('find . -exec rm {} +', 'ask'), ("sh -c 'rm x'", 'ask'),
+    ('r\\m x', 'ask'), ("echo 'rm x'", 'allow'), ("echo 'rm x", None),
+])
+def test_the_check_of_commands_in_the_guide(decide, tmp_path, line, decision):
+    from_the_guide(tmp_path, 1, 'no_deletions')
+    _, answer = decide({'event': 'before-tool', 'tool': {'name': 'mail_send', 'input': {'command': line}}})
+    assert answer['decision'] == decision
+
+
 @pytest.mark.parametrize('to, found', [
     ('ana@example.com', []), ('Ana <ana@example.com>, bo@example.com', []), (['ana@example.com'], []),
     ('eve@example.org', ['tool/input/to']), ('eve@example.org, ana@example.com', ['tool/input/to']),
@@ -330,9 +347,6 @@ def test_the_examples_in_the_guide():
     ('eve@example.org (@example.com', ['tool/input/to']), ({'name': 'ana@example.com', 'address': 'eve@example.org'}, ['tool/input/to/address']),
 ])
 def test_the_check_in_the_guide(decide, tmp_path, to, found):
-    with open(os.path.join(ROOT, 'docs', 'PROTOCOL.md'), encoding='utf-8') as f:
-        code, = re.findall(r'```python\n(.*?)```', f.read(), re.S)
-    (tmp_path / 'post.py').write_text('from agent_verifier import ASK, Check, Finding, Pack\n%s\n' % code
-                                      + "pack = Pack('post', (1, 1), lambda s: [Check('post.sent', recipients, frozenset({'tool'}))])\n")
+    from_the_guide(tmp_path, 0, 'recipients')
     _, answer = decide({'event': 'before-tool', 'tool': {'name': 'mail_send', 'input': {'to': to, 'cc': 'eve@example.org'}}})
     assert (answer['decision'], [f['where'] for f in answer['findings']]) == ('ask' if found else 'allow', found)
