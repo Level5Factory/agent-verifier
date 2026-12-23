@@ -102,7 +102,7 @@ Mojo        V11 the port
 | # | Package | Track | Size | Needs | Goals |
 | --- | --- | --- | --- | --- | --- |
 | V1 | A review of the architecture and the roadmap by a contributor who did not write them | review | S | none | D1 |
-| V2 | The repository and the product's skeleton: package metadata, the core and the packs laid out apart, a release line, the checks, the benchmarks' skeleton | foundation | M | V1 | G2, P1, S1, S2, L1 |
+| V2 | The repository and the product's skeleton: package metadata, the core and the packs laid out apart, a release line, the checks, the benchmarks' skeleton | foundation | M | none | G2, P1, S1, S2, L1 |
 | V3 | Reading and the data model, kinds and types: any agent's messages, tool calls, diffs, files and records | engine | M | V2, V12 | G1, T1, E1 |
 | V4 | The rule language, its compiler, the plan cache, fixtures and levels | engine | L | V3 | C1, E1, A1 |
 | V5 | State and temporal monitors, within a session and across sessions | engine | M | V4 | A1, E1 |
@@ -135,6 +135,10 @@ Mojo        V11 the port
 <!-- packages:end -->
 
 Standing for every package: the licence check runs with its checks (L1).
+
+### 3.3 What is built
+
+On 23 December 2026, merged on `main` (the pull request that closes each in brackets): V2, the skeleton (#39, #45, #57); V12, composition (#39). In part: V6, the harness protocol, `verify decide` and `verify serve` (#53, #59), with Claude Code's hooks and the resident process still to come; V23, the pack `lifecycle-definition` (#68), with the life cycles as configuration still to come; V31, the pack `disclosure` (#77 and after). V2 was built before this review (V1), so its need on V1 is taken out.
 
 ## 4. Decisions taken
 
