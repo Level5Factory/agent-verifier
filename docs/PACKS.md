@@ -15,7 +15,7 @@ settings = { words = ["NAME", "DATE"] }
 
 [suite.pre-merge]
 all = [
-  "guidance",
+  { only = "new", run = "guidance" },                                            # without what main has too
   { each = "part", run = { when = { path = "**/*.md" }, run = "my-pack" } },     # the Markdown files alone
 ]
 
@@ -24,6 +24,13 @@ all = ["my-pack"]
 ```
 
 `when` alone decides only whether its pack runs, and the pack then sees everything that changed. `each = "part"` around it hands over one file at a time. A check that compares files, as `guidance.losses` does, needs them together.
+
+`only = "new"` is for a pack that finds much in what is there already. When one of its checks finds something in a change, it looks once more, at the files as they were where the branch left `main`. What it also said there is left out: the same words about the same file, at a line with the same text. The last line counts how much that is, and `--format json` lists it under `known`.
+
+- A line can move. Once it is edited, or its file renamed, its old fault counts again. A finding that names no line counts as soon as the change touches its file.
+- What is about a commit, the branch, a folder or a file that `main` does not have always counts, and a check that could not finish still ends as "could not check".
+- A check that names only the first fault of a file or a line says nothing of a new one behind an old one.
+- It works on a change alone: with `--all`, on a push and on a message, everything counts.
 
 ```sh
 pip install ./agent-verifier ./agent-verifier/packs/guidance     # until the first release, from a clone
@@ -96,6 +103,8 @@ The output is short, because agents read it, and it says what it leaves out. [`C
    - `alone=True`, if it judges each part by itself. A push of more than 5,000 commits or 16 MB of files, or with archives that hold very much, comes in pieces, and only such a check gets them. Any other then ends as "could not check", because what it compares could lie in another piece;
    - `notes`, if it looks at notes of git: `leaks/reader` stands for `refs/notes/leaks/reader`. It gets them in `i.notes`;
    - `hide`, if its rule is about words that no log may show. This function takes a list of texts and gives them back with `(hidden)` in the place of such words. What other packs say goes through it before it is printed.
+
+   With `only = "new"`, a check runs twice, so it must judge by its input alone. The second time, each text equals its own `before`, and there are no commits and no branch. A check that judges the change itself, as one that asks for a line in a changelog does, has to compare the two, or its finding counts as an old one.
 
    A file that could not be read is named in the input's `unread`, and not among its parts. A check that is about such a file finds nothing in it, so it should say so, with a finding or an exception.
 4. List every setting with its default. A value must have the type of its default, and an unknown setting is refused.

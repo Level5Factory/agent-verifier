@@ -27,3 +27,4 @@ Versions follow [Semantic Versioning](https://semver.org). While the version is 
 - A push also shows its options, the commits of a branch that the destination refuses while another goes out, the new name of a file that only moved, and a text in about 40 other encodings.
 - A pre-push hook in which git names nothing to push ends with 0, and no longer with 4, where the destination has all that the command of the push names.
 - A requirements file is no longer covered by a lock file beside it in `licences.versions`, because pip does not read that lock file.
+- `only = "new"` in a suite leaves out what its checks would also have said before the change, and counts it. In Python it is the combinator `new`.

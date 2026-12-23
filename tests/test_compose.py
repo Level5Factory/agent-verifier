@@ -5,8 +5,9 @@ from dataclasses import replace
 
 import pytest
 
-from agent_verifier import ASK, ENFORCE, SHADOW, WARN, Check, Finding, Input, Part, Report, all_, at, compile_plan, each, empty, first, gate, when
+from agent_verifier import ASK, ENFORCE, SHADOW, WARN, Check, Finding, Input, Part, Report, all_, at, compile_plan, each, empty, first, gate, new, when
 from agent_verifier.compose import All, as_written, normal, over
+from agent_verifier.model import Before
 
 CHANGE = frozenset({'change'})
 
@@ -33,7 +34,7 @@ GUARDS = [has('a'), has('d'), has('e'), lambda i: None]                  # a gua
 
 
 def parts(i):
-    return [Input(i.surface, (p,)) for p in i.parts]
+    return [replace(i, parts=(p,)) for p in i.parts]
 
 
 def suite(r, depth=3):
@@ -224,6 +225,76 @@ def test_a_check_that_compares_parts_does_not_pass_a_push_in_pieces():
     for a in (both, gate(both, LEAVES[0]), first(both, LEAVES[0]), at(ASK, both), each(lambda i: [Input(i.surface, i.parts)], both)):
         assert [f.rule for f in over(a, [whole]).findings if f.rule == 't.both'] and over(a, pieces).outcome() == 'unchecked'
     assert over(when(names('f7'), both), pieces).outcome() == 'pass'
+
+
+STILL: frozenset[str] = frozenset()
+
+
+def before(i, touched=None, **more):
+    """The input with how it was: the same, but for these parts and this tree, and for the files that the change touched."""
+    was = replace(i, **more)
+    parts = {p.name: replace(p, before=p.text) for p in was.parts if p.kind == 'file'}
+    changed = frozenset(p.name for p in i.parts if p.kind == 'file') if touched is None else touched
+    return replace(i, was=Before(replace(was, parts=()), parts, frozenset(parts), changed))
+
+
+def test_new_stands_at_each_check_and_changes_nothing_else():
+    r = random.Random(13)
+    for _ in range(300):
+        a, i = suite(r), change(r)
+        i = replace(i, tree=frozenset(p.name for p in i.parts))
+        assert seen(new(a), i) == seen(a, i) == seen(new(a), before(i)) == seen(new(a), before(i, frozenset(), parts=())) and new(new(a)) == new(a)
+        assert normal(new(a)) == normal(new(normal(a))) and seen(normal(new(a)), before(i, STILL)) == seen(new(a), before(i, STILL))
+        assert as_written(new(a))(before(i, STILL)).findings == []
+        for other in (all_, gate, first):
+            b = suite(r)
+            assert new(other(a, b)) == other(new(a), new(b))
+
+
+def test_a_check_that_could_not_look_at_the_base_leaves_nothing_out():
+    def run(i):
+        yield from (Finding('t.x', p.name, 'x') for p in i.parts)
+        if any(p.text == 'broken' for p in i.parts):
+            raise ValueError('broken')
+    now = Input('change', (Part('f', 'x'), Part('g', 'x')), tree=frozenset({'f', 'g'}))
+    report = compile_plan(new(Check('t.x', run, CHANGE)))(before(now, STILL, parts=(Part('f', 'x'), Part('g', 'broken'))))
+    assert not report.errors and [f.where for f in report.findings] == ['f', 'g'] and not report.known
+    now = before(replace(now, parts=(Part('f', 'broken'),)), STILL)
+    assert compile_plan(new(Check('t.x', run, CHANGE)))(now).outcome() == 'unchecked'
+
+
+def test_the_same_fault_in_other_words_is_new():
+    def run(level, why, fix):
+        return lambda i: [Finding('t.x', 'f', why if i.was else 'why', fix if i.was else 'fix', level=level if i.was else WARN)]
+    now = before(Input('change', (Part('f', 'x'),), tree=frozenset({'f'})), STILL)
+    for *said, count in ((WARN, 'why', 'fix', 0), (ENFORCE, 'why', 'fix', 1), (WARN, 'other', 'fix', 1), (WARN, 'why', 'other', 1)):
+        assert len(compile_plan(new(Check('t.x', run(*said), CHANGE)))(now).findings) == count
+
+
+def test_a_finding_counts_unless_it_was_there_as_often():
+    """Equal ones are counted before they are made one. In a file that the change touches, one without a line always counts."""
+    def words(i):
+        return [Finding('t.x', p.name, 'has salt', '', n * p.name.startswith('line')) for p in i.parts for n, x in enumerate(p.text.split(), 1) if x == 'salt']
+    for name, old, now, touched, counts in (('f', 'salt', 'salt salt', STILL, 1), ('f', 'salt', 'salt', STILL, 0), ('f', 'salt', 'salt', {'f'}, 1), ('line', 'salt', 'pepper salt', {'line'}, 1)):
+        i = before(Input('change', (Part(name, now),)), touched, parts=(Part(name, old),))
+        report = compile_plan(new(Check('t.x', words, CHANGE)))(i)
+        assert (len(report.findings), len(report.known)) == ((counts, 0) if touched or counts else (0, 1)), (name, old, now)
+
+
+def test_what_a_finding_was_about_is_a_file_and_no_other_part():
+    now = Input('change', (Part('branch', 'x', 'branch'), Part('f', 'x')), tree=frozenset({'branch', 'commits', 'f'}))
+    now = before(now, STILL, parts=(Part('branch', 'x'), Part('f', 'x')))
+    for where, counts in (('branch', 1), ('commits', 1), ('f', 0)):
+        assert len(compile_plan(new(Check('t.x', lambda i, where=where: [Finding('t.x', where, 'x')], CHANGE)))(now).findings) == counts
+
+
+def test_many_files_one_by_one_take_no_longer_than_all_at_once():
+    names = ['f%d' % n for n in range(4000)]
+    salty = Check('t.salt', lambda i: [Finding('t.salt', p.name, 'has salt', '', n) for p in i.parts for n, x in enumerate(p.text.split('\n'), 1) if x == 'salt'], CHANGE)
+    now = before(Input('change', tuple(Part(x, 'x\nsalt' + '\ny' * 50) for x in names), tree=frozenset(names)), parts=tuple(Part(x, 'salt' + '\ny' * 50) for x in names))
+    start = time.perf_counter()
+    report = compile_plan(new(each(parts, salty)))(now)
+    assert not report.findings and len(report.known) == 4000 and time.perf_counter() - start < 5
 
 
 def test_a_check_is_for_another_kind_of_input_only_if_it_reads_none():

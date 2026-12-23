@@ -56,18 +56,19 @@ def _without(text, known, sizes):
 def without_hidden(report, unread=()):
     """The report and the names of what was not read, without the names and words that a finding hides, and without what a check of the
     suite hides, whoever wrote it down. What the packs of such checks say themselves stays as it is: a gap there would tell the word."""
-    hidden = {form for f in report.findings if f.hides for form in (f.hides, plain(f.hides), repr(f.hides)[1:-1])}
-    words = {x for f in report.findings for x in f.words}
+    every = [*report.findings, *report.known]
+    hidden = {form for f in every if f.hides for form in (f.hides, plain(f.hides), repr(f.hides)[1:-1])}
+    words = {x for f in every for x in f.words}
     if not hidden and not words and not report.hide:
         return report, tuple(unread)
-    known, sizes = {tuple(PARTS.findall(x.lower())): x for x in words}, defaultdict(set)
-    for parts in filter(None, known):
+    split, sizes = {tuple(PARTS.findall(x.lower())): x for x in words}, defaultdict(set)
+    for parts in filter(None, split):
         sizes[parts[0]].add(len(parts))
-    own = {name.split('.')[0] for name in (*(name for name, _ in report.hide), *(f.rule for f in report.findings if f.words))}
+    own = {name.split('.')[0] for name in (*(name for name, _ in report.hide), *(f.rule for f in every if f.words))}
     names = re.compile('|'.join(map(re.escape, sorted(hidden, key=len, reverse=True))) or r'(?!)')
-    own_ones = {f for f in report.findings if f.rule.split('.')[0] in own}
-    texts = list(dict.fromkeys([*unread, *(e for _, e in report.errors), *(x for f in report.findings if f not in own_ones for x in (f.where, f.why, f.fix))]))
-    clean = [_without(names.sub('(hidden)', x), known, sizes) for x in texts]
+    own_ones = {f for f in every if f.rule.split('.')[0] in own}
+    texts = list(dict.fromkeys([*unread, *(e for _, e in report.errors), *(x for f in every if f not in own_ones for x in (f.where, f.why, f.fix))]))
+    clean = [_without(names.sub('(hidden)', x), split, sizes) for x in texts]
     for hide in dict.fromkeys(hide for _, hide in report.hide) if texts else ():
         clean = hide(clean)
     said = dict(zip(texts, clean, strict=True))
@@ -75,7 +76,8 @@ def without_hidden(report, unread=()):
     def told(f):
         where, why, fix = (names.sub('(hidden)', x) if f in own_ones else said[x] for x in (f.where, f.why, f.fix))
         return replace(f, where=where, why=why, fix=fix, hides='', words=())
-    return replace(report, findings=list(map(told, report.findings)), errors=[(check, said[e]) for check, e in report.errors]), tuple(said[x] for x in unread)
+    findings, known = (list(map(told, some)) for some in (report.findings, report.known))
+    return replace(report, findings=findings, known=known, errors=[(check, said[e]) for check, e in report.errors]), tuple(said[x] for x in unread)
 
 
 def _short(text):
@@ -165,7 +167,8 @@ def as_text(report, unread=(), level=ENFORCE, full=False, encoding='utf-8'):
     lines.append('%s: checks ran %d time(s), %d finding(s)' % (report.outcome(level), report.ran, len(found))
                  + ''.join(', ' + what % n for n, what in (
                      (shadow, '%d in shadow'), (len(report.errors), '%d error(s)'), (len(unread), '%d not checked'),
-                     (report.skipped, '%d skipped by a guard or a gate'), (report.other, '%d for another kind of input')) if n))
+                     (report.skipped, '%d skipped by a guard or a gate'), (report.other, '%d for another kind of input'),
+                     (len(report.known), '%d finding(s) that were there before')) if n))
     return '\n'.join(lines)
 
 
@@ -192,6 +195,7 @@ def as_json(report, unread=(), level=ENFORCE):
         'skipped': report.skipped,
         'other': report.other,
         'findings': [finding(f) for f in report.findings],
+        **({'known': [finding(f) for f in report.known]} if report.known else {}),
         'errors': [{'check': c, 'error': e} for c, e in report.errors],
         'unread': list(unread),
     }, separators=COMPACT)

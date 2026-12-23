@@ -21,7 +21,7 @@ from dataclasses import replace
 
 import pytest
 
-from agent_verifier import Check, Finding, cli, compose, config
+from agent_verifier import ENFORCE, Check, Finding, all_, at, cli, compose, config, each, first, gate, new
 from agent_verifier import when as when_
 from agent_verifier.edge import archives, command, repository
 
@@ -372,6 +372,87 @@ def test_a_push(repo):
         repository.push(str(repo.path), ['one two'])
 
 
+CHANGE = frozenset({'change'})
+
+
+def look(name, run, **more):
+    return Check('t.' + name, run, CHANGE, **more)
+
+
+def _lead_nowhere(i):
+    return [Finding('t.links', p.name, 'leads nowhere', '', n) for p in i.parts if p.kind == 'file'
+            for n, line in enumerate(p.text.split('\n'), 1) if line.startswith('to ') and line[3:] not in i.tree]
+
+
+SALTS = look('salt', lambda i: [Finding('t.salt', p.name, 'has salt', '', n) for p in i.parts if p.kind != 'branch'
+                               for n, line in enumerate(p.text.split('\n'), 1) if 'salt' in line], level=ENFORCE)
+LEADS = look('links', _lead_nowhere, needs=('*.md',))
+NAMES = look('names', lambda i: [Finding('t.names', x, 'has a capital letter') for x in sorted(i.tree) if x != x.lower()])
+PLAN = look('plan', lambda i: [] if any(p.name == 'plan' and p.text for p in i.parts) else [Finding('t.plan', 'plan', 'is missing or unreadable')], needs=('plan',))
+UNREAD = look('unread', lambda i: [Finding('t.unread', x, 'is no text') for x in i.unread])
+GROWN = look('grown', lambda i: [Finding('t.grown', p.name, 'grew') for p in i.parts if p.kind == 'file' and len(p.text) > len(p.before or '')])
+PAGES = look('pages', lambda i: [Finding('t.pages', p.name, 'has salt', '', n) for p in i.parts for n, x in enumerate(p.text.splitlines(), 1) if 'salt' in x])
+ISSUE = look('issue', lambda i: [Finding('t.issue', p.name, 'names no issue') for p in i.parts if p.kind == 'commit'])
+WHOLE = look('whole', lambda i: [Finding('t.whole', 'change', 'names no issue')])
+
+
+@pytest.mark.parametrize(('suite', 'before', 'after', 'found', 'known'), [
+    # lines
+    (SALTS, {'a': 'salt'}, {'a': 'x\nsalt'}, [], 1), (SALTS, {'a': 'salt'}, {'a': 'salt\nsalt'}, [('a', 2)], 1), (SALTS, {'a': 'salt\nsalt'}, {'a': 'salt'}, [], 1),
+    (SALTS, {'a': 'x'}, {'a': 'x\nsalt'}, [('a', 2)], 0), (SALTS, {}, {'a': 'salt'}, [('a', 1)], 0), (SALTS, {'a': 'salt x'}, {'a': 'salt y'}, [('a', 1)], 0),
+    (SALTS, {'a': 'salt x\ny'}, {'a': 'y\nsalt z'}, [('a', 2)], 0), (SALTS, {'a': 'salt'}, {'a': None, 'b': 'salt'}, [('b', 1)], 0),
+    (SALTS, {'a': 'salt', 'b': 'x'}, {'b': 'salt'}, [('b', 1)], 0),
+    # what another file changes: a line that nobody touched can go wrong, and one that was wrong stays so
+    (LEADS, {'n.md': 'to a\n\nto b', 'b': 'x'}, {'a': 'x', 'b': None}, [('n.md', 3)], 0), (LEADS, {'n.md': 'to a'}, {'b': 'x'}, [], 1),
+    (LEADS, {'n.md': 'to d/e', 'd/e/f': 'x'}, {'d/e/f': None}, [('n.md', 1)], 0), (LEADS, {'n.md': 'to d/x'}, {'d/y': 'x'}, [], 1),
+    (each(config._parts, LEADS), {'n.md': 'to b', 'b': 'x'}, {'n.md': 'to b\n', 'b': None}, [('n.md', 1)], 0),
+    # a gate and a guard see what is left
+    (gate(SALTS, LEADS), {'a': 'salt', 'n.md': 'x'}, {'a': 'x\nsalt', 'n.md': 'to b'}, [('n.md', 1)], 1),
+    (gate(SALTS, LEADS), {'a': 'x'}, {'a': 'salt', 'n.md': 'to b'}, [('a', 1)], 0),
+    (each(config._parts, gate(SALTS, LEADS)), {'n.md': 'salt'}, {'n.md': 'salt\nto b'}, [('n.md', 2)], 1),
+    (when_(lambda i: any(p.name == 'd' for p in i.parts), LEADS), {'n.md': 'to a'}, {'d': 'x'}, [], 1),
+    (each(config._parts, when_(lambda i: any(p.name == 'd' for p in i.parts), LEADS)), {'n.md': 'to a'}, {'d': 'x', 'e': 'x'}, [], 1),
+    (when_(lambda i: 'p' in i.unread, LEADS), {'n.md': 'to a', 'p': 'x'}, {'p': b'\0'}, [], 1),
+    (first(when_(lambda i: any(p.name == 'd' for p in i.parts), LEADS), NAMES), {'n.md': 'to a', 'B': 'x'}, {'d': 'x'}, [], 1),
+    # names, and what is no text
+    (NAMES, {'A': 'x'}, {'B': b'\0', 'C/d': 'x'}, [('B', 0), ('C', 0), ('C/d', 0)], 1), (NAMES, {'A/b': 'x'}, {'A/c': 'x'}, [('A', 0), ('A/c', 0)], 1),
+    (PLAN, {'plan': 'x'}, {'plan': b'\0'}, [('plan', 0)], 0), (PLAN, {'plan': 'x'}, {'plan': None}, [('plan', 0)], 0), (PLAN, {'plan': b'\0'}, {'plan': b'\0\0'}, [('plan', 0)], 0),
+    (PLAN, {'plan': b'\0'}, {'a': 'x'}, [], 1), (PLAN, {}, {'a': 'x'}, [('plan', 0)], 0), (UNREAD, {'p': b'\0', 'q': 'x'}, {'p': b'\0\0', 'q': b'\0'}, [('p', 0), ('q', 0)], 0),
+    (each(config._parts, UNREAD), {'p': b'\0', 'q': 'x'}, {'p': b'\0\0', 'q': b'\0'}, [('p', 0), ('q', 0)], 0),
+    # what is about the change is new with it
+    (GROWN, {'a': 'x'}, {'a': 'xx'}, [('a', 0)], 0), (each(config._parts, GROWN), {'a': 'x', 'b': 'y'}, {'a': 'xx', 'b': 'z'}, [('a', 0)], 0),
+    # the other ways to count lines
+    (PAGES, {'a': 'x\x0c\n\nsalt\n\ny\n\n'}, {'a': 'x\x0c\n\ny\n\nmore salt\n\n'}, [('a', 6)], 0), (PAGES, {'a': 'x\rsalt\ry'}, {'a': 'x\rmore salt\ry'}, [('a', 2)], 0), (PAGES, {'a': 'x\rsalt'}, {'a': 'x\ry\rsalt'}, [], 1),
+    (SALTS, {'a': 'x\nsalt\n'}, {'a': 'x\r\nsalt\r\n'}, [], 1),
+    (ISSUE, {'a': 'x'}, {'a': 'y'}, [('commit', 0)], 0), (WHOLE, {'a': 'x'}, {'a': 'y'}, [('change', 0)], 0),
+    # each is counted once, and not at all where it is named anyway
+    (all_(SALTS, SALTS, each(config._parts, LEADS), at(1, SALTS)), {'a': 'salt', 'n.md': 'to b'}, {'a': 'salt\n', 'b.md': 'x'}, [], 3)])
+def test_only_what_a_change_brings_is_new(tmp_path, suite, before, after, found, known):
+    repo = Repo(tmp_path / 'kitchen')
+    for name, data in {'other': 'x', **before}.items():
+        repo.write(name, data)
+    repo.commit('Start')
+    repo.git('checkout', '-q', '-b', 'lunch')
+    for name, data in after.items():
+        repo.write(name, data) if data is not None else (repo.path / name).unlink()
+    repo.commit('Change')
+    only = new(suite)
+    assert compose.looks_back(only) and not compose.looks_back(suite)
+    needs = [x for c in compose.checks_in(suite) for x in c.needs]
+    i = repository.change(str(repo.path), needs=needs, back=True)
+    now, plain = compose.over(only, [i]), compose.over(suite, [i])
+    assert [(f.where.split(' ')[0], f.line) for f in now.findings] == found and len(now.known) == known
+    assert {*now.findings, *now.known} >= {*plain.findings} and not {*now.findings} & {*now.known}
+
+
+def test_where_nothing_is_there_to_compare_with_every_finding_counts(repo):
+    repo.git('checkout', '-q', '-b', 'lunch')
+    repo.write('soup.md', 'salt\nto nowhere')
+    suite = all_(SALTS, LEADS, PLAN)
+    for i in (repository.repository(str(repo.path)), repository.change(str(repo.path))):
+        assert i.was is None and compose.over(new(suite), [i]).findings == compose.over(suite, [i]).findings != []
+
+
 PACK = '''
 from agent_verifier import Check, Finding, Fixture, Input, Pack, Part
 def checks(s):
@@ -424,6 +505,44 @@ def test_exit_codes(run, repo):
     (repo.path / 'verifier.toml').unlink()
     code, out = run('run', 'x')
     assert code == 4 and 'nothing was checked' in out
+
+
+def test_only_new_findings_count(run, repo):
+    repo.git('checkout', '-q', 'main')
+    repo.write('soup.md', 'Salt\nLeek\n')
+    repo.commit('Soup')
+    repo.git('checkout', '-q', '-B', 'lunch')
+    repo.write('soup.md', 'Salt\nLeek\nHot\n')
+    assert run('run', 'x')[0] == 1
+    repo.write('verifier.toml', (repo.path / 'verifier.toml').read_text().replace('["kitchen"]', '[{ only = "new", run = "kitchen" }]'))
+    code, out = run('run', 'x')
+    assert code == 0 and '0 finding(s), 1 finding(s) that were there before' in out
+    assert run('run', 'x', '--quiet') == (0, '')
+    assert run('run', 'x', '--message', '-', stdin='Salt')[0] == 1
+    repo.write('rice.md', 'Salt\n')
+    code, out = run('run', 'x', '--format', 'json')
+    d = json.loads(out)
+    assert code == 1 and [f['where'] for f in d['known']] == ['soup.md'] and [f['where'] for f in d['findings']] == ['rice.md']
+
+
+def test_a_new_secret_beside_an_old_one_is_no_old_finding(run, repo):
+    """All private keys begin with the same line. And what is left out names no hidden file either."""
+    key = '-----BEGIN PRIVATE' + ' KEY-----\n%s\n-----END PRIVATE' + ' KEY-----\n'
+    old, new = (key % ''.join(random.Random(n).choices('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnop0123456789+/', k=64)) for n in range(2))
+    pack = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'packs', 'disclosure', 'agent_verifier_disclosure')
+    conf = repo.path.parent / 'verifier.toml'           # apart, as it holds the term
+    conf.write_text('[pack.disclosure]\npath = %s\nsettings = { terms = ["Wren"], required = false }\n[pack.kitchen]\npath = "kitchen/checks.py"\nlevel = "enforce"\n'
+                    '[suite.x]\nall = [{ only = "new", run = "disclosure" }, { only = "new", run = "kitchen" }]\n' % json.dumps(pack))
+    repo.git('checkout', '-q', 'main')
+    repo.commit('Old', server_pem=old, wren_md='Leek\nSalt\n')
+    repo.git('checkout', '-q', '-B', 'lunch')
+    repo.commit('Soup', wren_md='Leek\nSalt\nHot\n')
+    for text, line in (old + 'more\n', 0), (new, 1), (old + new, 4):
+        repo.write('server.pem', text)
+        code, out = run('--config', str(conf.parent), 'run', 'x', '--format', 'json')
+        d = json.loads(out)
+        assert code == bool(line) and [(f['where'], f['line']) for f in d['findings']] == [('server.pem', line)] * bool(line)
+        assert 'wren' not in out.lower() and [f['where'] for f in d['known']] == ['(hidden)']
 
 
 def test_the_lowest_level_that_fails(run, repo):
