@@ -8,13 +8,18 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 
-ATX = r'#{1,6}[ \t]+(?P<heading>[^\n]*?)[ \t#]*'          # a Markdown heading, the default
+ATX = r'#{1,6}[ \t]+(?P<heading>[^\n]*?)(?:[ \t]+#+)?[ \t]*'   # a Markdown heading, the default: a closing run of
+#                                                          `#` goes only after a space
 FENCE = re.compile(r'[ ]{0,3}(`{3,}|~{3,})')
-MOST = 2_000                                               # items in one part; the rest stay in the last one
+MOST = 2_000                                               # items in one part; a part with more is refused (ItemsError)
 
 
 class TaggingError(ValueError):
     """A heading or tag syntax that cannot be used."""
+
+
+class ItemsError(ValueError):
+    """A part cut into more than MOST items: the items past it would be held to no type, so the check cannot be done."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,16 +62,27 @@ def compiled(tagging):
     return tuple(out)
 
 
+def _keep(text):
+    """The lines of a text with their ends, cut at `\n` alone: a form feed or a line separator is inside a line."""
+    at = 0
+    while at < len(text):
+        nl = text.find('\n', at)
+        end = len(text) if nl < 0 else nl + 1
+        yield text[at:end]
+        at = end
+
+
 def _starts(text, heading):
     """Where each item after the first starts, and its heading's words: the lines that match `heading`, outside fences."""
     fence, at = '', 0
-    for line in text.splitlines(keepends=True):
-        bare = line.rstrip('\r\n')
+    for line in _keep(text):
+        bare = line[:-1] if line.endswith('\n') else line
+        bare = bare[:-1] if bare.endswith('\r') else bare
         f = FENCE.match(bare)
         if fence:
             if f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence) and not bare[f.end():].strip():
                 fence = ''
-        elif f:
+        elif f and not (f.group(1)[0] == '`' and '`' in bare[f.end():]):   # a backtick fence's words hold no backtick
             fence = f.group(1)
         else:
             m = heading.fullmatch(bare)
@@ -89,7 +105,11 @@ def items(part, tagging=Tagging()):
     """The items of one part, in order. Text before the first heading is an item with no heading, where there is any."""
     heading, tag = compiled(tagging)
     text = part.text
-    cuts = list(_starts(text, heading))[:MOST]
+    cuts = []
+    for c in _starts(text, heading):
+        if len(cuts) == MOST:
+            raise ItemsError('part %s: more than %d items; those past them would be held to no type' % (part.name, MOST))
+        cuts.append(c)
     if not cuts or cuts[0][0] > 0:
         cuts.insert(0, (0, None))
     out = []
@@ -113,4 +133,4 @@ def of_input(i, tagging=Tagging(), kinds=('message',)):
     return tuple(item for p in i.parts if p.kind in kinds for item in items(p, tagging))
 
 
-__all__ = ['Item', 'Tagging', 'TaggingError', 'compiled', 'items', 'of_input']
+__all__ = ['Item', 'ItemsError', 'Tagging', 'TaggingError', 'compiled', 'items', 'of_input']

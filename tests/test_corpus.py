@@ -2,7 +2,6 @@
 
 The corpus is invented (tests/corpus/README.md). Its events come in through the harness protocol, its diff through the
 reader of diffs; then the messages are cut into items, and the items held to types that a test pack declares."""
-import json
 import os
 
 from agent_verifier import Pack
@@ -69,4 +68,4 @@ def test_the_recorded_diff():
     guide = i.parts[0].text.split('\n')
     assert guide[4:6] == ['The search page shows twenty results.', 'Each result links to its page.']
     assert i.parts[1].before is None and i.parts[2].text == ''
-    assert json.dumps(sorted(i.tree), ensure_ascii=False)
+    assert i.tree == frozenset({'docs/guide.md', 'notes/new.md', 'café menu.txt', 'logo.png'})     # old.txt is deleted

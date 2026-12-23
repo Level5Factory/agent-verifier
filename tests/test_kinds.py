@@ -1,7 +1,7 @@
 """Kinds: a message cut into items, each with the kind its tag declares, in a syntax that is a setting."""
 import pytest
 
-from agent_verifier.kinds import Tagging, TaggingError, compiled, items, of_input
+from agent_verifier.kinds import MOST, ItemsError, Tagging, TaggingError, compiled, items, of_input
 from agent_verifier.model import Input, Part
 
 BRACKETS = Tagging(tag=r'\[(?P<kind>[a-z-]+)\]')
@@ -68,3 +68,27 @@ def test_a_syntax_that_cannot_be_used_is_refused(tagging, says):
 def test_the_same_text_gives_the_same_items():
     text = '## A [x]\n1\n## B [y]\n2\n'
     assert items(message(text), BRACKETS) == items(message(text), BRACKETS)
+
+
+def test_a_part_with_more_items_than_the_most_is_refused():
+    assert len(items(message('## a\n' * MOST))) == MOST
+    with pytest.raises(ItemsError) as e:
+        items(message('## filler\n' * MOST + '## Train [booking]\nno place\n'), BRACKETS)
+    assert 'more than %d items' % MOST in str(e.value)
+
+
+def test_a_closing_run_of_hashes_goes_only_after_a_space():
+    found = items(message('## Learn C#\ntext\n## Notes ##\nmore\n'))
+    assert [i.heading for i in found] == ['Learn C#', 'Notes']
+
+
+def test_a_backtick_line_with_a_backtick_in_its_words_opens_no_fence():
+    found = items(message('```x``` is the command\n## Train [booking]\nDate: 3 May\n'), BRACKETS)
+    assert [(i.heading, i.kind) for i in found] == [('', ''), ('Train', 'booking')]
+
+
+def test_a_form_feed_or_a_line_separator_starts_no_heading():
+    text = 'Hello\x0c## not a heading\u2028## nor this\n## Next\nmore\n'
+    found = items(message(text))
+    assert [i.heading for i in found] == ['', 'Next']
+    assert ''.join(i.text for i in found) == text
