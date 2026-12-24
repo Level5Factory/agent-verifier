@@ -92,3 +92,15 @@ def test_a_form_feed_or_a_line_separator_starts_no_heading():
     found = items(message(text))
     assert [i.heading for i in found] == ['', 'Next']
     assert ''.join(i.text for i in found) == text
+
+
+def test_a_heading_may_start_after_up_to_three_spaces():
+    found = items(message('   ## Hotel [booking]\nPlace: Kandy\n    ## code, not a heading\n'), BRACKETS)
+    assert [(i.heading, i.kind) for i in found] == [('Hotel', 'booking')]
+
+
+def test_a_long_run_of_spaces_in_a_heading_is_read_at_once():
+    import time
+    t = time.perf_counter()
+    found = items(message('## a' + ' ' * 50_000 + 'b ##\n'))
+    assert time.perf_counter() - t < 1.0 and found[0].heading == 'a' + ' ' * 50_000 + 'b'

@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 
-ATX = r'#{1,6}[ \t]+(?P<heading>[^\n]*?)(?:[ \t]+#+)?[ \t]*'   # a Markdown heading, the default: a closing run of
-#                                                          `#` goes only after a space
+ATX = r' {0,3}#{1,6}[ \t]+(?P<heading>[^\n]*)'         # a Markdown heading, the default; its closing run of
+#                                                          `#`, after a space, is taken off in _words
 FENCE = re.compile(r'[ ]{0,3}(`{3,}|~{3,})')
 MOST = 2_000                                               # items in one part; a part with more is refused (ItemsError)
 
@@ -72,6 +72,17 @@ def _keep(text):
         at = end
 
 
+def _words(words, markdown):
+    """A heading's words, without the closing run of `#` that Markdown allows after a space (default syntax only)."""
+    if not markdown:
+        return words
+    w = words.rstrip(' \t')
+    bare = w.rstrip('#')
+    if bare != w and (not bare or bare[-1] in ' \t'):
+        w = bare.rstrip(' \t')
+    return w
+
+
 def _starts(text, heading):
     """Where each item after the first starts, and its heading's words: the lines that match `heading`, outside fences."""
     fence, at = '', 0
@@ -87,7 +98,7 @@ def _starts(text, heading):
         else:
             m = heading.fullmatch(bare)
             if m:
-                yield at, m.group('heading') or ''
+                yield at, _words(m.group('heading') or '', heading.pattern == ATX)
         at += len(line)
 
 

@@ -164,3 +164,62 @@ def test_the_lines_of_all_files_together_are_bounded():
     with pytest.raises(DiffError) as e:
         parts(one % (1, 1) + one % (2, 2) + one % (3, 3))
     assert 'more than 1000000 lines' in str(e.value)
+
+
+NORMAL = '--- a/n.txt\n+++ b/n.txt\n@@ -1 +1 @@\n-a\n+b\n'
+
+
+@pytest.mark.parametrize('head, old, new', [
+    ('diff --git run.sh run.sh\n', '--- run.sh\n', '+++ run.sh\n'),                   # git diff --no-prefix
+    ('diff --git i/run.sh w/run.sh\n', '--- i/run.sh\n', '+++ w/run.sh\n'),           # diff.mnemonicPrefix
+])
+def test_paths_with_no_prefix_or_another_one(head, old, new):
+    (p,), _ = parts(head + old + new + '@@ -1 +1 @@\n-a\n+b\n')
+    assert p.name == 'run.sh'
+    found, unread = parts(head.replace('run.sh', 'p.bin') + 'new file mode 100644\nindex 0000000..1234567\nGIT binary patch\n'
+                          'literal 3\nKc${NkU|;|M00aO8\n\n' + 'diff --git a/n.txt b/n.txt\n' + NORMAL)
+    assert ([q.name for q in found], unread) == (['n.txt'], ('p.bin',))
+    found, unread = parts(head + 'old mode 100644\nnew mode 100755\n' + 'diff --git a/n.txt b/n.txt\n' + NORMAL)
+    assert ([q.name for q in found], unread) == (['n.txt'], ('run.sh',))
+
+
+def test_a_section_whose_names_cannot_be_read_is_refused():
+    with pytest.raises(DiffError) as e:
+        parts('diff --git one two three\nold mode 100644\nnew mode 100755\ndiff --git a/n.txt b/n.txt\n' + NORMAL)
+    assert 'names cannot be read' in str(e.value)
+
+
+def test_a_rename_with_no_prefixes_takes_its_names_from_rename_from_and_to():
+    d = 'diff --git old name new name\nsimilarity index 100%\nrename from old name\nrename to new name\n'
+    assert parts(d) == ((), ('new name',))
+
+
+@pytest.mark.parametrize('line, says', [
+    ('Only in new: secret.txt', 'on one side only'),
+    ('Files old/x and new/x differ', 'only that two files differ'),
+])
+def test_what_diff_r_says_of_a_file_it_does_not_show_is_refused(line, says):
+    with pytest.raises(DiffError) as e:
+        parts(NORMAL + line + '\n')
+    assert says in str(e.value)
+
+
+def test_a_file_changed_twice_is_refused():
+    with pytest.raises(DiffError) as e:
+        parts(NORMAL + NORMAL.replace('-a\n+b', '-b\n+c'))
+    assert 'changed twice' in str(e.value)
+    with pytest.raises(DiffError):                           # deleted by a later patch
+        parts(NORMAL + 'diff --git a/n.txt b/n.txt\ndeleted file mode 100644\n--- a/n.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-b\n')
+
+
+@pytest.mark.parametrize('d, says', [
+    ('--- a/f\n+++ b/f\n@@ -0,0 +0,1 @@\n+a\n', 'starts at line 0'),
+    ('--- a/f\n+++ b/f\n@@ -1,2 +1,2 @@\n a\n-b\n+B\n@@ -2 +2 @@\n-b\n+C\n', 'an earlier hunk'),
+    ('--- a/f\n+++ b/f\n', 'has no hunk'),
+    ('diff --git a/e b/e\nnew file mode 100644\nindex 0000000..3b18e51\n', 'cut short'),
+    ('diff --git a/e b/e\ndeleted file mode 100644\nindex 3b18e51..0000000\n', 'cut short'),
+])
+def test_a_diff_cut_short_or_with_hunks_that_overlap_is_refused(d, says):
+    with pytest.raises(DiffError) as e:
+        parts(d)
+    assert says in str(e.value)
