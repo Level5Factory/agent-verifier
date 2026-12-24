@@ -9,7 +9,7 @@ links:
     to: components-core
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T16:21:24.795Z
+    at: 2026-12-22T17:43:51.017Z
 sources:
   - id: openwiki-source-13628fc7aa61c30a6344335e
     resource: repo://bench/bench.py
@@ -23,13 +23,15 @@ sources:
     resource: repo://packs/licences/agent_verifier_licences/__init__.py
   - id: openwiki-source-aeac094446eee256152827da
     resource: repo://src/agent_verifier/fixtures.py
+  - id: openwiki-source-d5c6576593ec5a43db7899ac
+    resource: repo://src/agent_verifier/output.py
   - id: openwiki-source-a9c2240ac72de939dcb04dd6
     resource: repo://tests/test_bench.py
   - id: openwiki-source-98a76f1cabbbd811f91fe15a
     resource: repo://tests/test_packs.py
   - id: openwiki-source-4976d49625fcdfef9250b3ce
     resource: repo://verifier.toml
-generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T16:21:24.795Z" }
+generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T17:22:03.048Z" }
 ---
 
 # The packs and their benchmarks
@@ -45,6 +47,7 @@ Each folder in `packs/` is a distribution of its own, so a project installs only
 `tests/test_packs.py` finds a pack by itself if its module is named after its folder: `packs/my-pack/agent_verifier_my_pack/`. It skips any other folder without a word. Of each pack it wants:
 
 - **Both kinds of fixture** for each check that the pack makes with its defaults or with a fixture's settings. A check that needs another setting to exist, and has no fixture with it, is not noticed.
+- **Short messages.** What its fixtures find has at most 200 characters in `why` and in `fix`, because the text of a run cuts the middle out of longer ones. [The guide on cost](https://github.com/Level5Factory/agent-verifier/blob/main/docs/COST.md#3-for-whoever-writes-a-pack) says how to write them.
 - **Its name, licence and entry point** in `pyproject.toml`, and links to the two licence files at the top of the repository. The template has no licence and no links, so add them.
 - **Its checks and settings in the guide.** The test looks for each name anywhere in the guide. So it does not notice if a pack's row lacks a setting that another pack has too.
 
@@ -66,7 +69,7 @@ No pack does all of this for everything it reads. [The guide](https://github.com
 
 ## What a finding may say
 
-`disclosure` looks for terms that a team keeps to itself, such as the name of a customer. Unless `show` is set, its findings give the number of a term and not its text, because a public log would publish what the check protects. Keep it so when you change what the pack says, also in its errors.
+`disclosure` looks for terms that a team keeps to itself, such as the name of a customer. Unless `show` is set, a finding gives the place of the term in its list and not its text, such as `list 1, line 2`, because a public log would publish what the check protects. Keep it so when you change what the pack says, also in its errors.
 
 `licences` checks the packs' own source too. A tag or a notice of a licence that is not allowed fails the tests, even in a fixture. That is why the fixtures put such texts together with `+`.
 
@@ -82,4 +85,4 @@ No pack does all of this for everything it reads. [The guide](https://github.com
 
 ## This repository checks itself
 
-`verifier.toml` takes the packs by their path, from the branch that is checked. Its suite `pre-merge` looks for faults in licences, the roadmap, the guidance for agents and recorded numbers, and `pre-push` looks at a push. A test runs `pre-merge` over the whole repository, so a finding at the level `enforce` fails the tests on GitHub too. No workflow runs `verify` itself yet, and `pre-push` runs only where somebody has set up the hook. The file names `disclosure` too, but no suite runs it.
+`verifier.toml` takes the packs by their path, from the branch that is checked. Its suite `pre-merge` looks for faults in licences, the roadmap, the guidance for agents and recorded numbers, and `pre-push` looks at a push. A test runs `pre-merge` over the whole repository, so a finding at the level `enforce` fails the tests on GitHub too. No workflow runs `verify` itself yet, and `pre-push` runs only where somebody has set up the hook. The suite `leaks` runs `disclosure`. It is for whoever keeps a list of private terms and sets up a hook for it, and without such a list it does not pass. The suite `going-out` runs `leaks`, and then holds the push until two readers have each left a note of git on every commit, as the pack `readings` describes.

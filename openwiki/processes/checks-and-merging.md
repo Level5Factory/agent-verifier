@@ -9,17 +9,19 @@ links:
     to: processes-roadmap-and-probe
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T14:36:41.751Z
+    at: 2026-12-22T17:43:51.017Z
 sources:
   - id: openwiki-source-cd9ba4e69e55e460553a85cc
     resource: repo://.github/workflows/checks.yml
+  - id: openwiki-source-694ab71ada471b7df8d35d38
+    resource: repo://.github/workflows/reading.yml
   - id: openwiki-source-4da3293eda4b985c138127a5
     resource: repo://.github/workflows/review-and-merge.yml
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
   - id: openwiki-source-8963e00a520ba6fd54c2ab71
     resource: repo://REVIEW.md
-generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T14:36:41.751Z" }
+generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T17:25:34.115Z" }
 ---
 
 # Checks and merging
@@ -28,7 +30,7 @@ This page describes what is in use today.
 
 ## The rules
 
-[`AGENTS.md`](https://github.com/Level5Factory/agent-verifier/blob/main/AGENTS.md) has the rules that a pull request keeps, and says which ones a person merges. [`REVIEW.md`](https://github.com/Level5Factory/agent-verifier/blob/main/REVIEW.md) adds what the review blocks here, besides those rules and what every review looks for.
+[`AGENTS.md`](https://github.com/Level5Factory/agent-verifier/blob/main/AGENTS.md) has the rules that a pull request keeps, and says who reviews and merges it if the workflow does not. [`REVIEW.md`](https://github.com/Level5Factory/agent-verifier/blob/main/REVIEW.md) adds what the review blocks here, besides those rules and what every review looks for.
 
 ## Run the checks first
 
@@ -47,12 +49,14 @@ This page describes what is in use today.
 
 1. The job `call / review` waits for every check on the commit. If one fails, Claude does not review the change, and `call / review` fails too.
 2. If they pass, Claude reviews the change.
-3. If the review approves, `call / merge` merges the change, unless it is one that a person merges.
+3. If the review approves, `call / merge` merges the change. No kind of file is left to a person any more, but GitHub can refuse the workflow a change to a file in `.github/workflows/`. The commands that `AGENTS.md` links then merge it. The label `hold` keeps a pull request open.
 
 The file lists some of the jobs under `checks:`, and `checks / docs` is not one of them. It has to pass all the same, because the workflow waits for [every check on the commit](https://github.com/Level5Factory/common-agent-infrastructure-operations/blob/main/docs/review-and-merge.md#know-before-you-rely-on-it).
 
 **A pull request has not merged?** If Claude asked for changes, they are in its review on the pull request. Otherwise open the run of `call / review` first, and then the one of `call / merge`. The summary or the log of the job that stopped it says why.
 
-Both jobs come from a shared workflow too. The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`. Without one, nothing is reviewed and nothing merges by itself. [The guide to review and merge](https://github.com/Level5Factory/common-agent-infrastructure-operations/blob/main/docs/review-and-merge.md) says what happens in every other case, such as a conflict or a pull request from a fork.
+Both jobs come from a shared workflow too. The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`. Without one, the workflow reviews and merges nothing. [The guide to review and merge](https://github.com/Level5Factory/common-agent-infrastructure-operations/blob/main/docs/review-and-merge.md) says what happens in every other case, such as a conflict or a pull request from a fork.
 
 A merge that the workflow makes does not start the checks on `main` again.
+
+`.github/workflows/reading.yml` has Claude read the whole repository for faults, and for documentation that does not fit the code. It runs only when somebody starts it, because it costs as much as several reviews.

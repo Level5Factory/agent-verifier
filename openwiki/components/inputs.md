@@ -9,10 +9,12 @@ links:
     to: components-core
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T14:40:10.510Z
+    at: 2026-12-22T17:43:51.017Z
 sources:
   - id: openwiki-source-c100f9ad337946bf23753331
     resource: repo://docs/PACKS.md
+  - id: openwiki-source-bb90d229ca413d163d20cd97
+    resource: repo://packs/guidance/agent_verifier_guidance/__init__.py
   - id: openwiki-source-3a44815832a872f4778f822b
     resource: repo://SECURITY.md
   - id: openwiki-source-461190cf31da47d325ce80bb
@@ -27,27 +29,33 @@ sources:
     resource: repo://src/agent_verifier/edge/repository.py
   - id: openwiki-source-7508933af98b2b65274cda5c
     resource: repo://src/agent_verifier/model.py
+  - id: openwiki-source-1e1bcb770100115f4fd8f4d7
+    resource: repo://src/agent_verifier/protocol.py
   - id: openwiki-source-0831987e736d358e6861b580
     resource: repo://tests/test_repository.py
-generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T14:40:10.510Z" }
+generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T17:22:03.048Z" }
 ---
 
 # What a run reads
 
-This page describes what is in use today. A check never reads a file or runs git. `src/agent_verifier/edge/repository.py` does that, and gives [the core](core.md) one record, the `Input`, which `model.py` describes. Read this page before you change that module, or if a run looked at something that you did not expect.
+This page describes what is in use today. A check never reads a file or runs git. `src/agent_verifier/edge/repository.py` does that, and gives [the core](core.md) a record, the `Input`, which `model.py` describes. For a push, and for all the commits of the clone, it can be several. Read this page before you change that module, or if a run looked at something that you did not expect.
 
-## The four ways in
+## The ways in
 
 | Command | What the checks see |
 | --- | --- |
 | `verify run EVENT` | What the branch adds to `main`, or to the branch that `--base` names: each changed file with the text it replaces, each commit message, and the branch's name |
 | `verify run EVENT --all` | Every file, without the text it replaces |
-| `verify run EVENT --push` | What the push would do to each ref: create, update, force or delete it. If the clone lacks the commit that is on the remote, it says `unknown`. The root commits behind the push are there too |
+| `verify run EVENT --push` | What the push would do to each ref: create, update, force or delete it. If the clone lacks the commit that is on the remote, it cannot tell an update from a forced push, and says `unknown`. The root commits behind the push are there too |
+| `verify run EVENT --push REMOTE ADDRESS` | The same, and if a check of the suite asks for it, all that the push sends, commit by commit. For such a check the run needs the remote and its address, and stops if they are missing. Git gives both to a pre-push hook. The check gets the address without a password in it |
+| `verify run EVENT --history` | Every commit that HEAD or any ref of this clone leads to. Beside branches and tags, that takes in the branches that it remembers of a remote, the newest stash but no older one, and the notes of git that no check of the suite looks at |
 | `verify run EVENT --message FILE` | Each text, from a file or from the standard input |
 
-The first two read the files as they stand in the checkout. So a new file and an edit count even if they are not committed yet. And a committed text that you have undone since then does not count, though a merge would still take it. [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) says what to do before the answer decides a push or a merge.
+A step of an agent, which `verify decide` and `verify serve` judge, comes another way. `protocol.py` makes the `Input` from the event alone, and reads no file for it. [The harness protocol](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PROTOCOL.md) says what a check sees of a message and of a tool call.
 
-For these two, a check also gets the names of the files that could not be read, and the path of each file that git tracks or would add, with their folders. So it can tell "absent" from "not looked at". But a file that git ignores, and a file inside a submodule, are in neither list, so to a check they look absent.
+The first two ways in the table read the files as they stand in the checkout. So a new file and an edit count even if they are not committed yet. And a committed text that you have undone since then does not count, though a merge would still take it. [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) says what to do before the answer decides a push or a merge.
+
+For these two, a check also gets the names of the files that could not be read, and the path of each file that git tracks or would add, with their folders. So it can tell "absent" from "not looked at". But a file that git ignores is in neither list, so to a check it looks absent. A file inside a submodule is in neither list too, but the path of the submodule is, so a check can say that it does not know.
 
 ## Files that have not changed
 
@@ -59,18 +67,27 @@ A branch brings its own `.gitattributes` and `.gitmodules`, and git obeys them. 
 
 - A file that nobody has edited since the checkout is read from what git keeps, not from the working tree.
 - A file counts as changed if it differs from the base in either of the two.
-- If git would store an edited or a new file in another encoding, the run stops until the file is committed.
+- If git would store an edited or a new file in another encoding, the run stops until the file is staged or committed.
 - A submodule that has changed is always named, even if the branch asks git to say nothing about it.
 - If git shows a commit message differently from how it keeps it, the checks get both.
 - No file of the repository is read through a link.
 
 `tests/test_repository.py` plants these tricks. If you change how something is read, plant the trick that your change could let through.
 
+## The commits of a push
+
+What one commit adds and a later one takes out is still sent, and git keeps it. So a check that reads the surface `commits` gets what each commit brings: files, messages, people with their time zone but not the time, what else its header says beside the ids of the tree and the parents, and the names of the branches and tags. `model.py` lists them. [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) says how to run it. If you change this part, keep these rules:
+
+- **Only the destination knows what it has.** So the run asks it. The remote branches that the clone remembers may be those of another repository.
+- **What is no plain text is not passed over.** It comes as the kind `data`, once for each way to read it. What cannot be read at all is named.
+- **Nothing is judged in part.** What is too much to hold at once comes in pieces, from a push and from `--history` alike, and only a check that says `alone` gets them. For any other check the run ends as `unchecked`, unless a finding fails it.
+- **What is looked at is what is sent.** Git can show another history than the one it keeps, with replace refs and grafts. No run follows them.
+
 ## What cannot be read
 
-[The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) lists the files that are named and not checked, such as links and files larger than 4 MB. A `when` with a path holds for such a file too, and `each` hands it over like any other. So a check that is about the file still runs, and can say that it could not look.
+[The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) lists what is named and not checked, in files and in commits. A `when` with a path holds for such a file too, and `each` hands it over like any other. So a check that is about the file still runs, and can say that it could not look.
 
-On a detached HEAD, git does not know the branch, and a check of its name would find nothing and pass. So a run on a change, the first of the four ways in, stops until `--branch` gives the name. The other three do not need it, and ignore `--branch`. With `--push`, a check sees the name of each ref that is pushed, such as `refs/heads/my-branch`.
+On a detached HEAD, git does not know the branch, and a check of its name would find nothing and pass. So a run on a change, the first of the ways in, stops until `--branch` gives the name. The others do not need it, and ignore `--branch`. With `--push`, a check of the surface `push` sees the full name of each ref, such as `refs/heads/my-branch`. One of the surface `commits` sees the short name of a branch or a tag, such as `my-branch`, the full name of any other ref, and nothing of a ref that is deleted.
 
 ## Whose configuration counts
 
