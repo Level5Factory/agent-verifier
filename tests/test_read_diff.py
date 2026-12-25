@@ -321,3 +321,32 @@ def test_a_patch_message_that_reads_like_a_diff_r_line_is_not_refused():
          'Only in CI: the tests run twice\nFiles a and b differ\n---\n a.txt | 2 +-\n\n'
          'diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n')
     assert [p.name for p in change(d).parts] == ['a.txt']
+
+
+@needs_git
+def test_a_change_of_type_that_git_writes_as_two_sections_is_one_file(tmp_path):
+    repo = _repo(tmp_path, {'f': 'text\n', 'other.txt': 'a\n'})
+    (repo / 'f').unlink()
+    os.symlink('other.txt', repo / 'f')
+    (repo / 'other.txt').write_text('b\n')
+    _git(repo, 'add', '-A')
+    d = _git(repo, 'diff', '--cached')
+    assert d.count('diff --git a/f b/f') == 2
+    i = change(d)
+    assert sorted(p.name for p in i.parts) == ['f', 'other.txt'] and 'f' in i.tree
+    f = next(p for p in i.parts if p.name == 'f')
+    assert f.before == 'text\n' and f.text == 'other.txt\n'
+
+
+@pytest.mark.parametrize('first', [
+    '--- old/gone.txt\t2026-12-01 10:00:00.000000000 +0000\n+++ new/gone.txt\t1970-01-01 00:00:00.000000000 +0000\n'
+    '@@ -1 +0,0 @@\n-a\n',
+    '--- a/f\n+++ b/f\n'])
+def test_a_binary_line_ends_the_file_before_it(first):
+    d = first + 'Binary files old/p.bin and new/p.bin differ\n'
+    if first.startswith('--- a/f'):
+        with pytest.raises(DiffError, match='no hunk'):
+            change(d)
+    else:
+        i = change(d)
+        assert 'new/gone.txt' not in i.tree and next(p for p in i.parts if p.name == 'old/gone.txt').text == ''

@@ -144,8 +144,8 @@ class _Section:
         if not f.unseen and blob is not None and not EMPTY.startswith(blob):
             raise DiffError('line %d: %s is shown empty, but its `index` line names content: the diff may be cut short'
                             % (n, f.new or f.old))
-        _once(files, f, n)
-        files.append(f)
+        if not _once(files, f, n):
+            files.append(f)
 
 
 def _binary(line, section):
@@ -190,7 +190,13 @@ def _end(f, n):
 
 def _once(files, f, n):
     """DiffError where a diff changes one file twice, as a series of patches does: it is read one patch at a time. The
-    source of a copy (`git diff -C`) is not changed by it, so it may also be changed in its own section."""
+    source of a copy (`git diff -C`) is not changed by it, so it may also be changed in its own section. A path deleted
+    and created again just after, as git writes a change of type (a file that becomes a link), is one change: the two
+    become one file, with the old side of the first and the new side of the second."""
+    last = files[-1] if files else None
+    if last is not None and last.new is None and f.old is None and last.old == f.new:
+        last.new, last.news, last.unseen = f.new, f.news, last.unseen and f.unseen
+        return True
     names = {x.new for x in files} | {x.old for x in files if not x.copy}
     if (f.old is not None and not f.copy and f.old in names) or (f.new is not None and f.new in names):
         raise DiffError('line %d: %s is changed twice; a series of patches is read one patch at a time' % (n, f.new or f.old))
@@ -287,17 +293,18 @@ def _read(text):
             f.gone = [bool(EPOCH.search(pending_old)), bool(EPOCH.search(line[4:]))]
             if f.old is None and f.new is None:
                 raise DiffError('line %d: a file that is neither before nor after' % n)
-            _once(files, f, n)
-            files.append(f)
+            if not _once(files, f, n):
+                files.append(f)
             if section is not None:
                 section.file = f
             pending_old = None
         elif line.startswith('Binary files ') and line.endswith(' differ'):
+            _end(f, n)                                   # the file before it ends here, as at any other file
             b = _binary(line, section)
             if b is not None:
                 b.unseen = True
-                _once(files, b, n)
-                files.append(b)
+                if not _once(files, b, n):
+                    files.append(b)
                 if section is not None:
                     section.file = b
                 f = None
