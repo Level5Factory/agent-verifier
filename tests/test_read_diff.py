@@ -294,10 +294,12 @@ def test_a_rename_with_a_quoted_new_name_and_one_written_backwards_keep_their_na
 
 def test_diff_ruN_adds_and_deletes_files_with_its_times_of_1970(tmp_path):
     old, new = tmp_path / 'old', tmp_path / 'new'
-    old.mkdir(); new.mkdir()
+    old.mkdir()
+    new.mkdir()
     (old / 'gone.txt').write_text('a\nb\n')
     (new / 'added.txt').write_text('c\n')
-    (old / 'same.txt').write_text('x\n'); (new / 'same.txt').write_text('y\n')
+    (old / 'same.txt').write_text('x\n')
+    (new / 'same.txt').write_text('y\n')
     run = subprocess.run(['diff', '-ruN', 'old', 'new'], cwd=tmp_path, capture_output=True, text=True, check=False)
     assert '1970-01-01' in run.stdout
     i = change(run.stdout)
