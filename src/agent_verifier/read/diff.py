@@ -67,7 +67,9 @@ def _lines(text):
     return [x[:-1] if x.endswith('\r') else x for x in out]
 
 
-PREFIXES = (('a/', 'b/'), ('i/', 'w/'), ('c/', 'w/'), ('c/', 'i/'), ('o/', 'w/'), ('w/', 'i/'), ('i/', 'o/'))
+PREFIXES = (('a/', 'b/'), ('b/', 'a/'), ('i/', 'w/'), ('c/', 'w/'), ('c/', 'i/'), ('o/', 'w/'), ('w/', 'i/'), ('i/', 'o/'))
+EPOCH = re.compile(r'\t(1970-01-01|1969-12-31)[ T]')     # the time `diff -N` writes for a file that is not there
+ONE_SIDE = re.compile(r'(File .+ is a .+ while file .+ is a .+|Symbolic links .+ and .+ differ|Common subdirectories: .+ and .+)$')
 
 
 def _git_names(rest):
@@ -102,6 +104,9 @@ class _File:
         self.top = 0
         self.hunks = 0
         self.oend = self.nend = 0          # the last old and new line that a hunk of it named
+        self.copy = False                  # made by `copy from`: its old name is a file that still stands
+        self.gone = [False, False]         # `diff -N`'s time of 1970 on the old or the new name: no file there, if its
+        self.seen = [False, False]         # hunks show no line on that side
 
     def part(self):
         name = self.new or self.old
@@ -117,6 +122,8 @@ class _Section:
         self.created = self.deleted = self.patch = False
         self.blobs = None                  # the old and the new blob of its `index` line
         self.file = None
+        self.copy = False
+        self.named = False                 # its names came from `rename`/`copy` lines, not from the `diff --git` line
 
     def names(self):
         return (None if self.created else self.old), (None if self.deleted else self.new)
@@ -131,11 +138,13 @@ class _Section:
         if self.old is None or self.new is None:
             raise DiffError('line %d: a `diff --git` section whose file names cannot be read' % n)
         f = _File(*self.names())
+        f.copy = self.copy
         f.unseen = self.patch or not (self.created or self.deleted)
         blob = None if self.blobs is None else self.blobs[1 if self.created else 0]
         if not f.unseen and blob is not None and not EMPTY.startswith(blob):
             raise DiffError('line %d: %s is shown empty, but its `index` line names content: the diff may be cut short'
                             % (n, f.new or f.old))
+        _once(files, f, n)
         files.append(f)
 
 
@@ -167,21 +176,39 @@ def parts(text):
 
 
 def _end(f, n):
-    """The end of a file's `---`/`+++` pair and hunks: DiffError where it had no hunk, as in a diff cut short."""
+    """The end of a file's `---`/`+++` pair and hunks: DiffError where it had no hunk, as in a diff cut short. A side that
+    `diff -N` marked with its time of 1970, and whose hunks show no line of it, is no file: the file was added or
+    deleted."""
     if f is not None and not f.unseen and not f.hunks:
         raise DiffError('line %d: %s has no hunk: the diff may be cut short' % (n, f.new or f.old))
+    if f is not None:
+        if f.gone[0] and not f.seen[0]:
+            f.old = None
+        if f.gone[1] and not f.seen[1]:
+            f.new = None
 
 
 def _once(files, f, n):
-    """DiffError where a diff changes one file twice, as a series of patches does: it is read one patch at a time."""
-    names = {x.new for x in files} | {x.old for x in files}
-    if (f.old is not None and f.old in names) or (f.new is not None and f.new in names):
+    """DiffError where a diff changes one file twice, as a series of patches does: it is read one patch at a time. The
+    source of a copy (`git diff -C`) is not changed by it, so it may also be changed in its own section."""
+    names = {x.new for x in files} | {x.old for x in files if not x.copy}
+    if (f.old is not None and not f.copy and f.old in names) or (f.new is not None and f.new in names):
         raise DiffError('line %d: %s is changed twice; a series of patches is read one patch at a time' % (n, f.new or f.old))
+
+
+def _fit(raw, name, prefix):
+    """The path of a `---` or `+++` line in a section whose names `rename` or `copy` lines gave: that name, with whatever
+    prefix stands before it (a quoted name, `b/` and `a/` from `git diff -R`)."""
+    p = _path(raw, '')
+    if name is not None and p is not None and (p == name or (p[1:2] == '/' and p[2:] == name)):
+        return name
+    return _path(raw, prefix)
 
 
 def _read(text):
     """The files of a diff, in its order."""
     files, f, hunk, section = [], None, None, None
+    message = text.startswith('From ')                  # `git format-patch`: its message comes before the first patch
     pending_old = None
     total = 0
     n = 0
@@ -213,6 +240,11 @@ def _read(text):
                 if hunk[0] > olast + 1 or hunk[2] > nlast + 1:
                     raise DiffError('line %d: the hunk has more lines than its header says' % n)
                 continue
+        if message:
+            if line == '---' or line.startswith('diff '):
+                message = False
+            if line != '---' and not line.startswith('diff '):
+                continue
         if line.startswith('diff --git '):
             if section is not None:
                 section.close(files, n)
@@ -220,8 +252,10 @@ def _read(text):
             section, f, pending_old = _Section(line[len('diff --git '):]), None, None
         elif section is not None and section.file is None and line.startswith(('rename from ', 'copy from ')):
             section.old = _path(line.split(' ', 2)[2], '')
+            section.copy, section.named = line.startswith('copy'), True
         elif section is not None and section.file is None and line.startswith(('rename to ', 'copy to ')):
             section.new = _path(line.split(' ', 2)[2], '')
+            section.named = True
         elif section is not None and section.file is None and line.startswith('new file mode '):
             section.created = True
         elif section is not None and section.file is None and line.startswith('deleted file mode '):
@@ -237,12 +271,20 @@ def _read(text):
                             'such a diff is read where it shows each file whole (`diff -ruN`)' % n)
         elif line.startswith('Files ') and line.endswith(' differ'):
             raise DiffError('line %d: the diff says only that two files differ (`diff -q`), and shows nothing of them' % n)
+        elif section is None and ONE_SIDE.match(line):
+            raise DiffError('line %d: `diff -r` says that it did not compare two paths, and shows nothing of them: %s'
+                            % (n, line))
         elif line.startswith('--- '):
             pending_old = line[4:]
         elif line.startswith('+++ ') and pending_old is not None:
             _end(f, n)
             pre = section.prefixes if section is not None else (None, None)
-            f = _File(_path(pending_old, pre[0]), _path(line[4:], pre[1]))
+            if section is not None and section.named:
+                f = _File(_fit(pending_old, section.old, pre[0]), _fit(line[4:], section.new, pre[1]))
+                f.copy = section.copy
+            else:
+                f = _File(_path(pending_old, pre[0]), _path(line[4:], pre[1]))
+            f.gone = [bool(EPOCH.search(pending_old)), bool(EPOCH.search(line[4:]))]
             if f.old is None and f.new is None:
                 raise DiffError('line %d: a file that is neither before nor after' % n)
             _once(files, f, n)
@@ -279,6 +321,7 @@ def _read(text):
             if (oc and o0 <= f.oend) or (nc and n0 <= f.nend):
                 raise DiffError('line %d: a hunk that names lines an earlier hunk of the file named' % n)
             f.oend, f.nend = max(f.oend, o0 + oc - 1), max(f.nend, n0 + nc - 1)
+            f.seen = [f.seen[0] or oc > 0, f.seen[1] or nc > 0]
             f.hunks += 1
             hunk = (o0, o0 + oc - 1, n0, n0 + nc - 1)
     if hunk is not None:

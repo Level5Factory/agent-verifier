@@ -1,4 +1,8 @@
 """A unified diff read into the parts of a change, each line at its own number."""
+import os
+import shutil
+import subprocess
+
 import pytest
 
 from agent_verifier.read import DiffError, change, parts
@@ -223,3 +227,95 @@ def test_a_diff_cut_short_or_with_hunks_that_overlap_is_refused(d, says):
     with pytest.raises(DiffError) as e:
         parts(d)
     assert says in str(e.value)
+
+
+# ---- diffs that git and diff write themselves (the third review) -------------------------------------------------
+GIT = shutil.which('git')
+needs_git = pytest.mark.skipif(GIT is None, reason='git is not here')
+
+
+def _git(repo, *args):
+    env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t',
+               GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@t')
+    return subprocess.run(['git', '-C', str(repo), *args], check=True, capture_output=True, text=True, env=env).stdout
+
+
+def _repo(tmp_path, files):
+    _git(tmp_path, 'init', '-q')
+    for name, text in files.items():
+        (tmp_path / name).write_text(text)
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-qm', 'one')
+    return tmp_path
+
+
+LONG = ''.join('line %d\n' % i for i in range(1, 30))
+
+
+@needs_git
+@pytest.mark.parametrize('first', ['s.txt', 'z.txt'])
+def test_a_copy_beside_its_changed_source_is_read_in_either_order(tmp_path, first):
+    repo = _repo(tmp_path, {first: LONG})
+    other = 'a.txt' if first == 'z.txt' else 't.txt'
+    (repo / other).write_text(LONG + 'more\n')
+    (repo / first).write_text(LONG.replace('line 3\n', 'line three\n'))
+    _git(repo, 'add', '-A')
+    d = _git(repo, 'diff', '--cached', '-C', '-C')
+    assert 'copy from' in d
+    found, unread = parts(d)
+    assert sorted(p.name for p in found) == sorted([first, other]) and unread == ()
+
+
+@needs_git
+@pytest.mark.parametrize('order', [[], ['--reverse']], ids=['newest first', 'oldest first'])
+def test_a_series_that_changes_then_renames_a_file_is_refused(tmp_path, order):
+    repo = _repo(tmp_path, {'a.txt': LONG})
+    (repo / 'a.txt').write_text(LONG + 'x\n')
+    _git(repo, 'commit', '-qam', 'two')
+    _git(repo, 'mv', 'a.txt', 'b.txt')
+    _git(repo, 'commit', '-qm', 'three')
+    d = _git(repo, 'log', '-p', '-M', '--format=', *order, 'HEAD~2..HEAD')
+    with pytest.raises(DiffError, match='changed twice'):
+        change(d)
+
+
+@needs_git
+def test_a_rename_with_a_quoted_new_name_and_one_written_backwards_keep_their_names(tmp_path):
+    repo = _repo(tmp_path, {'cafe.txt': LONG})
+    _git(repo, 'mv', 'cafe.txt', 'caf\u00e9.txt')
+    (repo / 'caf\u00e9.txt').write_text(LONG + 'x\n')
+    _git(repo, 'add', '-A')
+    d = _git(repo, 'diff', '--cached', '-M')
+    i = change(d)
+    assert [p.name for p in i.parts] == ['caf\u00e9.txt'] and i.tree == {'caf\u00e9.txt'}
+    back = change(_git(repo, 'diff', '--cached', '-M', '-R'))
+    assert [p.name for p in back.parts] == ['cafe.txt'] and back.tree == {'cafe.txt'}
+
+
+def test_diff_ruN_adds_and_deletes_files_with_its_times_of_1970(tmp_path):
+    old, new = tmp_path / 'old', tmp_path / 'new'
+    old.mkdir(); new.mkdir()
+    (old / 'gone.txt').write_text('a\nb\n')
+    (new / 'added.txt').write_text('c\n')
+    (old / 'same.txt').write_text('x\n'); (new / 'same.txt').write_text('y\n')
+    run = subprocess.run(['diff', '-ruN', 'old', 'new'], cwd=tmp_path, capture_output=True, text=True, check=False)
+    assert '1970-01-01' in run.stdout
+    i = change(run.stdout)
+    by = {p.name: p for p in i.parts}
+    assert by['new/added.txt'].before is None and by['old/gone.txt'].text == '' and 'new/same.txt' in by
+    assert i.tree == {'new/added.txt', 'new/same.txt'}                  # the deleted file is not in the tree
+
+
+@pytest.mark.parametrize('line', ['File old/x is a regular file while file new/x is a directory',
+                                  'Symbolic links old/l and new/l differ', 'Common subdirectories: old/d and new/d'])
+def test_a_diff_r_line_that_compares_nothing_is_refused(line):
+    d = '--- a.txt\n+++ a.txt\n@@ -1 +1 @@\n-a\n+b\n' + line + '\n'
+    with pytest.raises(DiffError, match='did not compare'):
+        change(d)
+
+
+def test_a_patch_message_that_reads_like_a_diff_r_line_is_not_refused():
+    d = ('From 0123456789abcdef0123456789abcdef01234567 Mon Sep 17 00:00:00 2001\nFrom: t <t@t>\nSubject: [PATCH] x\n\n'
+         'Only in CI: the tests run twice\nFiles a and b differ\n---\n a.txt | 2 +-\n\n'
+         'diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n')
+    assert [p.name for p in change(d).parts] == ['a.txt']
