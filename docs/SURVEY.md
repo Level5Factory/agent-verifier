@@ -6,9 +6,9 @@
 | Goals | B1, X4, L1 ([`ROADMAP.md`](ROADMAP.md), section 1) |
 | Read | on 23 December 2026, each at the commit named in its row |
 
-Each entry was read at the commit named, and its licence from the licence file in that commit, not from a summary. Only ideas are taken from what is read here. Code is taken only under a permissive licence, with its notice kept (L1), and none is taken in this survey.
+Each entry was read at the commit named, and its licence from the licence file in that commit, not from a summary, with two exceptions: Cursor and GitHub Copilot were not read at all (section 3), and Claude Code's hook points come from its online documentation, not from its repository's commit. Only ideas are taken from what is read here. Code is taken only under a permissive licence, with its notice kept (L1), and none is taken in this survey.
 
-**A licence that rules something out.** Two entries can lend no code: Claude Code's own repository (all rights reserved) and the Llama models in Purple Llama (a community licence that limits use). Claude Code's hook points are an interface that the verifier answers, so they are used as documented, and nothing of its code is. Of Purple Llama, only Code Shield is MIT, by the project's own table.
+**A licence that rules something out.** Two entries can lend no code: Claude Code's own repository (all rights reserved) and the Llama models in Purple Llama (a community licence that limits use). Claude Code's hook points are an interface that the verifier answers, so they are used as documented, and nothing of its code is. Of Purple Llama, Code Shield and the evals (`CybersecurityBenchmarks`) are MIT, each by its own licence file; the root and the models are under the community licence.
 
 ## 1. Comparable tools
 
@@ -18,8 +18,8 @@ Each entry was read at the commit named, and its licence from the licence file i
 | [agentverify](https://github.com/simukappu/agentverify) | `de56f4a31e34` | MIT | a pytest plugin: an agent's runs replayed in CI, measured on the live model, and checked against rules | the replay of recorded runs as test cases, for the monitors' tests (V5) and the conformance cases of the port (V11) |
 | [agentverity](https://github.com/mrwersa/agentverity) | `02e69825bd3c` | Apache-2.0 | qualifies repeated categorical evidence of an agent (a decision taken on several runs) before it becomes a regression reference | its idea that one passing run is a noisy reference: for learning (V9), a rule's false-alarm rate is judged over repeated runs, not one |
 | [NeMo Guardrails](https://github.com/NVIDIA/NeMo-Guardrails) | `7b101d48becb` | Apache-2.0 (SPDX line in `LICENSE.md`) | programmable rails on the input, the output, the dialogue and the tools of a model's application | the rails as events (input, output, tool) map onto the harness protocol's events; an adapter in V16. Its rails that call a model are not for the common path (low overhead) |
-| [Guardrails](https://github.com/guardrails-ai/guardrails) | `06d0ff2c5f9b` | Apache-2.0 | validators of a model's output, installed as packages, combined into a guard | the validator as a package installed by name matches a pack found by entry point (V2, V12); its validators are designs for the evidence packs (V8) |
-| [Purple Llama](https://github.com/meta-llama/PurpleLlama) | `d382f68bf10e` | Llama 3.2 Community Licence at the root; MIT for Code Shield and the evals, by its README's table | safety models (Llama Guard, Prompt Guard), Code Shield (insecure code in a model's output), and evals | not used: the models' licence limits use. Code Shield's idea, a scan of code an agent writes, is a pack's job (V13), written afresh |
+| [Guardrails](https://github.com/guardrails-ai/guardrails) | `06d0ff2c5f9b` | Apache-2.0 | validators of a model's output, installed as packages, combined into a guard | the validator as a package installed by name matches a pack found by entry point (V14); its validators are designs for the evidence packs (V8) |
+| [Purple Llama](https://github.com/meta-llama/PurpleLlama) | `d382f68bf10e` | Llama 3.2 Community Licence at the root and for the models; MIT for Code Shield (`CodeShield/LICENSE`) and the evals (`CybersecurityBenchmarks/LICENSE`) | safety models (Llama Guard, Prompt Guard), Code Shield (insecure code in a model's output), and evals | not used: the models' licence limits use. Code Shield's idea, a scan of code an agent writes, is a pack's job (V13), written afresh |
 | [Open Policy Agent](https://github.com/open-policy-agent/opa) | `7feb3da12ae5` | Apache-2.0 | a general policy engine: policies in Rego, decisions as data, evaluated on any input | its split of a decision (allow, deny with reasons) from where it is enforced, as in `verify decide`; a pack could call OPA where a team keeps policies in Rego (a profile, V10) |
 | [Cedar](https://github.com/cedar-policy/cedar) | `48982583c041` | Apache-2.0 | a language for authorisation policies (permit and forbid), with a validator and analysis | its permit and forbid with "forbid wins", and its policy analysis, for the rule language's consistency check (V4: no kind under O(p) and F(p)) |
 
@@ -39,13 +39,13 @@ Verifier-agent extensions: no project of that name was found to read. A later en
 
 Orchestrators and sandboxes, read for V26 and V27:
 
-| Project | Read at | Licence (its own file) | What fits |
-| --- | --- | --- | --- |
-| [LangGraph](https://github.com/langchain-ai/langgraph) | `2d0dc8c66c5b` | MIT | a graph of steps with state and interrupts: steps, handoffs and holds as events for the monitors (V26) |
-| [CrewAI](https://github.com/crewAIInc/crewAI) | `c9beff7a94e9` | MIT | agents with roles and tasks: roles and assignment for swarms (V28) |
-| [AutoGen](https://github.com/microsoft/autogen) | `8390985108cb` | MIT for code (`LICENSE-CODE`); CC-BY-4.0 for documentation (`LICENSE`) | conversations among agents: turns and handoffs as events (V26) |
-| [E2B](https://github.com/e2b-dev/E2B) | `3740c6686fa2` | Apache-2.0 | sandboxes in the cloud for code an agent runs: a backend behind the sandbox interface (V27) |
-| [gVisor](https://github.com/google/gvisor) | `46cdbf6002d6` | Apache-2.0 | a sandbox on the local machine: a second backend, so the interface is not shaped by one (V27) |
+| Project | Read at | Version (tags read on 26 December 2026) | Licence (its own file) | What a pack would check |
+| --- | --- | --- | --- | --- |
+| [LangGraph](https://github.com/langchain-ai/langgraph) | `2d0dc8c66c5b` | 1.3.6 (latest plain version tag) | MIT | a graph of steps with state and interrupts: that a step runs only after the steps it waits for, that an interrupt is answered before the graph goes on, that a handoff names a node that exists (V26, under a monitor, V5) |
+| [CrewAI](https://github.com/crewAIInc/crewAI) | `c9beff7a94e9` | 1.15.54 (latest version tag) | MIT | agents with roles and tasks: that each task goes to an agent whose role allows it, and that a delegated task comes back with a result (V28) |
+| [AutoGen](https://github.com/microsoft/autogen) | `8390985108cb` | python-v0.7.5 (latest Python tag) | MIT for code (`LICENSE-CODE`); CC-BY-4.0 for documentation (`LICENSE`) | conversations among agents: turns in an allowed order, a handoff to an agent that exists, a conversation that ends within its limit of turns (V26) |
+| [E2B](https://github.com/e2b-dev/E2B) | `3740c6686fa2` | Python SDK 2.68.1 (latest tag) | Apache-2.0 | nothing of its own: it is a backend of the sandbox interface (V27). What runs in it is checked through the same events as anywhere, and a pack can check that a command that the rules send to a sandbox did run in one |
+| [gVisor](https://github.com/google/gvisor) | `46cdbf6002d6` | release-20261225.0 (dated releases) | Apache-2.0 | nothing of its own: a second backend, on the local machine, so the interface is not shaped by one (V27); the same check as for E2B applies |
 
 ## 3. Harnesses and their hook points
 
@@ -63,8 +63,17 @@ Orchestrators and sandboxes, read for V26 and V27:
 
 The harness protocol (V6) is an event in and a decision out, as JSON over standard input and output. The survey ranks the adapters by how little each adds to it, then by how many agents each reaches:
 
-1. **Codex and Gemini CLI.** Both have the events that Claude Code has. Gemini CLI's hooks are commands that read JSON on standard input and answer on standard output; Codex's handlers can be commands (`HookHandlerType`), and how a command reads its event is to be read before its adapter. So each adapter mostly maps names and fields. Both are open source, under Apache-2.0.
-2. **An MCP gateway.** It sits between any MCP client and its servers, so one adapter reaches every harness that speaks MCP, and each tool call can be checked against its declared schema before it runs. It is more work than a hook: it is a proxy that has to pass everything else through unchanged.
+1. **Codex and Gemini CLI.** Both have the four events of the harness protocol, though not every event that Claude Code has:
+
+   | Protocol event | Claude Code | Codex | Gemini CLI |
+   | --- | --- | --- | --- |
+   | `before-tool` | `PreToolUse` | `preToolUse` | `BeforeTool` |
+   | `after-tool` | `PostToolUse`, `PostToolUseFailure` | `postToolUse` (no event of its own for a failed call) | `AfterTool` (none for a failed call) |
+   | `message` | `UserPromptSubmit` | `userPromptSubmit` | `BeforeAgent` |
+   | `turn-end` | `Stop` | `stop` | `AfterAgent` |
+
+   Codex has no `Notification`; Gemini CLI has no `PermissionRequest`, `SubagentStart` or `SubagentStop`. An adapter for either tells a failed tool call from the result's own fields, and its rules that ask about permission requests or subagents do not apply. Gemini CLI's hooks are commands that read JSON on standard input and answer on standard output; Codex's handlers can be commands (`HookHandlerType`), and how a command reads its event is to be read before its adapter. So each adapter mostly maps names and fields. Both are open source, under Apache-2.0.
+2. **An MCP gateway.** It sits between any MCP client and its servers, so one adapter reaches every harness that speaks MCP, and each MCP tool call can be checked against its declared schema before it runs. It sees only the calls that go to MCP servers: not a harness's built-in shell or file tools, its messages or the end of its turns, which only that harness's own hooks show. It is more work than a hook: it is a proxy that has to pass everything else through unchanged.
 3. **Agent frameworks' guardrails:** the OpenAI Agents SDK's guardrails, then NeMo Guardrails' rails. Each is a function in the framework's language that calls the library, so it waits for the library surface (`agent_verifier.check`, planned in ARCHITECTURE section 6).
 4. **Plugins of coding agents:** Cline, then opencode once its hook points are read again.
 
