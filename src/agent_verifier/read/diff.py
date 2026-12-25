@@ -11,7 +11,8 @@ from agent_verifier.model import Input, Part
 
 HUNK = re.compile(r'@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@')
 ESCAPES = {'a': '\a', 'b': '\b', 't': '\t', 'n': '\n', 'v': '\v', 'f': '\f', 'r': '\r', '"': '"', '\\': '\\'}
-EMPTY = 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391'               # git's blob of an empty file
+EMPTY = ('e69de29bb2d1d6434b8b29ae775ad8c2e48c5391',              # git's blob of an empty file, SHA-1
+         '473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813')   # and SHA-256
 MOST_LINES = 1_000_000                                      # the most lines a diff may place, in all its files together
 
 
@@ -141,7 +142,7 @@ class _Section:
         f.copy = self.copy
         f.unseen = self.patch or not (self.created or self.deleted)
         blob = None if self.blobs is None else self.blobs[1 if self.created else 0]
-        if not f.unseen and blob is not None and not EMPTY.startswith(blob):
+        if not f.unseen and blob is not None and not any(e.startswith(blob) for e in EMPTY):
             raise DiffError('line %d: %s is shown empty, but its `index` line names content: the diff may be cut short'
                             % (n, f.new or f.old))
         if not _once(files, f, n):
@@ -195,7 +196,7 @@ def _once(files, f, n):
     become one file, with the old side of the first and the new side of the second."""
     last = files[-1] if files else None
     if last is not None and last.new is None and f.old is None and last.old == f.new:
-        last.new, last.news, last.unseen = f.new, f.news, last.unseen and f.unseen
+        last.new, last.news, last.unseen = f.new, f.news, last.unseen or f.unseen      # a side not shown: not read
         return True
     names = {x.new for x in files} | {x.old for x in files if not x.copy}
     if (f.old is not None and not f.copy and f.old in names) or (f.new is not None and f.new in names):
@@ -303,6 +304,7 @@ def _read(text):
             b = _binary(line, section)
             if b is not None:
                 b.unseen = True
+                b.copy = section is not None and section.copy
                 if not _once(files, b, n):
                     files.append(b)
                 if section is not None:

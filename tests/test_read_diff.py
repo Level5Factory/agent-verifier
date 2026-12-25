@@ -350,3 +350,23 @@ def test_a_binary_line_ends_the_file_before_it(first):
     else:
         i = change(d)
         assert 'new/gone.txt' not in i.tree and next(p for p in i.parts if p.name == 'old/gone.txt').text == ''
+
+
+@needs_git
+@pytest.mark.parametrize('to_binary', [True, False], ids=['link to binary', 'binary to link'])
+def test_a_change_of_type_with_a_binary_side_is_unread(tmp_path, to_binary):
+    repo = _repo(tmp_path, {'other.txt': 'a\n'})
+    if to_binary:
+        os.symlink('other.txt', repo / 'p')
+    else:
+        (repo / 'p').write_bytes(b'\0\1\2binary')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'two')
+    (repo / 'p').unlink()
+    if to_binary:
+        (repo / 'p').write_bytes(b'\0\1\2binary')
+    else:
+        os.symlink('other.txt', repo / 'p')
+    _git(repo, 'add', '-A')
+    i = change(_git(repo, 'diff', '--cached'))
+    assert 'p' in i.unread and 'p' not in [x.name for x in i.parts] and 'p' in i.tree
