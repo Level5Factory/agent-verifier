@@ -129,7 +129,7 @@ class _Section:
     def names(self):
         return (None if self.created else self.old), (None if self.deleted else self.new)
 
-    def close(self, files, n):
+    def close(self, files, n, names):
         """The file of a section that showed no `---`/`+++` pair and no `Binary files` line: an empty file created or
         deleted, or one whose content the diff does not show (a binary patch, a pure rename or copy, a mode). DiffError
         where its names cannot be read, or where it creates or deletes a file that its `index` line says is not empty
@@ -145,7 +145,7 @@ class _Section:
         if not f.unseen and blob is not None and not any(e.startswith(blob) for e in EMPTY):
             raise DiffError('line %d: %s is shown empty, but its `index` line names content: the diff may be cut short'
                             % (n, f.new or f.old))
-        if not _once(files, f, n):
+        if not _once(files, f, n, names):
             files.append(f)
 
 
@@ -189,7 +189,7 @@ def _end(f, n):
             f.new = None
 
 
-def _once(files, f, n):
+def _once(files, f, n, names):
     """DiffError where a diff changes one file twice, as a series of patches does: it is read one patch at a time. The
     source of a copy (`git diff -C`) is not changed by it, so it may also be changed in its own section. A path deleted
     and created again just after, as git writes a change of type (a file that becomes a link), is one change: the two
@@ -197,10 +197,14 @@ def _once(files, f, n):
     last = files[-1] if files else None
     if last is not None and last.new is None and f.old is None and last.old == f.new:
         last.new, last.news, last.unseen = f.new, f.news, last.unseen or f.unseen      # a side not shown: not read
+        names.add(f.new)
         return True
-    names = {x.new for x in files} | {x.old for x in files if not x.copy}
     if (f.old is not None and not f.copy and f.old in names) or (f.new is not None and f.new in names):
         raise DiffError('line %d: %s is changed twice; a series of patches is read one patch at a time' % (n, f.new or f.old))
+    names.add(f.new)                       # the names of the files before, kept as they come (not built again a file)
+    if not f.copy:
+        names.add(f.old)
+    return False
 
 
 def _fit(raw, name, prefix):
@@ -215,6 +219,7 @@ def _fit(raw, name, prefix):
 def _read(text):
     """The files of a diff, in its order."""
     files, f, hunk, section = [], None, None, None
+    names = set()                          # the names of the files so far, for _once
     message = text.startswith('From ')                  # `git format-patch`: its message comes before the first patch
     pending_old = None
     total = 0
@@ -254,7 +259,7 @@ def _read(text):
                 continue
         if line.startswith('diff --git '):
             if section is not None:
-                section.close(files, n)
+                section.close(files, n, names)
             _end(f, n)
             section, f, pending_old = _Section(line[len('diff --git '):]), None, None
         elif section is not None and section.file is None and line.startswith(('rename from ', 'copy from ')):
@@ -294,7 +299,7 @@ def _read(text):
             f.gone = [bool(EPOCH.search(pending_old)), bool(EPOCH.search(line[4:]))]
             if f.old is None and f.new is None:
                 raise DiffError('line %d: a file that is neither before nor after' % n)
-            if not _once(files, f, n):
+            if not _once(files, f, n, names):
                 files.append(f)
             if section is not None:
                 section.file = f
@@ -302,10 +307,12 @@ def _read(text):
         elif line.startswith('Binary files ') and line.endswith(' differ'):
             _end(f, n)                                   # the file before it ends here, as at any other file
             b = _binary(line, section)
+            if b is None:
+                raise DiffError('line %d: a Binary files line that names no file' % n)
             if b is not None:
                 b.unseen = True
                 b.copy = section is not None and section.copy
-                if not _once(files, b, n):
+                if not _once(files, b, n, names):
                     files.append(b)
                 if section is not None:
                     section.file = b
@@ -340,7 +347,7 @@ def _read(text):
                             % (max(0, olast - o + 1), max(0, nlast - new + 1)))
     _end(f, n)
     if section is not None:
-        section.close(files, n)
+        section.close(files, n, names)
     if not files and text.strip():
         raise DiffError('nothing in it reads as a unified diff')
     return files
