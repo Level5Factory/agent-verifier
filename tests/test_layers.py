@@ -8,10 +8,10 @@ import pytest
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src', 'agent_verifier')
 # Lowest first. A module imports only from the lines above its own.
-LAYERS = [['model', 'match'], ['check'], ['compose', 'ext'], ['config', 'fixtures'], ['output'], ['protocol', 'edge', 'edge.archives', 'edge.command'], ['edge.repository'],
+LAYERS = [['model', 'match'], ['read.diff'], ['read'], ['kinds'], ['types'], ['check'], ['compose', 'ext'], ['config', 'fixtures'], ['output'], ['protocol', 'edge', 'edge.archives', 'edge.command'], ['edge.repository'],
           ['__init__'], ['serve'], ['cli'], ['__main__']]
 RANK = {m: n for n, line in enumerate(LAYERS) for m in line}
-CORE = [m for m in RANK if m.split('.')[0] in ('model', 'match', 'check', 'compose')]     # no input or output at all
+CORE = [m for m in RANK if m.split('.')[0] in ('model', 'match', 'read', 'kinds', 'types', 'check', 'compose')]     # no input or output at all
 IO = {'os', 'io', 'sys', 'pathlib', 'subprocess', 'socket', 'urllib', 'http', 'shutil', 'tempfile', 'importlib'}
 CALLS = {'open', 'print', 'input', 'exec', 'eval', '__import__', 'breakpoint'}
 

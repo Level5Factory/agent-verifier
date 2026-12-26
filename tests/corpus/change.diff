@@ -1,0 +1,34 @@
+diff --git a/docs/guide.md b/docs/guide.md
+index 3b18e51..b1a4c2f 100644
+--- a/docs/guide.md
++++ b/docs/guide.md
+@@ -3,4 +3,5 @@
+ ## Search
+ 
+-The search page shows ten results.
++The search page shows twenty results.
++Each result links to its page.
+ 
+diff --git a/notes/new.md b/notes/new.md
+new file mode 100644
+index 0000000..e69de29
+--- /dev/null
++++ b/notes/new.md
+@@ -0,0 +1,2 @@
++# New notes
++One line.
+diff --git a/old.txt b/old.txt
+deleted file mode 100644
+--- a/old.txt
++++ /dev/null
+@@ -1 +0,0 @@
+-gone
+\ No newline at end of file
+diff --git "a/caf\303\251 menu.txt" "b/caf\303\251 menu.txt"
+--- "a/caf\303\251 menu.txt"
++++ "b/caf\303\251 menu.txt"
+@@ -1 +1 @@
+-café
++café au lait
+diff --git a/logo.png b/logo.png
+Binary files a/logo.png and b/logo.png differ
