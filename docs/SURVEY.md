@@ -4,7 +4,7 @@
 | --- | --- |
 | Issue | #19 (V19) |
 | Goals | B1, X4, L1 ([`ROADMAP.md`](ROADMAP.md), section 1) |
-| Read | on 23 December 2026, each at the commit named in its row |
+| Read | on 23 December 2026, each at the commit named in its row; the orchestrators' and sandboxes' latest tags on 26 December 2026 (section 2), which are not necessarily the versions at the commits read |
 
 Each entry was read at the commit named, and its licence from the licence file in that commit, not from a summary, with two exceptions: Cursor and GitHub Copilot were not read at all (section 3), and Claude Code's hook points come from its online documentation, not from its repository's commit. Only ideas are taken from what is read here. Code is taken only under a permissive licence, with its notice kept (L1), and none is taken in this survey.
 
@@ -34,7 +34,7 @@ Verifier-agent extensions: no project of that name was found to read. A later en
 | [AI-XF](https://github.com/DavidROliverBA/ai-xf-format) (Q8) | `2a283a0c1309` | v0.6.2 (latest tag) | MIT | a strict superset of OKF v0.3: every OKF rule, then its own additions (V24) |
 | [A2A](https://github.com/a2aproject/A2A) | `bdd9c9edfaeb` | v1.0.1 (latest release tag; v1.1.0 is a candidate) | Apache-2.0 | agent cards, tasks and their states, messages and parts against the specification; a task's states in order, under a monitor (V25, V5) |
 | [A2UI](https://github.com/google/A2UI) | `918498f292a1` | v0.14 (latest tags) | Apache-2.0 | the user interface that an agent sends, against its schema: components known, references that resolve (V25) |
-| [MCP](https://github.com/modelcontextprotocol/modelcontextprotocol) | `fb2bcf7ed6be` | 2026-07-28 | Apache-2.0 for new code and the specification; MIT for older contributions not yet relicensed; CC-BY-4.0 for documentation | tool calls and results through a server: the call against the tool's declared input schema, before it runs; an MCP gateway is the first adapter of V16 |
+| [MCP](https://github.com/modelcontextprotocol/modelcontextprotocol) | `fb2bcf7ed6be` | 2026-07-28 | Apache-2.0 for new code and the specification; MIT for older contributions not yet relicensed; CC-BY-4.0 for documentation | tool calls and results through a server: the call against the tool's declared input schema, before it runs; an MCP gateway is the second adapter of V16, after Codex and Gemini CLI (section 4) |
 | [AG-UI](https://github.com/ag-ui-protocol/ag-ui) | `3e07a3de4f5c` | 1.0 (its README's specification link) | MIT | the stream of events between an agent and its interface: events in their allowed order, a run that starts ends (V25, V5) |
 
 Orchestrators and sandboxes, read for V26 and V27:
@@ -51,13 +51,13 @@ Orchestrators and sandboxes, read for V26 and V27:
 
 | Harness | Read at | Licence | Hook points, as read | Fit with the harness protocol |
 | --- | --- | --- | --- | --- |
-| Claude Code ([hooks](https://code.claude.com/docs/en/hooks)) | `c0b4966359f4` (its repository) | all rights reserved; its documentation describes the interface | `PreToolUse`, `PermissionRequest`, `PostToolUse`, `PostToolUseFailure`, `UserPromptSubmit`, `Stop`, `SubagentStart`, `SubagentStop`, `SessionStart`, `SessionEnd`, `PreCompact`, `Notification`: a command gets JSON on standard input and answers on standard output | the first adapter (V6): `before-tool`, `after-tool`, `message`, `turn-end` map onto its events one to one |
+| Claude Code ([hooks](https://code.claude.com/docs/en/hooks)) | `c0b4966359f4` (its repository) | all rights reserved; its documentation describes the interface | `PreToolUse`, `PermissionRequest`, `PostToolUse`, `PostToolUseFailure`, `UserPromptSubmit`, `Stop`, `SubagentStart`, `SubagentStop`, `SessionStart`, `SessionEnd`, `PreCompact`, `Notification`: a command gets JSON on standard input and answers on standard output | the first adapter (V6): `before-tool`, `after-tool`, `message`, `turn-end` map onto its events, `after-tool` onto two (`PostToolUse`, `PostToolUseFailure`) |
 | [Codex](https://github.com/openai/codex) | `11be221f5a86` | Apache-2.0 | `preToolUse`, `permissionRequest`, `postToolUse`, `userPromptSubmit`, `stop`, `subagentStart`, `subagentStop`, `sessionStart`, `sessionEnd`, `preCompact`, `postCompact`, `preModelRequest`, `postModelRequest`, `interrupt` (`HookEventName` in its protocol's schema); a handler is a command, an MCP tool, a prompt or an agent; admins can allow managed hooks only | nearly the same events as Claude Code's, so among the cheapest adapters |
 | [Gemini CLI](https://github.com/google-gemini/gemini-cli) | `2c4e541ce7e0` | Apache-2.0 | `BeforeTool`, `AfterTool`, `BeforeAgent`, `AfterAgent`, `BeforeModel`, `AfterModel`, `BeforeToolSelection`, `SessionStart`, `SessionEnd`, `PreCompress`, `Notification` (its hooks documentation) | the same shape again: a tool's events and an agent's turn |
 | [Cline](https://github.com/cline/cline) | `9989d14323e8` | Apache-2.0 | plugins of its SDK, with `beforeTool`, `afterTool`, `beforeModel`, `afterModel`, `beforeRun`, `afterRun` (`docs/sdk/plugins.mdx`) | a plugin in its language, not a command: the adapter calls `verify serve` from the plugin |
 | [OpenAI Agents SDK](https://github.com/openai/openai-agents-python) | `14970b205abd` | MIT | input guardrails, output guardrails and tool guardrails, run before or beside the model (`docs/guardrails.md`) | a framework's guardrail: the adapter is a guardrail that calls the library (`agent_verifier.check`, planned) |
 | [opencode](https://github.com/sst/opencode) | `0ba8cb07adf7` | MIT | a plugin package (`packages/plugin`); its hook names were not found at this commit | to be read again before its adapter |
-| Cursor, GitHub Copilot | not read | closed source | their documentation could not be reached when this survey was made | a later entry |
+| Cursor, GitHub Copilot | not read | not read | their documentation could not be reached when this survey was made | a later entry |
 
 ## 4. The order of V16's adapters
 
@@ -72,9 +72,9 @@ The harness protocol (V6) is an event in and a decision out, as JSON over standa
    | `message` | `UserPromptSubmit` | `userPromptSubmit` | `BeforeAgent` |
    | `turn-end` | `Stop` | `stop` | `AfterAgent` |
 
-   Codex has no `Notification`; Gemini CLI has no `PermissionRequest`, `SubagentStart` or `SubagentStop`. An adapter for either tells a failed tool call from the result's own fields, and its rules that ask about permission requests or subagents do not apply. Gemini CLI's hooks are commands that read JSON on standard input and answer on standard output; Codex's handlers can be commands (`HookHandlerType`), and how a command reads its event is to be read before its adapter. So each adapter mostly maps names and fields. Both are open source, under Apache-2.0.
+   Codex has no `Notification`; Gemini CLI has no `PermissionRequest`, `SubagentStart` or `SubagentStop`. Whether either fires its after-tool event for a failed call, and what the result then carries, is still to be read (for Codex with how a command reads its event); its rules that ask about permission requests or subagents do not apply. Gemini CLI's hooks are commands that read JSON on standard input and answer on standard output; Codex's handlers can be commands (`HookHandlerType`), and how a command reads its event is to be read before its adapter. If those hold, each adapter mostly maps names and fields. Both are open source, under Apache-2.0.
 2. **An MCP gateway.** It sits between any MCP client and its servers, so one adapter reaches every harness that speaks MCP, and each MCP tool call can be checked against its declared schema before it runs. It sees only the calls that go to MCP servers: not a harness's built-in shell or file tools, its messages or the end of its turns, which only that harness's own hooks show. It is more work than a hook: it is a proxy that has to pass everything else through unchanged.
-3. **Agent frameworks' guardrails:** the OpenAI Agents SDK's guardrails, then NeMo Guardrails' rails. Each is a function in the framework's language that calls the library, so it waits for the library surface (`agent_verifier.check`, planned in ARCHITECTURE section 6).
-4. **Plugins of coding agents:** Cline, then opencode once its hook points are read again.
+3. **Plugins of coding agents:** Cline, then opencode once its hook points are read again. A plugin can call `verify serve`, which exists, so it adds little to the protocol.
+4. **Agent frameworks' guardrails:** the OpenAI Agents SDK's guardrails, then NeMo Guardrails' rails. Each is a function in the framework's language that calls the library, so it waits for the library surface (`agent_verifier.check`, planned in ARCHITECTURE section 6).
 
 This puts other coding agents' hooks ahead of the MCP gateway, which V16's title had first. V16's title now points here.
