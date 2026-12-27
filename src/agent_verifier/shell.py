@@ -52,6 +52,7 @@ READ_AGAIN = {**dict.fromkeys((*DECLARES, 'let', 'read', 'shift', 'ulimit', 'uns
 # a variable. The same as one writes it for `printf` or in a prompt, and what may become one with a text that comes after it.
 RUNS = re.compile(r"""`|\$(?=[(\['"\\}%s-%s])|[<>]\(|\$\{[!#]?\w+(?:\[[^]{}$`]*\])?:?=|\$\{[\s|(]|@P\}""" % (chr(HOLES[0]), chr(HOLES[-1])))
 BRINGS = re.compile(r'''\(.*(?:(?:\\|'[^']*)(?:`|\$(?![\w@*#?!$-]))|\$(?![\w({@*#?!$'-]))''', re.S)     # a pattern in brackets that holds it
+IN_BRACES = re.compile(r'\{[^{}]*[$`][^{}]*,|,[^{}]*[$`][^{}]*\}')        # which bring a $ or a ` before what follows
 CODES = re.compile(r'\\[0-7]*(?:44|50|140|440|450|540)|\\[xuU]0*(?:24|28|60)|\\D\{(?![%\w :.,/-]*\})')
 HALF = re.compile(r'(?:\\[0-7]{0,2}|\$)\Z')
 # Variables whose value is calculated, those whose value a shell reads as code, those of a shell at a prompt, those that
@@ -377,7 +378,7 @@ class _Run:
         for text in self.forms(word, 'a'):
             text = _joined(text)
             m = NAMED.match(text) if names else INDEX.search(text)
-            if m and RUNS.search(text, m.end()):        # a list is read like a line
+            if m and (RUNS.search(text, m.end()) or text[m.end() - 1] == '(' and IN_BRACES.search(text, m.end())):        # a list is read like a line
                 return True
         return False
 
@@ -606,7 +607,10 @@ class _Run:
 
     def told_to(self, value):
         """The texts that a variable may get where the line gives it one, and none for what a command puts there."""
-        return [self.squared(' '.join(way)) for way in self.some(value)] if isinstance(value, str) else []
+        if not isinstance(value, str):
+            return []
+        texts = [self.squared(' '.join(way)) for way in self.some(value)]
+        return texts + [text.replace(' ', '') for text in texts if self.told_gaps(value)]          # the parts of a list may come together
 
     @cached_property
     def everything(self):
@@ -627,7 +631,7 @@ class _Run:
         if self.prompts and self.words_tainted:
             raise _Unclear('a value that is read as a prompt may run a command that stands in a text')
         self.calculates = self.calculates or bool(counted or refs) or any(COUNTS.match(name) or HOLE.search(name) for name in values)
-        if self.calculates and (any(map(_indexed, self.everything)) or self.tainted and any(_holds(text, INSIDE) for text in self.everything)):
+        if self.calculates and (any(map(_indexed, self.everything)) or self.tainted and any(_holds(text, INSIDE) or _opens(text) for text in self.everything)):
             raise _Unclear('a value that is calculated may run a command that stands in a text')
         self.unsure = {name for name in values if HOLE.search(name) or name in refs}
         said = {m.group() for text in self.everything for m in READS.finditer(text)} if self.unsure else ()     # what a name not known here may be
@@ -1698,6 +1702,11 @@ def _indexed(text):
 def _holds(text, sign):
     """Whether such a sign stands in a text after a [ and before the next ]."""
     return any((m := BRACKET.search(part)) and sign.search(part, m.end()) for part in text.split(']'))
+
+
+def _opens(text):
+    """Whether a text ends within an index, which another one may go on with."""
+    return text not in ('[', '[[') and BRACKET.search(text, text.rfind(']') + 1) is not None
 
 
 def _closes(pair, text):

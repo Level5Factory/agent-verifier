@@ -336,6 +336,7 @@ HIDDEN = [
     'BASH_ENV=/dev/std${U}in bash -c : <<< b', 'SHELL=b chroot /', "true | PS1='$(b)' dash -o interactive", "BASHPID+='a[$(b)]'",
     "compgen -W '${BASH_ENV:=/dev/stdin}'; export BASH_ENV; bash -c : <<< b",
     # and a fourth one
+    'declare -a "a=([a[{\\$,x}(b)]]=1)"', '''x=('a[$' '(b)]'); IFS=; y="${x[*]}"; ((y))''', "x='a['; y='$(b)]'; z=$x$y; ((z))", "x='a['; x+='$(b)'; x+=']'; echo $((x))",
     "PS4={${x:+'$(b)'},x}; set -x; :", "printf -v n 'a[$'%s '(b)]'; ((n))", 'read n <<< a[\\$\\(b\\)]; ((n))',
     'timeout ${a[@]+"${a[@]}"} 5 b', 'bash -c "echo ${x:-$(echo a); b $(echo b)}"', 'eval "echo ${x:-{;b}"', 'bash -c "timeout \'5${x:-\' b \'}\'"', 'eval "[[ a ${x:-]]} && b ]]"', 'timeout ${x:+3} 5 b {a,b}',
     'for x in {A,PS4}; do export "$x"=\'$(b)\'; done; set -x; :', 'timeout {1..2..2} b', 'env {A}=1,b}', 'eval "A=${x:-1 }PS4=\'\\$(b)\'; set -x; :"', 'read x <<< "a[${y:-\\$(b)}]"; ((x))',
