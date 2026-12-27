@@ -296,6 +296,11 @@ def test_a_finding_counts_unless_it_was_there_as_often():
         assert (len(report.findings), len(report.known)) == (counts, name == 'line'), (name, old, now)
 
 
+def test_a_finding_about_no_text_is_a_fault_of_its_check():
+    report = compile_plan(new(Check('t.x', lambda i: [Finding('t.x', 'f', 'x', line=1, about=1)], CHANGE)))(before(Input('change', (Part('f', 'x'),)), STILL))
+    assert not report.findings and 'TypeError' in report.errors[0][1]
+
+
 def test_a_finding_that_hides_another_word_is_new():
     """What it says and the line that it names can be the same for each secret."""
     def secret(i):

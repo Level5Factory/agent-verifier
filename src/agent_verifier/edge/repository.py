@@ -30,6 +30,7 @@ CODES = ('cp1250 cp1252 cp1254 cp1257 cp1258 iso8859-2 iso8859-3 iso8859-4 iso88
          'cp860 cp861 cp863 cp865 hp-roman8 mac-roman mac-latin2 mac-croatian mac-romanian mac-turkish mac-iceland '
          'cp1251 cp866 koi8-r cp1253 cp1255 cp1256 shift-jis euc-jp gb18030 big5 euc-kr').split()
 ODD = '\x01-\x08\x0b\x0e-\x1a\x1c-\x1f\x7f-\x9f\ufffd'              # what no text has, but for a zero between two names
+PLAIN_ODD = ''.join(x for x in map(chr, range(128)) if re.fullmatch('[%s]' % ODD, x)).encode()             # those of them that are one byte
 MUCH = re.compile('\0{3}|(?:[%s][^%s]{0,6}){6}' % (ODD, ODD))           # and where too much of that is in one place: a picture in it, for one
 SPARSE = 100_000                        # bytes of the lines with other letters in a text whose code nothing says, each of which is read in all of these
 FAR = 60                                # signs that can stand between two words of a term, and so lines too
@@ -427,18 +428,26 @@ def _nearly(data):
     that it can be in, where it is no UTF-8). None where it is something else."""
     if data.count(0) * 4 > len(data) or data.startswith(b'%PDF') or any(data.startswith(sign, at) for at, sign, _ in archives.KINDS):
         return None
+    if (len(data) - len(data.translate(None, PLAIN_ODD)) - 1) * 20 > len(data):          # the same as below, without a text of a large picture
+        return None
     text = data.decode('utf-8', LOOSE)
     if (len(re.findall('[%s]' % ODD, text)) - 1) * 20 > len(text) or MUCH.search(text):
         return None
     with contextlib.suppress(UnicodeDecodeError):
         return data.decode(), []
-    rows = ALIKE.sub(lambda m: m[0][:300] + b' ' * (FAR + 4) + m[0][-300:], data).split(b'\n')           # no term reaches over that
+    rows = ALIKE.sub(_cut, data).split(b'\n')
     some = [n for n, row in enumerate(rows) if not row.isascii()]
     if OTHER.search(text) or sum(len(rows[n]) for n in some) > SPARSE:
         return None
     near = {m for n in some for step in (-1, 1) for m in _beside(rows, n, step)}
     rows = [row if n in near else b'' for n, row in enumerate(rows)]
     return text, list(dict.fromkeys(b'\n'.join(rows).decode(x, 'replace') for x in CODES))
+
+
+def _cut(m):
+    """What reads alike in each code, without its middle where it is long. No term reaches over what stands there instead."""
+    said = re.sub(rb'[ \t]+', b' ', m[0])
+    return said if len(said) < 700 else said[:300] + b' -' * FAR + said[-300:]
 
 
 def _beside(rows, n, step):
@@ -449,7 +458,7 @@ def _beside(rows, n, step):
         if size >= FAR or not 0 <= m < len(rows):
             break
         yield m
-        size += len(rows[m].strip())
+        size += len(b' '.join(rows[m].split()))         # a row of spaces is one sign
 
 
 def _readings(data):

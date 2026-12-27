@@ -21,7 +21,7 @@ ROWS = [(what, signs.split(), re.compile(pattern.replace(r'\b', '(?![A-Za-z0-9])
     ('an AWS key', 'AKIA ASIA ABIA ACCA', r'A(?:KI|SI|BI|CC)A[A-Z2-7]{16}\b'),
     ('an AWS key', 'ABSK', ALONE + r'ABSK[A-Za-z0-9+/]{100,}'),
     ('an AWS secret', 'SECRET ecret', r'(?i:secret[_ -]?(?:access[_ -]?)?key)(?![A-Za-z0-9/+])[\\"\'\])]{0,4}'
-                                  r'(?:[\s,:{]{0,40}(?:\w{1,20}\s{0,9}[:=][^\n]{1,200}\n\s{0,40}){0,4}[\\"\']{0,2}(?i:value|default|string|str)[\\"\']{0,2})?\s{0,9}[=:,>?(|-]{0,3}\s{0,9}[\\"\'`]{0,2}([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])'),
+                                  r'(?:[\s,:{]{0,40}(?:\w{1,20}\s{0,9}[:=][^\n]{1,200}\n\s{0,40}){0,4}[\\"\']{0,2}(?i:value|default|string|str)[\\"\']{0,2})?\s{0,9}[=:,>?(|-]{0,3}\s{0,9}(?:[\w.]{1,40}\(\s{0,9})?[\\"\'`]{0,2}([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])'),
     ('an Azure key', 'AccountKey= SharedAccessKey=', r'AccessKey=([A-Za-z0-9+/]{43}=)|AccountKey=([A-Za-z0-9+/]{86}==)'),
     ('an Azure secret', 'Q~', r'[\w.~-]{3}\dQ~[\w.~-]{31,34}(?![_~-]{0,3}[A-Za-z0-9])'),
     ('a Google key', 'AIza', r'AIza[\w-]{35}' + OVER),
@@ -40,6 +40,7 @@ ROWS = [(what, signs.split(), re.compile(pattern.replace(r'\b', '(?![A-Za-z0-9])
     ('an OpenAI key', 'T3BlbkFJ', r'sk-[\w-]{16,120}?T3BlbkFJ[\w-]{16,}'),
     ('an OpenAI key', 'sk-proj- sk-svcacct- sk-admin-', ALONE + r'sk-(?:proj|svcacct|admin)-[\w-]{40,}'),
     ('an OpenAI key', 'sk-', ALONE + r'sk-[A-Za-z0-9]{40,}+' + OVER),
+    ('an API key', 'sk-', ALONE + r'sk-(?:[0-9a-f]{32}|lf-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\b' + OVER),
     ('an OpenRouter key', 'sk-or-', ALONE + r'sk-or-v\d-[0-9a-f]{40,}'),
     ('an xAI key', 'xai-', r'xai-[A-Za-z0-9]{60,}'),
     ('a Groq key', 'gsk_', r'gsk_[A-Za-z0-9]{40,}'),
@@ -85,12 +86,13 @@ ROWS = [(what, signs.split(), re.compile(pattern.replace(r'\b', '(?![A-Za-z0-9])
     ('a Linear key', 'lin_', r'lin_(?:api|oauth)_[A-Za-z0-9]{32,}'),
     ('a Notion token', 'ntn_', r'ntn_[A-Za-z0-9]{40,}'),
     ('a signed token', 'eyJ', r'eyJ(?<![A-Za-z0-9]eyJ)(?:(?<![\w-][_-]eyJ)|(?<=!--eyJ))[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{20,}'),
-    (PASSWORD, '://', r'://[^\s/:"\'<>]{0,200}:((?!\$|%\w+%@)[^\s/:"\'<>{}()\\]{8,4000})@(?!sha\d{3}:)[\w\[/${<%"\'#\\\x80-\U0010ffff]'),
+    (PASSWORD, '://', r'://[^\s/:"\'<>]{0,200}:((?!\$|%\w+%@|\d{2,5}[?#][\w-]+=)(?:[^\s/:"\'<>{}()\\]|(?<=[^\W_])\'(?=[^\W_])){8,4000})@(?!sha\d{3}:)[\w\[/${<%"\'#\\\x80-\U0010ffff]'),
 )]
 END = re.compile('-{4,5}|Private-')      # of a private key, or the start of the next one
 ROW = re.compile('[A-Za-z0-9+/]{16,}={0,2}')                # a line of it, and all of them where no end is written
 ALL = re.compile(r'%s(?:(?:%s)*+%s)*+' % (ROW.pattern, BETWEEN, ROW.pattern))
 MAIL = re.compile(r'[\w-]+(?:\.[\w-]+)+|.*[?&=].*', re.S)          # what follows the `@` of a host or of a mail address
+ASKED = re.compile(r'(?:[\w.-]+|\[[\w:.%]+\])(?::\d+)?\?[\w-]+=.*', re.S)       # and of a host, where an address asks for something with an `@` in it
 SAMPLE = re.compile('|'.join([*(form(x) for x in ('example', 'sample', 'dummy', 'your', 'changeme', 'passw', 'secret', 'token', 'xxxx') for form in (str, str.upper, str.title)),
                                '0{6}', '1234567', r'\.\.\.',
                                'Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1', 'eyJzdWIiOiIxMjM0NTY3ODkwI']))      # as an emulator and a well-known guide have it
@@ -100,6 +102,13 @@ WORDS = re.compile(r'(?i:(?:(?:%s)[_-]?)++([\d!.*]{0,6}))' % '|'.join(sorted(
     'my your the some new db user admin root test super secret strong pass password passwd pw token key example sample dummy changeme change me here '
     'removed redacted masked hidden postgres postgresql mysql mongo redis rabbitmq guest foo bar baz x'.split(), key=len, reverse=True)))
 SAYS = re.compile('(?i:pass|pw|secret|token|key|test|example|sample|dummy|change|your|foo|bar)')       # `Admin2024!` does not say that it is made up
+# a server that is not on this computer or beside it. A password there is a real one, whatever its letters, unless it is a word in the place of one
+SERVER = re.compile(r'@(?!(?:127\.|0\.0\.0\.0)[\d.]*+(?![a-z0-9-]))(?:(?:[\w-]+\.)+(?:[a-z][a-z0-9-]*|[^\W\d_a-z][\w-]*)'
+                    r'(?<!\.localhost)(?<!\.localdomain)(?<!\.local)(?<!\.docker\.internal)(?<!\.example)(?<![.@]example\.(?:com|net|org))(?<!\.test)(?<!\.invalid)|'
+                    r'\d{1,3}(?:\.\d{1,3}){3}|\[(?![0:]*1?\]|::ffff:(?:127\.|0\.0\.0\.0\]))[0-9a-f]*:[0-9a-f:.]*(?:%\w+)?\])(?![a-z0-9_-]|\.[a-z0-9_-])', re.I)          # the end of a sentence can follow, and a word in Japanese
+INSTEAD = re.compile(r'(?i:(?:[a-z]+[_-])*+(?:(?:my|your|the|some|new|old|user|super|access|api|auth|private|personal|secret|key|db|pg)[_-]?)*'
+                     r'(?:pat|pass|password|passwd|passwort|passphrase|pwd|pw|secret|token|key|credentials?|here|me|basic|anonymous)\d{0,4})')
+SHOWS = re.compile(r'(?i:example|sample|dummy|fake|your|change|redact|remov|mask|hidden|placeholder|xxx|\.{3}|\*{3})')
 MORE = re.compile('(?i:[_-](?:token|secret|key))')      # what can follow a key in a name, such as `-token.txt`
 
 
@@ -145,7 +154,7 @@ def _end(m):
 
 
 def _bare(text):
-    return re.sub(r'\\+[nr]|[^A-Za-z0-9/=]', '', text)
+    return re.sub(r'\\+[nr]?|[^A-Za-z0-9/=]', '', text)
 
 
 def _sampled(what, m, samples):
@@ -160,10 +169,14 @@ def _real(what, m):
         return True
     if what == PASSWORD:
         first, _, rest = said.partition('@')
-        some = WORDS.fullmatch((first if MAIL.fullmatch(rest) else said).strip('[]%*_'))
-        if some and (re.fullmatch(r'\d{0,3}', some[1]) or SAYS.search(said)):
+        said = first if ASKED.fullmatch(rest) and len(first) > 7 else said
+        word = (first if MAIL.fullmatch(rest) else said).strip('[]%*_')
+        some = WORDS.fullmatch(word)
+        if len(set(said)) < 6:
             return False
-        return len(set(said)) > 5 and sum(bool(re.search(x, said)) for x in ('[a-z]', '[A-Z]', '[0-9]', r'[^\w-]')) > 1
+        if not (some and (re.fullmatch(r'\d{0,3}', some[1]) or SAYS.search(said))) and sum(bool(re.search(x, said)) for x in ('[a-z]', '[A-Z]', '[0-9]', r'[^\w-]')) > 1:
+            return True
+        return bool(SERVER.match(m.string, m.start(m.lastindex) + len(said))) and not (INSTEAD.fullmatch(word) or SHOWS.search(word))
     for more in islice(MORE.finditer(m.group()), 4):        # each try reads all before it
         if short := m.re.fullmatch(m.group()[:more.start()]):
             said = short.group(short.lastindex or 0)

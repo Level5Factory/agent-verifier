@@ -131,7 +131,7 @@ class Finding:
     level: int | None = None
     hides: str = ''
     words: tuple[str, ...] = ()
-    about: str = ''
+    about: str = field(default='', compare=False)       # two that print the same are one, whatever text they are about
 
     def key(self):
         return (self.where, self.line, self.rule, self.why, self.fix, -1 if self.level is None else self.level, self.hides, self.words)

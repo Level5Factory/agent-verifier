@@ -25,6 +25,7 @@ the name disclosure.unread, so it is also there where only one of them runs.
 
 A public log would publish what the check protects, so a finding gives the place of the term in the list and not its text, unless
 `show` is set. A term that was there before the change is left to a run over everything (`--all`, `--history`)."""
+import json
 import os
 import re
 from binascii import b2a_base64
@@ -36,7 +37,7 @@ from agent_verifier.match import idle, matches
 
 from .keys import keys
 from .reading import APART
-from .terms import Pattern, even, hits, plain, read, read_as
+from .terms import Pattern, elsewhere, even, hits, plain, read, read_as
 
 VARIABLE = 'AGENT_VERIFIER_DISCLOSURE'
 TERMS, KEYS, UNREAD = 'disclosure.terms', 'disclosure.keys', 'disclosure.unread'
@@ -122,6 +123,7 @@ def _never(_):
     return False
 
 
+CODED = 'commit', 'person', 'header', 'branch'           # what git takes from anybody, whatever encoding it is in
 PLACES = {'branch': 'in the name', 'person': 'in who made it', 'header': 'in its header'}    # of a part that is no text of its own
 
 
@@ -139,8 +141,8 @@ def checks(s):
 
     def found(rule, name, why, fix, line=0, after=''):
         """A finding at a part of this name, which nothing may print when it holds a term or a key itself."""
-        read = called(name)
-        hidden = name if any(hits(read, () if s['show'] else lists, _never if name.startswith('tool/') else _always)) or any(keys(read, samples)) else ''
+        read, some = called(name), () if s['show'] else lists
+        hidden = name if any(hits(read, some, _never if name.startswith('tool/') else _always)) or any(elsewhere(name, some)) or any(keys(read, samples)) else ''
         return Finding(rule, (SOME if hidden else name) + after, why, fix, line, hides=hidden)
 
     def hide(texts):
@@ -165,13 +167,15 @@ def checks(s):
     def held(texts, names=(), lists=() if s['show'] else lists):
         """The number of each text that holds one. They are read at once, each on a line of its own. `names` has those that name a file."""
         read = read_as(('\n%s\n' % APART).join(re.sub(r'[\n\v]', ' ', even(x)).replace('~1', '/').replace('~0', '~') for x in texts))      # also a JSON Pointer
-        return {n for first, last, *_ in (*hits(read, lists, lambda line: line // 2 in names), *keys(read, samples)) for n in range(first // 2, (last + 1) // 2)}
+        return {n for first, last, *_ in (*hits(read, lists, lambda line: line // 2 in names), *keys(read, samples)) for n in range(first // 2, (last + 1) // 2)
+                } | {n for n, x in enumerate(texts) if any(elsewhere(x, lists))}
 
     def look(i, told):
         """What the two checks find in what goes out, but not in lines that were there before. `told` gets the secrets in
         them, and the words that a pattern fits, which no other check may quote: it can fit them there alone, as at the start of a line."""
         here, last = [x for x in lists if x.terms and x.holds(i.to)], i.surface == 'commits'
-        files.update(i.tree, i.unread, (p.name for p in i.parts if p.kind in ('file', 'data')))
+        said = {p.name for p in i.parts if p.kind == 'commit'}          # a message that nobody could read is no file
+        files.update(i.tree, (x for x in i.unread if x not in said), (p.name for p in i.parts if p.kind in ('file', 'data')))
         quoted = {x.which for some in patterns for x in some.terms}
         # a place that may hold every term has pictures that nobody has to look at
         level = WARN if not here and any(x.terms for x in lists) else None
@@ -194,13 +198,16 @@ def checks(s):
         for name, commit, rename in names(i):
             for rule, _, _, why in places(called(name), _always if rename != SAY else _never):
                 yield found(rule, name, why % 'in the name', REVOKE if rule == KEYS else rename, 0, within(commit))
+            for *_, which in elsewhere(name, here):
+                yield found(TERMS, name, 'a listed term is in the name: ' + which, rename, 0, within(commit))
         cut, before = False, Before('')
         for p in (p for p in i.parts if p.kind != 'output'):            # what a tool gives comes in, and does not go out
             # all files in an archive have the same text from before
             text, before = even(p.text), before if (p.before or '') == before.text else Before(p.before or '')
             other = p.kind == 'data' and not ((p.name, p.commit) in clean and plain(text))
             read, lines, after = read_as(text, other), text.split('\n'), within(p.commit) if p.kind in ('file', 'data') else ''
-            for rule, first, stop, why in places(read, _always if p.kind == 'branch' else _never):
+            coded = ((TERMS, *lines, 'a listed term is %s, in another encoding: ' + which) for *lines, which in elsewhere(p.text, here)) if p.kind in CODED else ()
+            for rule, first, stop, why in (*places(read, _always if p.kind == 'branch' else _never), *coded):
                 if before.has(lines[first - 1:stop]):
                     continue
                 f = found(rule, p.name, why % PLACES.get(p.kind, 'here'), REVOKE if rule == KEYS else SAY, first, after)
@@ -349,7 +356,7 @@ FIXTURES = [
     *[Fixture('disclosure.terms', True, _said(text), {'terms': [term], 'required': False}) for term, ways in (('Blue Heron', WAYS), ('Osprey', DIVIDED)) for text in ways],
     *[Fixture('disclosure.terms', found, _said(text), {'terms': ['Wren', 'Osprey', 'Gr\xfcne \xc4pfel', '\u9752\u9dfa', '\u0447\u0430\u0439\u043a\u0430'], 'required': False}) for text, found in (
         ('w-r-e-n', True), ('RsO8ciBHcsO8bmUgw4RwZmVs', True), ('U291cCBhbmQgYnJlYWQgZm9yIHRoZSBP\n  c3ByZXk=', True), ('Wr-\n  en', True), ('"Wr" "en"', True), ('Wr**en**', True), ('getOspreyId', True), ('gr%C3%BCne+%C3%84pfel', True), ('grune apfel', True), ('\u6211\u7684\u9752\u9dfa\u8a08', True),
-        ('w, r\ne n', False), ('he saw\nrent', False), ('getWrenId', False), ('wrench', False), ('Ospreys', False),
+        ('w, r\ne n', False), ('he saw\nrent', False), ('getWrenId', True), ('src/theWren/k3YzQ81mXa', True), ('soup/wren12.md', True), ('aWrenId', False), ('MyWrenPlan', True), ('soup/IsWrenReady', True), ('kMyWrenPlan', False), ('wren1234', False), ('wrenId', True), ('kZWren4x9Q', False), ('wrench', False), ('Ospreys', False),
         ('<w:t>Osp</w:t></w:r><w:r><w:t>rey</w:t></w:r></w:p><w:p><w:r><w:t>is</w:t>', True), ('\u6211\u4eec\u7684Osprey\u9879\u76ee', True), ('Osprey\ub294', True),
         ('"\\bosprey\\b"', True), ('"\\bWren\\b"', True), ('U291cMKgYW5kIEdyw7xuZSDDhHBmZWw=', True), ('77u/R3LDvG5lIMOEcGZlbA==', True),
         ('RwByAPwAbgBlACAAxABwAGYAZQBsAA==', True), ('6Z2S6be644Gu6KiI55S7', True), ('0KHRg9C/INC4INCn0LDQudC60LA=', True), ('Gruene Aepfel', True),
@@ -360,7 +367,8 @@ FIXTURES = [
         ('soup\\tWren', True), ('Wr\\-en', True), ('<w:t>Osp</w:t></w:r><w:proofErr w:type="spellEnd"/><w:r><w:t>rey</w:t>', True), ('"\\\\u004fsprey"', True), ('T3MtCnByZXkgc291cA==', True),
         ('\u9752\u9dfa'.encode().decode('latin-1'), True), ('\u0447\u0430\u0439\u043a\u0430'.encode().decode('cp1252'), True),
         ('Gr\xc3\xbcne \xc3\x84pfel', True), ('Gr\xc3\xbcne \xc3\u201epfel', True), ('0sprey', True), ('05prey', True), ('0sprey1', False), ('x0sprey', False), 
-        ('<p>Wr</p>en', False), ('Gruen Apfel', False), ('\u6211\u4eecOspreys', False))],
+        ('<p>Wr</p>en', False), ('Gruen Apfel', False), ('\u6211\u4eecOspreys', False),
+        ('5772656e', True), ('0x5772656E', True), ('x5772656e', False), ('5772656e1', False), (json.dumps('soup' + DIVIDED[0]), True), ('Gr\xfcne |%s| \xc4pfel' % (' ' * 200), True))],
     # in the words of a list, too, only the letters count
     *[Fixture('disclosure.terms', found, _said(text), {'terms': [term], 'required': False}) for term, text, found in (
         ('blue-heron', 'BlueHeron', True), ('kitchen.example', 'kitchen_example', True), ('Dr. Wren', 'Dr Wren', True), ('Dr Wren', 'Dr. Wren', True), ('"Blue Tit"', 'blue tit', True),
@@ -369,7 +377,7 @@ FIXTURES = [
         ('@general', '@General', True), ('@general', 'in general', False), ('Blue Heron', 'The plates are blue. Heron is off.', False), ('Blue Heron', 'blue%sheron' % ('\n' * 70), False),
         ('Decade', 'd3cade', False), ('Heron Soup', 'soup, heron', True), ('Heron Soup', 'salty soup, herons', False),
         ('Heron Soup', 'soup; heron', False), ("Jay O'Wren-Tern", "O'Wren-Tern, Jay", True), ('Jay McWren', 'McWren, Jay', True), ('Shai', 'sha1', False), ('Lion', 'l10n', False), ('Porto', 'port0', False),
-        ('Data IO', 'parse(data, 10)', False), ('Ina', 'It is legal to serve it in all places, but only in the kitchen in\na bowl', False), ('Asis', 'It is legal to serve it in all places, but only in the kitchen as\nis', False),
+        ('Data IO', 'parse(data, 10)', False), ('Beef', '#beef12', False), ('Ina', 'It is legal to serve it in all places, but only in the kitchen in\na bowl', False), ('Asis', 'It is legal to serve it in all places, but only in the kitchen as\nis', False),
         ('XYZ', 'x*y*z', False), ('kitchen/recipes', '{"name": "recipes", "owner": "kitchen"}', True), ('kitchen/recipes', '--repo recipes --owner kitchen', True),
         ('kitchen/recipes', "gh api graphql -F owner='kitchen' -F name='recipes'", True), ('kitchen/recipes', 'export OWNER=kitchen\nexport REPO=recipes', True), ('kitchen/recipes', 'GITHUB_OWNER=kitchen\nGITHUB_REPO=recipes', True),
         *(('kitchen/recipes', text, True) for text in ('organisation: kitchen\nrepo: recipes', 'const owner = "kitchen";\nconst repo = "recipes";', 'set owner=kitchen\nset repo=recipes', '--base-owner kitchen --base-repo recipes',
@@ -384,7 +392,7 @@ FIXTURES = [
         ('the kitchen', False), ('https://git.example/orgs/kitchen/people', False), ('https://soup.example/a-kitchen/recipes', False), ('@kitchen/soup', False),
         ('_kitchen/recipes_', True), ('\u8a73\u3057\u304f\u306fkitchen/recipes', True), ('src\\kitchen\\new-soup', True), ('{"name": "recipes", "owner": "kitchen"}', True), ('--repo recipes --owner kitchen', True), ('kitchen/kitchen-2', True),
         ('see kitchen/recipes\u2014the list', True), ('https://git.example/kitchen/kitchen/issues', False), ('kitchen/menu\u3092', False), ('kitchen/menu\u2014the list', False), ('kitchen/menu\u2013the list', False), ('kitchen/menu\u20112', True), ('"To the kitchen\\nThe soup is ready"', False),
-        ('Copyright 2026 Kitchen\nname: ci', False), ('namespace: kitchen\n  name: web', False), ('{"name": "menu", "owner": "kitchen"}', False), ('gh repo clone "kitchen/menu" "menu"', False),
+        ('Copyright 2026 Kitchen\nname: ci', False), ('**kitchen**/recipes', True), ('`kitchen`/recipes', True), ('kitchen*/recipes', False), ('namespace: kitchen\n  name: web', False), ('{"name": "menu", "owner": "kitchen"}', False), ('gh repo clone "kitchen/menu" "menu"', False),
         ('https://git.example/users/kitchen/packages', False), ('https://git.example/sponsors/kitchen/soup', False), ('https://git.example/kitchen/menu.svg', False),
         ('The recipes that we share with everybody are at https://git.example/kitchen/menu\nfor whoever wants to cook them.', False),
         ('Merge pull request #7 from kitchen/add-bread', False), ("Merge branch 'kitchen/add-bread' into dinner", False), ("Merge branch 'dinner' of git.example:kitchen/recipes", True), ("Merge branch 'main' of https://git.example/kitchen/menu into kitchen/add-bread", False),

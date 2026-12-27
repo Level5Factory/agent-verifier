@@ -886,7 +886,26 @@ def test_no_line_of_a_header_is_left_out_by_its_name_alone(shop):
 @pytest.mark.parametrize(('named', 'real'), [*((x, 'latin-1') for x in ('utf-16', 'cp500', 'latin-1', 'no-such', 'rot13', 'zlib')), ('cp500', 'cp500')])
 def test_an_encoding_cannot_hide_a_message(shop, named, real):
     write_commit(shop, b'\nencoding ' + named.encode(), 'With salt, caf\xe9'.encode(real))
-    assert 'With salt, caf\xe9' in texts(sent(shop, MAIN), 'commit')
+    [i] = sent(shop, MAIN)
+    assert 'With salt, caf\xe9' in texts([i], 'commit') and not any('With salt' in x for x in texts([i], 'header'))
+
+
+@pytest.mark.parametrize(('word', 'code'), [
+    ('\u8ba1\u5212', 'gbk'), ('\u516c\u8def', 'gbk'), ('\u041f\u0451\u0442\u0440', 'cp1251'), ('\u0e2a\u0e21\u0e38\u0e14', 'cp874'), ('caf\xe9', 'cp437'), ('caf\xe9', 'latin-1')])
+def test_a_byte_that_is_no_utf_8_comes_as_a_letter_of_latin_1(shop, word, code):
+    """Git itself writes the message of a commit so, and nothing says afterwards that it was in another encoding."""
+    said = 'Fix the %s page\n' % word
+    shop.write('../said', said.encode(code))
+    name, text = os.fsdecode(('soup/%s.md' % word).encode(code)), said.encode(code).decode('utf-8', repository.LOOSE)
+    shop.write(name, 'Rice\n')
+    shop.git('add', '.')
+    shop.git('commit', '-q', '-F', '../said')
+    shop.git('tag', '-a', 'menu', '-F', '../said')
+    [i] = sent(shop, MAIN, ('menu', 'refs/tags/menu'))
+    assert text in texts([i], 'commit') and texts([i], 'commit').count(text) == 2 and not i.unread
+    assert os.fsencode(name).decode('utf-8', repository.LOOSE) in {p.name for p in i.parts}
+    write_commit(shop, b'', b'By hand: ' + said.encode(code))           # and so does the core, where another program did not
+    assert 'By hand: ' + text in texts(sent(shop, MAIN), 'commit')
 
 
 def test_the_names_and_the_messages_of_tags(shop):
@@ -1541,7 +1560,7 @@ ROWS = 'Leek soup for a cook and for each guest\n' * 9
 
 
 @pytest.mark.parametrize(('data', 'words'), [
-    ('Gr\xfc\xdfe, caf\xe9 \xab \xe0 la carte \xbb\n'.encode('latin-1'), ['Gr\xfc\xdfe, caf\xe9']), (b'menu.md\0soup.md\0salt.md', ['soup.md']), (ROWS.encode() + b'\x1a', ['guest']),
+    ('Gr\xfc\xdfe, caf\xe9 \xab \xe0 la carte \xbb\n'.encode('latin-1'), ['Gr\xfc\xdfe, caf\xe9']), (b'Leek and salt\nsoup\1 ' * 99 + b'cr\xe8me', ['cr\xe8me']), (b'menu.md\0soup.md\0salt.md', ['soup.md']), (ROWS.encode() + b'\x1a', ['guest']),
     ((ROWS + 'Gr\xfcnfink').encode('cp850'), ['Gr\xfcnfink']), ((ROWS + 'a Gr\xfcner\n\n  Apfel\nand soup\n' + ROWS).encode('cp850'), ['a Gr\xfcner\n\n  Apfel\nand']), ((ROWS + 'Leek\nand\ncr\xe8me\n').encode('mac-roman'), ['Leek\nand\ncr\xe8me']), ((ROWS + '\u0141\xf3d\u017a').encode('cp1250'), ['\u0141\xf3d\u017a']), ((ROWS + '\u0141\xf3d\u017a').encode('iso8859-2'), ['\u0141\xf3d\u017a']),
     ((ROWS + 'Kuru \u0131spanak').encode('cp1254'), ['Kuru \u0131spanak']), ((ROWS + 'Cr\xe8me').encode('mac-roman'), ['Cr\xe8me']), ((ROWS + 'a \u9752 b').encode('shift-jis'), ['a \u9752 b']),
     ((ROWS + 'a \u0421\u043e b').encode('koi8-r'), ['a \u0421\u043e b']), ((ROWS + '\u30b9\u30fc\u30d7').encode('shift-jis'), ['\u30b9\u30fc\u30d7']), (ROWS.encode() + 'caf\xe9 \u0421\u043e\u043b\u044c '.encode() + b'caf\xe9', ['caf\xe9 \u0421\u043e\u043b\u044c'])])
