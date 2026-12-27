@@ -75,6 +75,9 @@ def test_a_part_with_more_items_than_the_most_is_refused():
     with pytest.raises(ItemsError) as e:
         items(message('## filler\n' * MOST + '## Train [booking]\nno place\n'), BRACKETS)
     assert 'more than %d items' % MOST in str(e.value)
+    with pytest.raises(ItemsError):                  # the text before the first heading is an item too
+        items(message('opening words\n' + '## a\n' * MOST))
+    assert len(items(message('\n' + '## a\n' * MOST))) == MOST      # blank text before it is none
 
 
 def test_a_closing_run_of_hashes_goes_only_after_a_space():
