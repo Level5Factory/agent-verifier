@@ -3,8 +3,8 @@
 `commands` finds each of them: after `;`, `&&`, `||` and `|`, inside groups, loops and functions, in `$(...)`, backquotes
 and `<(...)`, and what another command starts, such as `env`, `sudo`, `xargs`, `find -exec`, `eval` and `sh -c`. It does
 not follow what only the run can tell: the value of a variable, a script in a file, what a program prints. A word with
-such a gap in it says so. Whatever cannot be read is a `ShellError`, never a guess, and so are the rare ways to write a
-line that serve best to hide a command. docs/PROTOCOL.md names the limits."""
+such a gap in it says so. Whatever cannot be read is a `ShellError`, never a guess, and so are the ways to hide a command
+that are known here. There are others: docs/PROTOCOL.md names the limits."""
 import posixpath
 import re
 from bisect import bisect_left
@@ -25,7 +25,7 @@ PLAIN = re.compile(r'''[^ \t\n\\'"$`|&;()<>*?\[{~]+''')
 QUOTED = re.compile(r'[^\\"$`]+')
 RANGE = re.compile(r'\{(-?[0-9]{1,9}|[A-Za-z])\.\.(-?[0-9]{1,9}|[A-Za-z])\}')          # one that stands for several words
 BRACES = re.compile(r',[^\0]*\}|,.*\}|\{[^{}\0]*\.\.[^{}\0]*\}', re.S)           # what else may
-HARMLESS = re.compile(r"'[^'\"}$`\\]*'")
+HARMLESS = re.compile(r"'(?:[^'\"}$`\\]|\$\w+)*'")
 ROUGHLY = re.compile(r'''\\.|'[^']*'|"(?:[^"\\]|\\.)*"|[][()'"]''', re.S)     # brackets and quotes, for who does not look at the rest
 QUOTED_TEXT = re.compile(r"""'[^']*'|"[^"$`]*\"""", re.S)
 SPLIT = re.compile(r"""(?:[^\\'\n#]|\\[^\n]|(?<![ \t\n;|&()<>])(?<!^)#)*""")        # up to the end of a line that goes on, or a sign that may change that
@@ -50,11 +50,11 @@ READ_AGAIN = {**dict.fromkeys((*DECLARES, 'let', 'read', 'shift', 'ulimit', 'uns
               **dict.fromkeys(('[', 'test'), '-(?:v|eq|ne|lt|le|gt|ge)$'), 'printf': '-v', 'export': '-[A-Za-z]*[aA]'}
 # What may run a command where a shell reads a text once more: a ` or a $ before a bracket or a quote, <(...), and what sets
 # a variable. The same as one writes it for `printf` or in a prompt, and what may become one with a text that comes after it.
-RUNS = re.compile(r"""`|\$(?=[(\['"\\}%s-%s])|[<>]\(|\$\{[!#]?\w+(?:\[[^]{}$`]*\])?:?=|\$\{[\s|(]|@P\}""" % (chr(HOLES[0]), chr(HOLES[-1])))
+RUNS = re.compile(r"""`|\$(?=[(\['"\\}%s-%s]|\$[\w{])|[<>]\(|\$\{[!#]?\w+(?:\[[^]{}$`]*\])?:?=|\$\{[\s|(]|@P\}""" % (chr(HOLES[0]), chr(HOLES[-1])))
 BRINGS = re.compile(r'''\(.*(?:(?:\\|'[^']*)(?:`|\$(?![\w@*#?!$-]))|\$(?![\w({@*#?!$'-]))''', re.S)     # a pattern in brackets that holds it
 IN_BRACES = re.compile(r'\{[^{}]*[$`][^{}]*,|,[^{}]*[$`][^{}]*\}')        # which bring a $ or a ` before what follows
 CODES = re.compile(r'\\[0-7]*(?:44|50|140|440|450|540)|\\[xuU]0*(?:24|28|60)|\\D\{(?![%\w :.,/-]*\})')
-HALF = re.compile(r'(?:\\[0-7]{0,2}|\$)\Z')
+HALF = re.compile(r'(?:\\[0-7]{0,2}|[$<>])\Z')
 # Variables whose value is calculated, those whose value a shell reads as code, those of a shell at a prompt, those that
 # change what a name stands for or how a line is read, and those that the shell gives a value by itself.
 COUNTS = re.compile(r'(?:S?RANDOM|SECONDS|OPTIND|HISTCMD|BASHPID|BASH_SUBSHELL)$')
@@ -63,9 +63,17 @@ CODE_NAMES = 'BASH_ENV BASH_CMDS BASH_ALIASES BASH_FUNC_ BASHOPTS SHELLOPTS ENV 
 READS = re.compile(r'(?<!\w)(?:%s)(?!\w)' % '|'.join(CODE_NAMES))
 POSIX = re.compile(r'POSIXLY_CORRECT|(?<!\w)posix(?!\w)')
 GIVEN = re.compile(r'(?:_|BASH|REPLY|MAPFILE|OPTARG|DIRSTACK|PIPESTATUS|FUNCNAME|COPROC|BASH_(?!ENV)\w+)$')
-INSIDE = re.compile(r'%%s|[%s-%s]' % (chr(HOLES[0]), chr(HOLES[-1])))        # what brings a text between them that is not known here
-BRACKET = re.compile(r'(?:\w|\A)\[')
-ODD_INDEX = re.compile(r"""(?:\w|\A)\[(?!\[?[:^]|[^]\[\\'"`({]*\])""")       # as in a[$(b)], where more than a name or a number stands between the brackets
+GAP = re.compile(r'%%s|[%s-%s]' % (chr(HOLES[0]), chr(HOLES[-1])))          # what brings a text that is not known here
+CALLS = re.compile('[%s-%s]\\(' % (chr(HOLES[0]), chr(HOLES[-1])))          # one that may bring the $ before a bracket
+INSIDE = re.compile('[$`]|' + GAP.pattern)                 # the same where a shell still puts in what stands behind a $
+SIDE_BY_SIDE = re.compile(r"""(?:[%s-%s]|%%s|\$(?:\w+|[*@#?$!-]|\{[^{}]*\}|\([^()]*\))|`[^`]*`)["'\\]*[(`$%s-%s]""" % ((chr(HOLES[0]), chr(HOLES[-1])) * 2))      # two texts of which only both together may run something
+FROM_ELSEWHERE = re.compile(r'[A-Za-z_%s-%s]' % (chr(HOLES[0]), chr(HOLES[-1])))      # what brings a value into a calculation
+BRACKET = re.compile(r'(?:[\w%s-%s]|\A)\[' % (chr(HOLES[0]), chr(HOLES[-1])))
+BRACKETS = re.compile(r'\\.|[][]', re.S)
+NUMBER = re.compile(r'[0-9]*(?:\$[?#!$]|\$\{#\w+\}|\$\{#\w+\[[@*]\]\}|[0-9])\Z')         # what brings no text
+CALCULATED = re.compile(r'\$\{(?:!|\w+\[(?![0-9]+\]|[@*]\]))')       # where a text that is read as code calculates
+SAYS_ITSELF = re.compile(r'(?<![\w-])_(?![\w-])|BASH_(?:COMMAND|EXECUTION_STRING|ARGV)|(?<!\w)(?:REPLY|DIRSTACK|MAPFILE)(?!\w)')      # names by which a shell gives back a text of the line
+IMPORTED = re.compile(r'\(\) \{')                       # with which the value of a variable is a function for an old `bash`
 COLOR = re.compile(r'\\(?:[eE]|033|x1[bB])\[')
 ODD_PROMPT = re.compile(r'\\\\|\\[0-7]{0,2}(?:[%s-%s]|\Z)' % (chr(HOLES[0]), chr(HOLES[-1])))        # what may put a \ or a $ together
 NAMED_VALUE = re.compile(r'([^][+=]*)(?:\[.*?\])?\+?=', re.S)                           # for `declare` and the like
@@ -120,7 +128,7 @@ STARTS = {
 # The others that do, and those for which each word counts. The last ones change how a shell reads the lines that follow.
 OTHER_STARTS = {*SHELLS, 'busybox', 'eval', 'find', 'runuser', 'su', 'trap'}
 WHOLE = {'.', 'alias', 'compgen', 'eval', 'fc', 'hash', 'jobs', 'mapfile', 'readarray', 'runuser', 'set', 'shopt', 'source', 'su', 'trap'}
-CHANGES = {'braceexpand', 'execfail', 'histexpand', 'interactive', 'interactive_comments', 'keyword'}
+CHANGES = {'braceexpand', 'execfail', 'histexpand', 'history', 'interactive', 'interactive-comments', 'interactive_comments', 'keyword'}
 # What sets a variable among the words of a command that starts another one. `time` is also a word of the shell's own.
 SETS = {'env': re.compile(r'([^=]*)='), 'sudo': re.compile(r'(?!/)([^=]*)='), 'time': ASSIGN}
 VERSION = re.compile(r'([a-z]+?(?:93)?)[-.]?(?:static|[0-9.]+)$')       # as in bash-5.2 or busybox.static
@@ -231,6 +239,8 @@ class _Run:
         self.loose = set()                              # gaps outside of quotes, which may stand for no word or several
         self.says, self.bare, self.ways = {}, {}, {}    # what the line says for a gap, the same one without that, and what a word may be
         self.calculates = self.prompts = self.numbered = self.by_shell = self.by_user = self.extglob = False       # what the line does somewhere
+        self.sums = []                                  # each calculation with an index in it, as it is written
+        self.twice = []                                 # words that a shell reads once more as code, as in declare -a "a=($x)", and for what
         self.unsure = set()                             # names that it sets and does not tell
         self.functions, self.feeds = [], {}             # name and places of each function, and a feed for each name
         self.loops = []                                 # the variable of each `for` or ${x:=a}, with each of its values
@@ -277,7 +287,7 @@ class _Run:
             if how in '?{':
                 raise _Unclear('a value that is not known here')
             may = [*([self.opaque(hole)] if how == '-' else ()), *self.expand(what), *([''] if how == '+' else ())]
-            if len(out) * len(may) > 32:
+            if len(out) * len(may) > 256:
                 raise _Many
             end = '' if hole in self.loose else '\2'
             out = [x + text[at:m.start()] + y + end for x in out for y in may]
@@ -408,7 +418,7 @@ class _Run:
         place, name = len(self.drafts), _name(draft.words)
         if place == MOST:
             raise ShellError('too many commands')
-        if name == 'exe' and draft.words[0].startswith('/proc/'):
+        if name == 'exe' and '/' in draft.words[0]:
             raise _Unclear('%s: which program that is is not known here' % draft.words[0])
         if draft.words and (re.match(r'[-=]|[!(),]$', draft.words[0]) or draft.by is not None and draft.words[0] in RESERVED_NAMES):
             raise _Unclear('a command with the name %s' % draft.words[0])
@@ -547,7 +557,7 @@ class _Run:
                 raise _Unclear('a shell reads what comes in for more than itself')
             if traps and not any(feed.places for feed in around) and (any(place in places for these in calls.values() for places in these) or self.under(place, 'trap')):
                 raise _Unclear('trap: a shell reads what comes in where the trap starts it')
-            if own.texts and any(_name(d.words) in ('head', 'mapfile', 'read', 'readarray') and self.shares(d, own) for d in self.drafts):
+            if own.texts and any(_name(d.words) in ('head', 'mapfile', 'read', 'readarray') and not self.has_file(d.words) and self.shares(d, own) for d in self.drafts):
                 raise _Unclear('a shell reads what another command leaves of a text')
 
     def under(self, place, name):
@@ -556,6 +566,11 @@ class _Run:
             if _name(self.drafts[place].words) == name:
                 return True
         return False
+
+    def has_file(self, words):
+        """Whether this is a `head` that gets the name of a file."""
+        return words[0].endswith('head') and len(words) > 1 and re.match('[^-]', words[-1]) is not None and words[-1][0] not in self.loose and (
+            words[-2] not in ('-n', '-c', '--lines', '--bytes'))
 
     def shares(self, draft, own):
         """Whether a command reads from the feed of a shell, or from the one for the commands in its words."""
@@ -622,6 +637,67 @@ class _Run:
         self.again(sum(map(len, texts)))
         return texts
 
+    @cached_property
+    def sources(self):
+        """Those that a variable may get, or an argument of a script or a function."""
+        given = {text for _, value in self.settings[0] for text in self.told_to(value)}
+        if any(SAYS_ITSELF.search(text) for text in (*self.sums, *self.holes, *given)):
+            return self.everything
+        for d in self.drafts:
+            name, words = _name(d.words), d.words[1:]
+            if name in SHELLS:
+                scripts = {script for script, _ in _each(_shell, d.words, self)}
+                words = [w for w in words if w not in scripts]
+            elif name not in ('[[', 'cd', 'exec', 'getopts', 'printf', 'pushd', 'set') and name not in self.feeds and not (self.reads and name == 'echo'):
+                continue
+            given |= {self.squared(w) for w in self.all(words)}
+        return given | (self.come_in if self.reads else set())
+
+    @cached_property
+    def reads(self):
+        """Whether the shell itself takes a text into a variable."""
+        return any(_name(d.words) in ('mapfile', 'read', 'readarray') for d in self.drafts)
+
+    @cached_property
+    def come_in(self):
+        """The texts behind `<<` and `<<<`, also as `read` takes them, without each \\."""
+        return {self.squared(self.full(x)) for d in self.drafts for feed in d.feeds for text in feed.texts for x in (text, text.replace('\\', ''))}
+
+    @cached_property
+    def tainted(self):
+        """Whether one of the sources holds a command that runs if a shell reads it once more, or could make one with another."""
+        if any(signs.search(text) for text in self.sources for signs in (RUNS, CODES)):
+            return True
+        names = {}
+        for name, value in self.settings[0]:
+            names.setdefault(name, []).append(value)
+        return self.half and (any(map(SIDE_BY_SIDE.search, self.sources)) or any(
+            len(values) > 1 and not GIVEN.match(name) and any(map(HALF.search, self.told_to(value))) for name, values in names.items() for value in values))
+
+    @cached_property
+    def half(self):
+        """The same for a text that runs something only together with what comes right after it."""
+        return any(HALF.search(re.sub('%[bqs]', '', text)) for text in (*self.sources, *(says[1] for says in self.says.values())))
+
+    @cached_property
+    def words_tainted(self):
+        """The same for all words of the line, which may name a file or a folder, for example."""
+        return self.tainted or self.half or any(signs.search(text) for text in self.everything for signs in (RUNS, CODES))
+
+    def counted_code(self):
+        """Whether something that is calculated may run a command that a text of the line holds."""
+        texts = self.sources | {self.squared(w) for d in self.drafts if _name(d.words) in READ_AGAIN or _name(d.words) in NAMES for w in self.all(d.words[1:])}
+        printed = {self.written(hole) for text in texts for hole in HOLE.findall(text)}       # what a program in $(...) may print
+        printed = {x for x in printed if x[:2] == '$(' or x[:1] == '`'}
+        for how, these in ('own', texts), ('own', printed), ('own', self.come_in if printed else ()), ('sum', self.sums):
+            for text in these:
+                self.again(len(text))
+                for index, closed in _indexes(COLOR.sub('', text)):
+                    if how == 'own' and (any(signs.search(index) for signs in (RUNS, CODES, CALLS)) or not closed and HALF.search(re.sub('%[bqs]', '', index))) or (
+                            self.tainted and ((INSIDE if how == 'sum' or '[' in index else GAP).search(index) or not closed)) or self.half and SIDE_BY_SIDE.search(index):
+                        return True
+        return False
+
     def variables(self):
         """Refuse a line that sets a variable so that a shell may run a command in its value."""
         found, counted, refs = self.settings
@@ -630,27 +706,34 @@ class _Run:
             values.setdefault(name, []).append(value)
         if self.prompts and self.words_tainted:
             raise _Unclear('a value that is read as a prompt may run a command that stands in a text')
-        self.calculates = self.calculates or bool(counted or refs) or any(COUNTS.match(name) or HOLE.search(name) for name in values)
-        if self.calculates and (any(map(_indexed, self.everything)) or self.tainted and any(_holds(text, INSIDE) or _opens(text) for text in self.everything)):
+        for by, word in self.twice if self.tainted else ():
+            names = [m and m[1] for m in map(OF.match, map(self.written, HOLE.findall(word)))]
+            if any(not isinstance(v, str) or HOLE.search(v) or RUNS.search(v) or CODES.search(v) or HALF.search(v) for name in names for v in values.get(name, [None])):
+                raise _Unclear('%s may run a command that stands in a text' % by)
+        self.calculates = self.calculates or bool(counted or refs) or any(
+            COUNTS.match(name) or HOLE.search(name) or name in codes and any(map(CALCULATED.search, map(self.written, filter(None, these)))) for name, these in (
+                (name, [v for v in given if isinstance(v, str)]) for name, given in values.items()))
+        if self.calculates and self.counted_code():
             raise _Unclear('a value that is calculated may run a command that stands in a text')
         self.unsure = {name for name in values if HOLE.search(name) or name in refs}
-        said = {m.group() for text in self.everything for m in READS.finditer(text)} if self.unsure else ()     # what a name not known here may be
-        if self.by_user and (POSIX.search(' '.join(values)) or any(map(POSIX.search, self.everything))):
+        said = {m.group() for text in self.sources for m in READS.finditer(text)} if self.unsure else ()     # what a name not known here may be
+        if self.by_user and any(map(POSIX.search, (*values, *self.sources, *(w for d in self.drafts for w in d.words)))):
             raise _Unclear('POSIXLY_CORRECT: how another program reads its options is not known here')
         for name, value in found:
             unknown, texts, begin = name in self.unsure, self.told_to(value), HOLE.split(name)[0]
             if value is None and not unknown:
                 continue
             self.again(sum(map(len, texts)))
-            if unknown and any(signs.search(text) for text in texts for signs in (RUNS, CODES, HALF)):
+            if any(map(IMPORTED.match, texts)):
+                raise _Unclear('a variable that is a function for some shells')
+            if unknown and any(signs.search(text) for text in texts for signs in (RUNS, CODES)):
                 raise _Unclear('a variable whose name is not known here gets a text that may run a command')
             for name in {*said, *(code for code in CODE_NAMES if begin and code.startswith(begin))} if unknown else (name,):
                 if TAKEN.match(name):
                     raise _Unclear('%s: what a shell reads there as code is not known here' % name)
                 if name == 'SHELL' and self.by_shell and not (texts and all(posixpath.basename(text) in SHELLS for text in texts)):
                     raise _Unclear('SHELL: which program another one starts is not known here')
-                if name in codes and (any(self.odd(name, text, values) for text in texts) or not isinstance(value, str) and self.odd_input(name) or (
-                        name in counted and self.texts)):
+                if name in codes and (not isinstance(value, str) or any(self.odd(name, text, values) for text in texts) or name in counted and self.texts):       # some command gives it a value
                     raise _Unclear('%s may run a command that stands in a text' % name)
                 if name == 'IFS':
                     separators |= self.signs(value, values)
@@ -658,10 +741,6 @@ class _Run:
         if separators and any(None in separators and len(text) > 1 or separators & {*text} for d in self.drafts for w in (
                 d.words if _name(d.words) in {*STARTS, *OTHER_STARTS, *NAMES, *WHOLE} else d.words[:1]) for text in self.inner(w)):
             raise _Unclear('IFS: which words a value makes is not known here')
-
-    def odd_input(self, name):
-        """Whether a variable may run something once a command gives it a value."""
-        return name in ('PROMPT_COMMAND', 'MAILPATH') or self.words_tainted or name in ('BASH_ENV', 'ENV') and self.texts != ''
 
     def signs(self, value, values, deep=False):
         """The signs that a value for IFS may have, with None for one that is not known here."""
@@ -700,9 +779,9 @@ class _Run:
         if any(signs.search(text) for signs in (RUNS, CODES, HALF)):
             return True
         if name in ('BASH_ENV', 'ENV'):                 # which gives the name of a script
-            if self.names_input(text) or self.texts and re.search(r'\$|%s' % HOLE.pattern, text) and any(map(self.names_input, self.everything)):
+            if self.names_input(text) or self.texts and re.search(r'\$|%s' % HOLE.pattern, text) and any(map(self.names_input, self.sources)):
                 return True
-        elif ODD_PROMPT.search(text):
+        elif ODD_PROMPT.search(text) or '\\s' in text and self.words_tainted:      # that is the name of the shell, which somebody may choose
             return True
         return any(not self.sound(self.written(m.group()), text[m.end():m.end() + 1], values) for m in HOLE.finditer(text))
 
@@ -716,23 +795,11 @@ class _Run:
         given = [v for v in values.get(name, ()) if v is not None]
         if self.unsure or not all(isinstance(v, str) and not HOLE.search(v) for v in given):
             return not self.words_tainted
-        return not self.tainted or all(map(SIMPLE.fullmatch, given))
+        return not (self.tainted or self.half) or all(map(SIMPLE.fullmatch, given))
 
     def names_input(self, text):
         """Whether a script with this name is what comes in."""
         return any(STDIN.match(posixpath.normpath(x)) for x in self.forms(text.lower()) if x)
-
-    @cached_property
-    def tainted(self):
-        """Whether the line gives a variable, or the arguments of a script or a function, something that may be a part of a command."""
-        texts = [text for _, value in self.settings[0] for text in self.told_to(value)]
-        texts += (re.sub('%[bqs]', '', w) for d in self.drafts if _name(d.words) in ('getopts', 'printf', 'set') or _name(d.words) in self.feeds for w in self.all(d.words[1:]))
-        return any(signs.search(text) for text in texts for signs in (RUNS, CODES, HALF))
-
-    @cached_property
-    def words_tainted(self):
-        """The same for all words of the line, which may name a folder, for example."""
-        return self.tainted or any(signs.search(text) for text in self.everything for signs in (RUNS, CODES))
 
     @cached_property
     def texts(self):
@@ -1280,12 +1347,16 @@ class _Reader:
             self.feed.early.places += self.feed.places[count:]
             if m.group().endswith('>&') and (self.run.brings(files[-1][1]) or any(map(RUNS.search, self.run.forms(files[-1][1])))):
                 self.fail('a redirection may run a command that stands in a text', _Unclear)
+            if m.group().endswith('>&') and HOLE.search(files[-1][1]):
+                self.run.twice.append(('a redirection', files[-1][1]))
         return True
 
     def line_end(self):
         """Pass over the end of a line, and over the here-documents that start there."""
         self.at += 1
         bodies, self.bodies = self.bodies, []
+        if self.inside and len(bodies) > 1:
+            self.fail('two texts behind << of which not every shell finds the end', _Unclear)
         for feed, n, mark, stdin, _ in bodies:
             how, end = feed.files[n][0], mark.strip(mark[0]) if mark[0] in '''\\'"''' else mark
             tabs = '\t*' if how[-1] == '-' else ''
@@ -1339,8 +1410,10 @@ class _Reader:
                 self.at += 1
                 out.append(self.quoted())
             elif c == '\\':
-                out.append(self.text[self.at + 1:self.at + 2] or c)
-                self.at = min(self.at + 2, len(self.text))
+                if self.at + 1 == len(self.text):       # which `bash` leaves out before version 4.4
+                    self.fail('a \\ at the end that not every shell reads in the same way', _Unclear)
+                out.append(self.text[self.at + 1])
+                self.at += 2
             elif c == '$':
                 out.append(self.dollar())
             elif c == '`':
@@ -1356,6 +1429,7 @@ class _Reader:
             elif c == '[' and apart is not None and len(out) == 1 and IDENTIFIER.fullmatch(self.text, start, self.at):
                 at = self.at
                 self.squares(apart)
+                self.run.sums.append('a' + self.text[at:self.at])
                 out.append(self.run.hole(self.text[at:self.at]))
                 if m := SET.match(self.text, self.at):
                     self.at, value = m.end(), len(''.join(out))
@@ -1401,7 +1475,9 @@ class _Reader:
                     self.fail('a list that not every shell reads in the same way', _Unclear)
                 return self.run.hole(text, False, ('(', ' '.join(out)))
             if self.sees('['):                          # what stands before the value in a=([1]=x) is calculated
+                at = self.at
                 self.squares()
+                self.run.sums.append('a' + self.text[at:self.at])
                 if self.more() and self.text[self.at] in ENDS:
                     continue
             if re.compile(NAME + r'\[[^]\s]*\s').match(self.text, self.at):
@@ -1462,9 +1538,11 @@ class _Reader:
             self.at, text = m.end(), _escapes(m.group(1))
             if not self.plain:
                 return text
-            if not re.fullmatch(r'(?!-)[\s\w.,:/=]*', text):
+            if re.fullmatch(r'(?!-)[\s\w.,:/=]*', text):
+                return self.run.hole(m.group(), True, ('-', text))
+            if self.by is not None or text[:1] == '-' or re.search(r"""[`$'"(<>;&|\n]""", m.group(1) + text):
                 self.fail("a ' that not every shell reads in the same way", _Unclear)
-            return self.run.hole(m.group(), True, ('-', text))
+            return self.run.hole(m.group())
         elif self.at == start:
             self.at += 1
             if self.twice and re.compile(r'["\\]+[({[]').match(self.text, self.at):     # `bash` takes out the quotes first
@@ -1534,12 +1612,13 @@ class _Reader:
             if self.sees('['):
                 self.squares('}')
                 at = self.at
+            name = m.group()
+            self.run.calculates = self.run.calculates or name[:1] == '!' and len(name) > 1 and not self.sees('[', '*}', '@}')
             if self.sees(':') and not self.sees(':-', ':=', ':?', ':+'):        # which the numbers follow in ${a:1:2}
                 self.at += 1
                 self.until('}')
                 return None
         name = m.group() if m else ''
-        self.run.calculates = self.run.calculates or name[:1] == '!' and len(name) > 1 and not self.sees('[', '*', '@')
         how = self.text[at:at + 2]                      # and what follows the name, on which it depends whether a ' quotes
         cuts, puts, word = how[:1] in ('#', '%'), how[:1] == '/', re.match(':?[-+=]', how)
         self.run.prompts = self.run.prompts or how == '@P'
@@ -1616,7 +1695,7 @@ class _Reader:
             if c in ('', '\\', "'"):
                 known = HARMLESS.match(self.text, self.at)
                 self.quote_or_fail(c)
-                odd = odd or (self.text[self.at - 1] in '$`' if c == '\\' else not known or bool(re.search('[][()]', known.group())))
+                odd = odd or (self.text[self.at - 1] in '$`<>' if c == '\\' else not known or bool(re.search('[][()]', known.group())))
             elif c == '"':
                 self.at += 1
                 text = self.quoted()                    # where a $ had a \\ before it
@@ -1628,10 +1707,12 @@ class _Reader:
                 if depth < 0:
                     return None
                 text = self.any(c, True)
-                odd = text == '$' or c + end == '{}' or self.run.hides(text) or odd
+                odd = text == '$' or c + end == '{}' or self.run.hides(text) or c in '$`' and self.sees('(') or odd
         self.deep -= 1
-        names = re.compile(r'[A-Za-z_$`]').search(self.text, start, self.at)
+        names = re.compile('[$`]|' + FROM_ELSEWHERE.pattern).search(self.text, start, self.at)
         self.run.calculates = self.run.calculates or names is not None          # which may bring a text from elsewhere
+        if '[' in self.text[start:self.at] or SAYS_ITSELF.search(self.text[start:self.at]):
+            self.run.sums.append(self.text[start:self.at])
         if names and re.compile(r'\b(?:BASH_ENV|ENV|IFS|PS[0-4])\s*[-+*/%&|^<>]*=(?!=)').search(self.text, start, self.at):
             self.fail('a number for a variable that a shell reads as code', _Unclear)
         if odd:
@@ -1692,21 +1773,24 @@ def _joined(text):
     return re.sub(r'\\(.)', lambda m: '' if m[1] == '\n' else m[0], text, flags=re.S)
 
 
-def _indexed(text):
-    """Whether a text has a command where it is calculated once somebody uses it as a number, as in a[$(b)]."""
-    text = COLOR.sub('', text)
-    m = ODD_INDEX.search(text)
-    return m is not None and any(signs.search(text, m.end()) for signs in (RUNS, CODES)) or HALF.search(text) is not None and _holds(text[text.rfind(']') + 1:], HALF)
-
-
-def _holds(text, sign):
-    """Whether such a sign stands in a text after a [ and before the next ]."""
-    return any((m := BRACKET.search(part)) and sign.search(part, m.end()) for part in text.split(']'))
-
-
-def _opens(text):
-    """Whether a text ends within an index, which another one may go on with."""
-    return text not in ('[', '[[') and BRACKET.search(text, text.rfind(']') + 1) is not None
+def _indexes(text):
+    """What stands in each index of a text, as in a[...], and whether it has an end. An index within another one is not named."""
+    ends, open_ones = {}, []
+    if '[' not in text or text in ('[', '[['):
+        return
+    for m in BRACKETS.finditer(text):
+        if m.group() == '[':
+            open_ones.append(m.start())
+        elif m.group() == ']' and open_ones:
+            ends[open_ones.pop()] = m.start()
+    at = 0
+    while m := BRACKET.search(text, at):
+        end = ends.get(m.end() - 1)
+        index = text[m.end():end]
+        if end is not None and (any(index.count(quote) % 2 for quote in '\'"`') or index.count('(') != index.count(')') or index.count('{') != index.count('}')):
+            index = text[m.end():]                      # some shells may not take this ] for its end
+        yield index, end is not None
+        at = m.end() + len(index)
 
 
 def _closes(pair, text):
@@ -1724,14 +1808,14 @@ def _escapes(text):
     text = re.sub('[\udc80-\udcff]+', lambda m: m.group().encode('ascii', 'surrogateescape').decode('utf-8', 'surrogateescape'), ESCAPE.sub(_escaped, text))
     if HOLE.search(text):
         raise ShellError('a character that no command has')
-    return text
+    return text.partition('\0')[0]                      # where a text ends for these shells
 
 
 def _escaped(m):
     for text, base in ((m[1], 16), (m[2], 16), (m[3], 16), (m[4], 8)):
         if text:
             number = int(text, base) & (0xFF if base == 8 else 0x7FFFFFFF)
-            if number in HOLES or number >= HOLES[-1] or not number:
+            if number in HOLES or number >= HOLES[-1]:
                 raise ShellError('a character that no command has')
             return chr(number + 0xDC00 if number > 127 and not (m[2] or m[3]) else number)
     if m[5] or m[6] == 'x':
@@ -1906,6 +1990,8 @@ def _started(words, run):
 def _starts(words, run):
     """The same with the words as they are."""
     name, count = _name(words), len(words)
+    if name == 'compgen' and any(map(HOLE.search, words)):
+        run.twice += ((name, w) for w in words if HOLE.search(w))
     if name == 'set':                                   # what follows its options is only text
         count = 1
         while count < len(words) and words[count][:1] in ('-', '+') and words[count] not in ('-', '--'):
@@ -1973,8 +2059,20 @@ def _starts(words, run):
 
 def _calculated(run, words):
     """Whatever such a command calculates may come from a variable."""
-    name = _name(words)
-    run.calculates = run.calculates or name in ('integer', 'let', '[', 'test', '[[') or any(_holds(w, INSIDE) if name in NAMES else HOLE.search(w) for w in words)
+    def named():
+        return any(FROM_ELSEWHERE.search(index) for w in words for index, _ in _indexes(run.squared(w)))
+
+    name, gaps = _name(words), [w for w in words[1:] if HOLE.search(w) and not NUMBER.match(run.written(w))]
+    if name in ('[', 'test'):                           # where only some comparisons are for numbers
+        numbers = any(re.match(READ_AGAIN[name], w) for w in words)
+        run.calculates = run.calculates or any(numbers or w in run.loose or w in words[2:3] for w in gaps) or numbers and named()
+    elif name in NAMES:
+        run.calculates = run.calculates or name == 'unset' and bool(gaps) or named()
+        if name in DECLARES or name == 'export':
+            if any(re.match('-[A-Za-z]*[aAgGI]', w) for w in words):
+                run.twice += ((name, w) for w in gaps)
+    else:
+        run.calculates = run.calculates or name in ('integer', 'let', '[[') or bool(gaps)
     return True
 
 

@@ -191,7 +191,7 @@ def test_what_a_command_starts(line, found):
     ("((a '$(b)'))", "a calculation that not every shell reads"), ("((a ')' + 1))", "a calculation that not every shell reads"), ('((a "))', 'a " has no end'), ('a (b)', "')' is missing"), ('a <<', 'the word that ends the text is missing'),
     ("a <<$'X'\nb\nX", 'not the same for every shell'), ('a <<X', 'the text up to X is missing'), ('a $(b <<X)\nX', 'the text up to X is missing'),
     ('a <<X\nb\nX ', 'the text up to X has no end'), ('a "${X/\'"\'/\'"\'}"', 'not every shell reads in the same way'),
-    ('${ a; }', 'a ${ that not every shell reads'), ('a \0', 'a character that no command has'), ("a $'\\0'", 'a character that no command has'),
+    ('${ a; }', 'a ${ that not every shell reads'), ('a \0', 'a character that no command has'), 
     ('a \U000F2000', 'a character that no command has'), ("a $'\\U000FFFFD'", 'a character that no command has'), ("a $'\\U7fffffff'", 'a character that no command has'),
     ('sudo --new a', 'sudo: the option --new is not known here'), ('env -y a', 'env: the option -y is not known here'),
     ('a $(( (b) | $(case x in x) c;; esac) ))', '$(( begins a calculation'), ("a $(( (b) + $(c <<X\nit's\nX\n) ))", '$(( begins a calculation'),
@@ -227,7 +227,7 @@ def test_what_a_command_starts(line, found):
     ("{ a; bash; } <<< 'b c'", 'a shell reads what comes in for more than itself'), ('. /dev/fd/3 3<<X\nc\nX', 'a shell reads what comes in, and a text stays open or has a number'),
     ("bash <<'X'\nread x\n: '\nb\n: '\nX", 'a shell reads what another command leaves of a text'), ('{ a | sh <&3; } <<< b', 'a shell reads what comes in under a number'), ('for x in 1 2; do bash; done <<< b', 'for more than itself'),
     ('root() { sudo bash; }; root <<X\na\nX', 'a shell reads what comes in for more than itself'), ('sudo {1..9}{1..9}{1..9}{1..9} a', 'braces of which the words are not known here'),
-    ("echo $'\\xf3\\xb2\\x80\\x80'", 'a character that no command has'), ('a \x7f', 'a character that no command has'), ('sudo ' + '${x:+-n -E} ' * 6 + 'a', 'sudo: a word that may be several'),
+    ("echo $'\\xf3\\xb2\\x80\\x80'", 'a character that no command has'), ("a $(b <<X <<Y\n1\nX\n2\nY\n)", 'two texts behind <<'), ('a \x7f', 'a character that no command has'), ('sudo ' + '${x:+-n -E} ' * 6 + 'a', 'sudo: a word that may be several'),
     ('PS4=$(a); PS4+="\\\\"', 'PS4 may run a command'), ('x=1; x="$"; PS4="$x "', 'PS4 may run a command'), ('root=/dev; BASH_ENV="$root/stdin"', 'BASH_ENV may run a command'),
     ('mksh -T x -c a', 'mksh: the option -T is not known here'), ('zsh -O x a', 'zsh: the option -O is not known here'),
 ])
@@ -335,6 +335,25 @@ HIDDEN = [
     'a=([$\\(b)]=1)', 'a=(["${x-\\$(b)}"]=1)', 'let "a[\\$$x(b)]"', "declare -i x[0]; x='a[$(b)]'", "r=PS4; unset PS4; : ${!r:='$(b)'}; set -x; :", "declare -ai x; read -ax <<< 'a[$(b)]'",
     'BASH_ENV=/dev/std${U}in bash -c : <<< b', 'SHELL=b chroot /', "true | PS1='$(b)' dash -o interactive", "BASHPID+='a[$(b)]'",
     "compgen -W '${BASH_ENV:=/dev/stdin}'; export BASH_ENV; bash -c : <<< b",
+    # what only `bash` before 5.2 runs, some of it back to 3.2
+    "x='$(b)'; ((a[$x]))", "x='$(b)'; echo $((a[$x]))", "x='$(b)'; [[ a[$x] -eq 1 ]]", "f() { ((a[$1])); }; f '$(b)'", "x='$(b)'; for ((a[$x];0;)); do :; done", "x='$(b)'; echo ${a[c[$x]]}",
+    "read -r x <<< '$(b)'; ((a[$x]))", "while read -r x; do ((a[$x]++)); done <<< '`b`'", "for x in '$(b)'; do ((a[$x]++)); done", 'x=(\'$(b)\'); for i in "${x[@]}"; do ((c[$i]++)); done',
+    "bash -c 'x=$1; let y=a[$x]' _ '$(b)'", "[[ '$(b)' =~ .* ]]; x=$BASH_REMATCH; ((a[$x]))", "x='$'; y='(b)'; ((a[$x$y]))", ': $((a[${x-$}(b)]))', "x='<'; x+='(b)'; ((a[$x]))",
+    '((a[\\<(b)]))', '((a[$(echo \\$)(b)]))', 'b\\', "x='$(b)'; [[ -v a[$x] ]]", 'exec -a \'$(b)\' bash -c \'PS4="\\s "; set -x; :\'',
+    # and what every version does
+    "x='$(b)'; a=([$x]=1)", "x='$(b)'; read a[$x] <<< 1", "x='$(b)'; declare a[$x]=1", "x='c[$(b)]'; declare a[c[x]]=1", 'RANDOM=\'a["c[\\$${x}(b)]"]\'',
+    # where a value gets to a place that a shell reads as code
+    "x='() { b; }' bash -c x", "env 'x=() { b; }' bash -c x", 'f() { let "$1[$2]"; }; f a \'$(b)\'', 'f() { r="$1[$2]"; : ${!r}; }; f a \'$(b)\'', "x='$(b)'; : >&$x",
+    'f() { ls >& "$1"; }; f \'$(b)\'', 'x=\'$(b)\'; declare -a c="($x)"', "x='($(b))'; declare -a c=$x", 'x=\'$(b)\'; compgen -W "$x"', 'f() { compgen -W "$1" -- "$2"; }; f \'$(b)\' q',
+    'a=(1) x=\'a[$(b)]\'; unset "$x"', 'f() { unset "$1"; }; a=(1); f \'a[$(b)]\'', ": '$(b)'; let a[$_]", 'x=\'$(b)\'; let "a[c[0]+$x]"', 'x=\'$(b)\'; r="a[c[0]+$x]"; : ${!r}',
+    'x=\'$(b)\'; (("a[$x]"))', 'x=\'$(b)\'; : ${a["c[$x]"]}', "x='$(b)'; let 'a[a[$x]]'", "x='$(b)' y='a[a[$x]]'; ((y))", "x='a[$(b)]'; : ${!x@Q}", "x='a[$(b)]'; : ${!x@a}",
+    "x='a[$(b)]' PS4='${a[x]}'; set -x; :", "export x='a[$(b)]' BASH_ENV='${a[x]}'; bash -c :", "x='a[^$(b)]'; ((x))", "x='a[:$(b)]'; ((x))", "x='$(b)'; : >&$x", 'x=\'$(b)\'; echo >&"$x.log"',
+    "x='$(b)'; compgen -W $x", 'x=\'$(b)\'; compgen -W "$x" -- a', 'x=\'$(b)\'; declare -a "a=($x)"', "x='($(b))'; declare -a a=$x", "x='a[$(b)]'; : ${!x:0}",
+    'x=\'a[$(b)]\'; echo "${!x:0:3}"', "x='a[$(b)]'; : ${!x@Q}", "x='a[$(b)]'; : ${!x@a}", "x='a[^$(b)]'; ((x))", "x='a[:$(b)]'; ((x))", "x='c[$(b)]'; PS4='${y[x]}'; set -x; :",
+    "export x='c[$(b)]' BASH_ENV='${!x}'; bash -c :", "x='a[$(b)]' a=1; unset $x", 'f(){ unset "$1"; }; a=1; f \'a[$(b)]\'', '//proc/self/exe -c b', 'cd /proc/self; ./exe -c b',
+    ": $; PS4=$_'(b)'; set -x; :", "printf -v PS4 $%1s '(b)'; set -x; :", "printf -v PS4 '$%c%s' '(' 'b)'; set -x; :", "x=BASH_FUNC_y%%; env $x='() { b; }' bash -c y",
+    "bash +o interactive-comments -ic '#;b'", "bash -ic 'set -o history\n: b\n!:1'", "bash -ic 'set -o history; history -s b\n!!'", ": '$(b)'; ((a[$_]))", "x='() { b; }' bash -c x",
+    'x=$(cat <<A <<B\nA\n1) b\nB\n)', "x=$(cat <<'A'; cat <<'B'\none\nA\n1) b\n2) c\nB\n)",
     # and a fourth one
     'declare -a "a=([a[{\\$,x}(b)]]=1)"', '''x=('a[$' '(b)]'); IFS=; y="${x[*]}"; ((y))''', "x='a['; y='$(b)]'; z=$x$y; ((z))", "x='a['; x+='$(b)'; x+=']'; echo $((x))",
     "PS4={${x:+'$(b)'},x}; set -x; :", "printf -v n 'a[$'%s '(b)]'; ((n))", 'read n <<< a[\\$\\(b\\)]; ((n))',
@@ -466,6 +485,19 @@ def test_a_comparison_of_numbers_reads_its_words_as_code():
     ("export ENV=$(git branch --show-current); bash -ic 'nvm use && npm run build'", 'git export bash nvm npm'), ('cd app; export BASH_ENV="$PWD/env.sh"', 'cd export'),
     ("PS4='+ '; f() { local -n out=$1; out=(a); }; set -x; f x", ' local  set f'), ('export SHELL=$(which zsh); sudo chsh -s "$SHELL" "$USER"', 'which export sudo chsh'),
     ('trap cleanup EXIT\nrun() { sudo sh; }\ncat > x <<EOF\na\nEOF', 'trap cleanup sudo sh cat'), ('bash -c "make a; $CMD ${ARGS:-a b}; make c"', 'bash make  make'),
+    ('echo "[$1]"; re=\'a$\'; [ -n "$1" ]', 'echo  ['), ('log() { echo "[$(date)] $*"; }\n[[ $1 =~ ^[0-9]+$ ]] || log "bad port"\nn=$((n+1))', 'date echo log '),
+    ('T="Fix \\`foo\\`"; [ -n "$N" ] && gh pr create --title "[$N] $T"', ' [ gh'),
+    ('timeout 5 bash -c \'until [ "$(curl -s localhost)" = ok ]; do sleep 1; done\'; [ $? -eq 0 ] || echo "[$name] failed"', 'timeout bash curl [ sleep [ echo'),
+    ('[ "$1" = a ]; echo \'`d["k"]`\'', '[ echo'), ('n=$((n+1)); cat > a.js <<\'EOF\'\nconst h = process.env["HOME"];\nconsole.log(`home ${h}`);\nEOF', ' cat'),
+    ('while IFS= read -r -d $\'\\0\' f; do echo "$f"; done < <(find . -print0)', 'read echo find '), ("readarray -d $'\\0' -t files < <(find . -print0)", 'find readarray'),
+    ("bash <<'EOF'\nhead -n 1 /etc/hosts\nb\nEOF", 'bash head b'), ("sudo bash <<'EOF'\nhead -5 /var/log/syslog\napt-get update\nEOF", 'sudo bash head apt-get'),
+    ('bash -c "b ${A:-1} ${B:-2} ${C:-3} ${D:-4} ${E:-5} ${F:-6}"', 'bash b'),
+    ('timeout 10 sh -c "until curl -s ${PROTO:-http}://${HOST:-localhost}:${PORT:-8080}${BASE:-/}${P:-health}?v=${V:-1}; do sleep 1; done"', 'timeout sh curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep curl sleep'),
+    ('q="select * from t ${NAME:+where name = \'$NAME\'}"', ''), ('Y=1; Z=a; b "${Y:+and name = \'$Z\'}"', '  b'),
+    ('export PS4=\'+ \'; while IFS=\'=\' read -r k v; do export "$k=$v"; done < .env; echo \'`a`\'', 'export read export  echo'), ("b $'\\033[31m'", 'b'),
+    ('R=$\'\\e[31m\'; N=$\'\\e[0m\'; printf \'%s\\n\' "${R}error$N"', '  printf'),
+    ('while read -r w; do ((count[$w]++)); done < f; for k in "${!count[@]}"; do echo "$k ${count[$k]}"; done', 'read  echo'),
+    ("[[ $1 =~ ^[0-9]+$ ]] && ((c[$1]++)); grep '<b>' x >&\"$LOG\"", 'grep'), ('[ "$x" = `a` ] && declare -a y=("$@"); COMPREPLY=($(compgen -W "$words" -- "$cur"))', 'a [ declare compgen '),
 ])
 def test_an_ordinary_line_is_read(line, names):
     assert ' '.join(c.name for c in shell.commands(line)) == names
