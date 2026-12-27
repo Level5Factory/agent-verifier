@@ -18,12 +18,14 @@ import tomllib
 import unicodedata
 import urllib.parse
 import zlib
+from dataclasses import replace
 
 import pytest
 
 from agent_verifier import ENFORCE, WARN, Finding, Input, Part, Report, ToolCall, all_, cli, compile_plan, compose, config, ext, fixtures, output, protocol
 from agent_verifier.edge import repository
 from agent_verifier.match import matches
+from agent_verifier.model import Before
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -49,6 +51,60 @@ def test_fixtures(name):
     for f in pack.fixtures:                             # an agent pays for each word, and the text cuts what is longer
         check = next(c for c in ext.checks_of(pack, f.settings) if c.name == f.check)
         assert [x for x in compile_plan(check)(f.input).findings if max(len(x.why), len(x.fix)) > output.LONGEST] == []
+
+
+OLD = {                                                 # the checks with findings that `only = "new"` can leave out, as docs/PACKS.md has them
+    'guidance': ['prose', 'references'], 'licences': ['dependencies', 'imports', 'notices', 'versions'], 'records': ['numbering', 'totals']}
+
+
+@pytest.mark.parametrize('name', PACKS)
+def test_a_finding_that_can_be_old_is_the_same_whatever_a_file_was_before(name):
+    pack, marked = ext.find(name, folder(name)), set()
+    for f in (f for f in pack.fixtures if f.input.surface == 'change'):
+        for look in (compile_plan(c) for c in ext.checks_of(pack, f.settings) if 'change' in c.reads):
+            found = [x for x in look(f.input).findings if x.about]
+            marked |= {x.rule for x in found}
+            for was in (lambda p: None, lambda p: '', lambda p: p.text, lambda p: p.text + '\nSoup and bread are on the menu.\n'):
+                then = look(replace(f.input, parts=tuple(replace(p, before=was(p)) for p in f.input.parts)))
+                assert [x for x in then.findings if x.about] == found
+    assert marked == {name + '.' + x for x in OLD.get(name, [])}
+
+
+WATER, WORDY = 'Water the tall tomatoes in the morning before the sun reaches them.\n\n', ' '.join(x + y for x in 'BCDFGHJ' for y in 'aeiouy')
+GPL, TAGGED = '# GNU General Public ' + 'License\n', '# SPDX-License-' + 'Identifier: %s\n'
+COPIES, ENTRIES, LEEK = {'copies': [['oven.sh', 'guide.md']]}, {'series': [r'^## No\. (\d+)']}, {'packages': {'leek': 'MIT', 'pepper': {'licence': 'GPL-3.0-only', 'version': '1'}}}
+READ, UV = {**LEEK, 'versions': True}, '[[package]]\nname = "pepper"\nversion = "%s"\nsource = { registry = "https://pypi.org/simple" }\n'
+
+
+@pytest.mark.parametrize(('name', 'settings', 'before', 'after', 'found', 'known'), [
+    # what is told of one line and one text can be old: it moves with its line, and the next one is new
+    ('guidance', {}, {'AGENTS.md': '[x](a.md)'}, {'AGENTS.md': '\n[x](a.md)\n[x](a.md)\n[y](b.md)'}, ['references'] * 2, 1), ('guidance', {}, {'AGENTS.md': 'See [x](a.md)'}, {'AGENTS.md': 'Read [x](a.md)'}, ['references'], 0),
+    ('guidance', {}, {'AGENTS.md': WORDY + '\nby hand.'}, {'AGENTS.md': 'Now.\n\n' + WORDY + '\nby hand.'}, [], 1), ('guidance', {}, {'AGENTS.md': WORDY + '\nby hand.'}, {'AGENTS.md': WORDY + '\nby hose.'}, ['losses', 'prose'], 0),
+    ('records', {}, {'a.md': '7 checks: 5 pass, 1 fail'}, {'a.md': 'Now\n7 checks: 5 pass, 1 fail\n9 checks: 5 pass, 1 fail'}, ['totals'], 1),
+    ('records', ENTRIES, {'a.md': '## No. 1\n## No. 3'}, {'a.md': '## No. 1\n\n## No. 3\n## No. 5'}, ['numbering'], 1), ('records', ENTRIES, {'a.md': '## No. 1\n## No. 3'}, {'a.md': '## No. 3'}, ['numbering'], 0),
+    ('licences', LEEK, {'oven.py': 'import soup'}, {'oven.py': '\nimport soup\nimport salt'}, ['imports'], 1), ('licences', LEEK, {'oven.py': 'import soup'}, {'oven.py': 'import soup\nimport soup.bowl'}, [], 1),
+    ('licences', LEEK, {'requirements.txt': 'soup'}, {'requirements.txt': 'soup\nsalt'}, ['dependencies'], 1),
+    ('licences', LEEK, {'oven.py': TAGGED % 'GPL-3.0-only'}, {'oven.py': TAGGED % 'GPL-3.0-only' + TAGGED % 'GPL-2.0-only'}, ['notices'], 1),
+    ('licences', READ, {'requirements.txt': 'leek==1'}, {'requirements.txt': '\nleek==1'}, [], 1), ('licences', READ, {'requirements.txt': 'leek==1'}, {'requirements.txt': 'leek==2'}, ['versions'], 0),
+    ('licences', READ, {'requirements.txt': 'leek'}, {'requirements.txt': '\nleek'}, [], 1), ('licences', READ, {'uv.lock': UV % '1'}, {'uv.lock': UV % '2'}, ['versions'], 1),
+    # whoever could not look says so again, though it was the same before
+    ('guidance', {}, {'AGENTS.md': None}, {'oven.sh': 'x'}, ['losses', 'references'], 0), ('records', COPIES, {'oven.sh': 'x', 'guide.md': None}, {'oven.sh': 'y'}, ['copies'], 0),
+    ('licences', LEEK, {'requirements.txt': '-r more.in', 'more.in': 'leek'}, {'requirements.txt': '-r more.in\n', 'more.in': 'leek\nsoup'}, ['dependencies'], 0),
+    ('licences', LEEK, {'pyproject.toml': '['}, {'pyproject.toml': '[ '}, ['dependencies'], 0), ('licences', READ, {'uv.lock': '['}, {'oven.py': ''}, ['versions'], 0),
+    ('licences', LEEK, {'oven.py': TAGGED % 'MIT OR'}, {'oven.py': TAGGED % 'MIT OR' + 'x = 1'}, ['notices'], 0),
+    # what names one of several, or tells of a whole file or of two, could hide the next one
+    ('guidance', {}, {'AGENTS.md': WATER * 2}, {'AGENTS.md': WATER * 2 + 'Now.'}, ['prose'], 0), ('records', COPIES, {'oven.sh': 'x', 'guide.md': 'z'}, {'oven.sh': 'y'}, ['copies'], 0),
+    ('licences', LEEK, {'oven.py': GPL}, {'oven.py': GPL + 'x = 1\n' + GPL}, ['notices'], 0),
+    ('plans', {'files': ['plan.json']}, {'plan.json': '{"packages": [{"id": "A"}, {"id": "A"}, {"id": "B", "needs": ["A"]}], "standing": {"G1": "x"}, "goals": {"G1": "x"}}'}, {'oven.sh': 'x'}, ['needs'], 0)])
+def test_no_new_fault_hides_behind_an_old_one(name, settings, before, after, found, known):
+    """A None is a file that is no text."""
+    def files(texts, was):
+        return tuple(Part(x, text, before=was.get(x)) for x, text in texts.items() if text is not None), tuple(x for x, text in texts.items() if text is None)
+    pack, tree, (parts, unread), (still, still_unread) = ext.find(name, folder(name)), frozenset({**before, **after}), files(after, before), files({x: t for x, t in before.items() if x not in after}, before)
+    was = Before(Input('change', (), tree=frozenset(before), still=still, still_unread=still_unread), {p.name: p for p in files(before, before)[0]}, frozenset(before), frozenset(after))
+    suite = all_(*ext.checks_of(pack, {**pack.settings, **settings}))
+    report = compile_plan(compose.new(suite))(Input('change', parts, tree=tree, unread=unread, still=still, still_unread=still_unread, was=was))
+    assert not report.errors and [f.rule for f in report.findings] == [name + '.' + x for x in found] and len(report.known) == known
 
 
 @pytest.mark.parametrize('name', PACKS)

@@ -11,7 +11,7 @@ def checks(settings):
                 for word in settings['words']:
                     if word in text:
                         yield Finding('my-pack.placeholders', part.name, 'the placeholder %s is still here' % word,
-                                      'fill it in', line)
+                                      'fill it in', line, about=word)
 
     return [Check('my-pack.placeholders', placeholders, frozenset({'change', 'message', 'tool'}), WARN)]
 
@@ -31,4 +31,4 @@ FIXTURES = [
     Fixture('my-pack.placeholders', False, _tool_call('Dear Ana,')),
 ]
 
-pack = Pack('my-pack', (1, 1), checks, {'words': ['NAME', 'DATE']}, FIXTURES)
+pack = Pack('my-pack', (1, 4), checks, {'words': ['NAME', 'DATE']}, FIXTURES)

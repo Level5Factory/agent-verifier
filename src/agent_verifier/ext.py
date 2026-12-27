@@ -11,7 +11,7 @@ from agent_verifier.check import Check, told
 from agent_verifier.model import Input
 from agent_verifier.types import Type, Types
 
-INTERFACE = (1, 3)
+INTERFACE = (1, 4)
 GROUP = 'agent_verifier.packs'
 
 

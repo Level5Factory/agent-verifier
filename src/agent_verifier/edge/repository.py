@@ -11,7 +11,7 @@ from dataclasses import replace
 
 from agent_verifier.edge import archives, command
 from agent_verifier.match import matches
-from agent_verifier.model import Input, Part
+from agent_verifier.model import Before, Input, Part
 
 GIT = ('git', '--no-replace-objects')     # what git was told to show in the place of an object is not what it sends
 LARGEST = 4 * 1024 * 1024               # a larger file is named as unread, not read
@@ -190,6 +190,12 @@ def _untouched(root, name, entry):
         return f.read() == written
 
 
+def _paths(files):
+    """The path of each file and of every folder that holds one."""
+    folders = {'/'.join(f.split('/')[:n]) for f in files for n in range(1, f.count('/') + 1)}
+    return frozenset(map(_shown, files)) | frozenset(map(_shown, folders))
+
+
 def _standing(root):
     """What stands in the repository: the files that git tracks or would add, as path -> (mode, id) or, where git does
     not keep the file as it stands, None; and the path of each of them and of every folder that holds one. A file that
@@ -208,8 +214,7 @@ def _standing(root):
         # a folder is a file's own place taken by others, unless git keeps or finds another repository there
         elif _there(root, name) and (not folder or kept.get(name, ('',))[0] == SUBMODULE or name.endswith('/')):
             files[name] = None
-    folders = {'/'.join(f.split('/')[:n]) for f in files for n in range(1, f.count('/') + 1)}
-    return files, frozenset(map(_shown, files)) | frozenset(map(_shown, folders))
+    return files, _paths(files)
 
 
 def _texts(root, files):
@@ -264,18 +269,20 @@ def repository(root='.', event=''):
                  source=root, time_ns=time.time_ns(), tree=tree, unread=tuple(_shown(name) for name, text in texts if text is None))
 
 
-def change(root='.', base='main', event='', needs=(), branch=None):
+def change(root='.', base='main', event='', needs=(), branch=None, back=False):
     """What the current branch would add to `base`: each changed file as it stands with the text it replaces, each commit
     message, and the branch's name. A deleted file has an empty text and is not in the tree. What is not text is named in
     `unread`. The files that match `needs` and have not changed are in `still` and `still_unread`, and the text that each
-    replaces is its own. `branch` is the branch's name, which must be given where HEAD is detached."""
+    replaces is its own. `branch` is the branch's name, which must be given where HEAD is detached. With `back`, `was` says how
+    the files were."""
     start = _git(root, 'merge-base', base, 'HEAD').strip()
     branch = _branch(root, branch)
     files, tree = _standing(root)
     changed = {name for name, entry in files.items() if entry is None}
     # both the working tree and what git keeps, as .gitattributes can make a changed text look unchanged in the first
     changed |= {name for more in ((), ('--cached',)) for name in _names(root, 'diff', *DIFF, *more, start)}
-    old = {name: entry for name, entry in _entries(root, 'ls-tree', '-r', '-z', start).items() if name in changed}
+    base_files = _entries(root, 'ls-tree', '-r', '-z', start)
+    old = {name: entry for name, entry in base_files.items() if name in changed}
     stored = _stored(root, [entry[1] for entry in old.values() if _file(entry)])
     wanted = {name for name in files if name not in changed and matches(_shown(name), needs)}
     texts = _texts(root, {name: entry for name, entry in files.items() if name in changed or name in wanted})
@@ -294,9 +301,14 @@ def change(root='.', base='main', event='', needs=(), branch=None):
         raise Empty('the branch %s adds no file and no commit to %s' % (branch, base))
     parts += commits
     parts.append(Part('branch', branch, kind='branch'))
-    return Input('change', tuple(parts), event=event, source=root, time_ns=time.time_ns(), tree=tree, unread=tuple(unread),
-                 still=tuple(Part(_shown(name), text, before=text) for name in sorted(wanted) if (text := texts[name]) is not None),
-                 still_unread=tuple(_shown(name) for name in sorted(wanted) if texts[name] is None))
+    now = Input('change', tuple(parts), event=event, source=root, time_ns=time.time_ns(), tree=tree, unread=tuple(unread),
+                still=tuple(Part(_shown(name), text, before=text) for name in sorted(wanted) if (text := texts[name]) is not None),
+                still_unread=tuple(_shown(name) for name in sorted(wanted) if texts[name] is None))
+    if not back:
+        return now
+    texts = {_shown(name): stored[entry[1]] for name, entry in sorted(old.items()) if _file(entry)}
+    was = {p.name: p for p in (*now.still, *(Part(name, text, before=text) for name, text in texts.items() if text is not None))}
+    return replace(now, was=Before(replace(now, parts=(), tree=_paths(base_files), unread=()), was, frozenset(map(_shown, base_files)), frozenset(map(_shown, changed))))
 
 
 def given(stream, errors=LOOSE):

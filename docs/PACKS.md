@@ -15,7 +15,7 @@ settings = { words = ["NAME", "DATE"] }
 
 [suite.pre-merge]
 all = [
-  "guidance",
+  { only = "new", run = "guidance" },                                            # without what main has too
   { each = "part", run = { when = { path = "**/*.md" }, run = "my-pack" } },     # the Markdown files alone
 ]
 
@@ -24,6 +24,14 @@ all = ["my-pack"]
 ```
 
 `when` alone decides only whether its pack runs, and the pack then sees everything that changed. `each = "part"` around it hands over one file at a time. A check that compares files, as `guidance.losses` does, needs them together.
+
+`only = "new"` is for a pack that finds much in what is there already. When one of its checks finds something in a change, it looks once more, at the files as they were where the branch left `main`. What it also said there is left out: the same words about the same text of the same file, at a line with the same text. The last line counts how much that is, and `--format json` lists it under `known`.
+
+- A line can move. Once it is edited, or its file renamed, its old fault counts again. A finding that names no line always counts.
+- What is about a commit, the branch, a folder or a file that `main` does not have always counts, and a check that could not finish still ends as "could not check". So does one that could not finish on the old files: then all that it finds counts.
+- It works on a change alone: with `--all`, on a push and on a message, everything counts.
+- Only a finding of which its check names the line and all of the text that it is about can be an old one (section 2). Here that is a path that leads nowhere and a long sentence (`guidance`), a total and a number of a series (`records`), and a package, an import and a licence tag (`licences`). For each package or module, `licences` has one finding in a file, however often the file names it.
+- All else counts each time: what is about a whole file or compares two, what names the first of several, and a file that nobody can read. A new fault could hide behind such an old one.
 
 ```sh
 pip install ./agent-verifier ./agent-verifier/packs/guidance     # until the first release, from a clone
@@ -97,6 +105,12 @@ The output is short, because agents read it, and it says what it leaves out. [`C
    - `notes`, if it looks at notes of git: `leaks/reader` stands for `refs/notes/leaks/reader`. It gets them in `i.notes`;
    - `hide`, if its rule is about words that no log may show. This function takes a list of texts and gives them back with `(hidden)` in the place of such words. What other packs say goes through it before it is printed.
 
+   If a finding can be an old one, which `only = "new"` leaves out, give it its line and `about`: all of the text that it is about, such as the whole sentence and not only its first words. One without them always counts. Leave `about` out where one of these is so:
+   - it is about what the change does, and not about the files as they stand. A check that looks at `before`, that asks which files the change touches, or that wants a new line in a changelog says of an untouched file what it would have said of it before;
+   - another fault could hide behind it, because the check could not read or understand a file, stops at its first finding, or names one of several.
+
+   To tell which ones are old, a check that found such a one runs a second time, on the files as they were, without commits and a branch. So it must judge by its input alone.
+
    A file that could not be read is named in the input's `unread`, and not among its parts. A check that is about such a file finds nothing in it, so it should say so, with a finding or an exception.
 4. List every setting with its default. A value must have the type of its default, and an unknown setting is refused.
 5. Give every check a fixture that it must find something in, and one that it must not. `verify test` fails on a check that lacks either one.
@@ -106,7 +120,7 @@ The output is short, because agents read it, and it says what it leaves out. [`C
 
 A check that cannot do its work raises an exception. The run then ends as "could not check", which is never a pass.
 
-**Versions.** A pack states the version of the interface it was written for, now `(1, 3)`. `(1, 1)` added the surface `tool`, `(1, 2)` the surface `commits` and the notes of git, and `(1, 3)` the types that a pack declares (`Pack.types`, section 2). It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
+**Versions.** A pack states the version of the interface it was written for, now `(1, 4)`. `(1, 1)` added the surface `tool`, `(1, 2)` the surface `commits` and the notes of git, `(1, 3)` the types that a pack declares (`Pack.types`, section 2), and `(1, 4)` the text that a finding is about (`about`). It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
 
 ## 3. The packs here
 

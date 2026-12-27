@@ -9,7 +9,7 @@ is there though a later one takes it out. It has a part for each version of a fi
 a commit or of a tag with one), person (who made it: `name <address> +0200`), other line of its header, and name of a branch
 or tag. A change that several commits make alike comes once, with the last of them."""
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 SHADOW, WARN, ASK, ENFORCE = 0, 1, 2, 3
 LEVELS = ('shadow', 'warn', 'ask', 'enforce')
@@ -75,6 +75,8 @@ class Input:
     without a password in it. What is too large to hold at once comes as several inputs, and each of them is a `piece`, for the
     checks that are `alone`.
 
+    `was` says how the files of a change were before it. Only a suite with `new` asks for it, and no check needs to look at it.
+
     `notes` holds what git's notes say of these commits, tags and messages, as id -> ((name, text), ...). They stay in the
     clone. Only the notes that some check names are there."""
     surface: str
@@ -94,13 +96,33 @@ class Input:
     to: str = ''
     piece: bool = False
     notes: Mapping[str, tuple[tuple[str, str], ...]] = field(default_factory=dict, hash=False)
+    was: 'Before | None' = field(default=None, hash=False, repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class Before:
+    """How the files of a change were before it. `rest` has the old tree, the files that the change leaves alone and no part. `parts` has
+    each old text by its name, `files` the path of each file, and `changed` those that the change touches."""
+    rest: Input
+    parts: Mapping[str, Part]
+    files: frozenset[str]
+    changed: frozenset[str]
+
+    def of(self, i):
+        """The files of this input as they were. Each text is the one that it replaces, as nobody had changed it then."""
+        names = dict.fromkeys([*(p.name for p in i.parts if p.kind == 'file'), *i.unread])
+        there = [name for name in names if name in self.files]
+        return replace(self.rest, parts=tuple(self.parts[name] for name in there if name in self.parts),
+                       unread=tuple(name for name in there if name not in self.parts))
 
 
 @dataclass(frozen=True, slots=True)
 class Finding:
     """One thing wrong: the rule, where, why it holds, and the fix. `level` None takes the level of its check. `hides` is a
     name that must not be printed, such as that of a file: the command leaves it out of all that it says. `words` are parts
-    of the text that no other check may quote."""
+    of the text that no other check may quote. `about` is all of the text that this is about, such as a
+    sentence, if the check says it of each such text, whatever else it finds. Only a finding that has it, and a line, can be an old one,
+    which `new` leaves out."""
     rule: str
     where: str
     why: str
@@ -109,6 +131,7 @@ class Finding:
     level: int | None = None
     hides: str = ''
     words: tuple[str, ...] = ()
+    about: str = ''
 
     def key(self):
         return (self.where, self.line, self.rule, self.why, self.fix, -1 if self.level is None else self.level, self.hides, self.words)
@@ -117,13 +140,15 @@ class Finding:
 @dataclass(slots=True)
 class Report:
     """What a suite found. `errors` names each check that could not finish: such a run is never a pass. `ran` counts
-    each time that a check looked at an input (under `each`, once for a part), `skipped` the checks that a guard or a gate kept from it, and `other` the ones
-    that read other kinds of input. `hide` has the name of each check in the suite that hides something, and how."""
+    each time that a check looked at an input (under `each`, once for a part), `skipped` the checks that a guard or a gate kept from it, `other` the ones
+    that read other kinds of input, and `known` holds the findings that `new` leaves out. `hide` has the name of each check in the
+    suite that hides something, and how."""
     findings: list[Finding] = field(default_factory=list)
     errors: list[tuple[str, str]] = field(default_factory=list)
     ran: int = 0
     skipped: int = 0
     other: int = 0
+    known: list[Finding] = field(default_factory=list)
     hide: tuple[tuple[str, Callable[[Sequence[str]], Sequence[str]]], ...] = ()
 
     def blocks(self, level=ENFORCE):
