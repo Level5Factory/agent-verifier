@@ -1235,8 +1235,9 @@ ELSEWHERE = [('checkout', '-q', '-b', 'wip'), *SALTY, ('push', '-q', '--no-verif
     (['refs/heads/main'], [KEEP]), (['--tags', '--no-tags'], ELSEWHERE), (['--all', '--no-all'], ELSEWHERE), ([], [('config', 'remote.shop.mirror', 'true'), *NO_TRACE, KEEP]),
     (['main:refs/heads/x'], [('config', 'remote.shop.mirror', 'no'), *NO_TRACE])])
 def test_lines_that_another_command_has_read_are_not_a_push_of_nothing(shop, push, refs, commands):
-    """It leaves none to the next one, whatever goes out."""
-    _set_up(shop, *commands)
+    """It leaves none to the next one, whatever goes out. An option of the push does not make up for them."""
+    subprocess.run(['git', '-C', shop.git('remote', 'get-url', 'shop'), 'config', 'receive.advertisePushOptions', 'true'], check=True)
+    _set_up(shop, *commands, ('config', 'push.pushOption', 'Rice'))
     hook = shop.path / '.git' / 'hooks' / 'pre-push'
     hook.write_text(hook.read_text().replace('PYTHONPATH', 'cat > /dev/null\nPYTHONPATH', 1))
     for items in (['kitchen.salt'], ['kitchen.refs']):

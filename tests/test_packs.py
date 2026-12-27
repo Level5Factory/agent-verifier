@@ -604,7 +604,7 @@ def test_what_is_too_much_to_read_is_no_pass(text, cut):
 
 def test_a_picture_or_a_broken_file_after_the_name_of_a_folder_is_named():
     pack, junk = ext.find('disclosure', folder('disclosure')).checks.__globals__, bytes(range(128, 256))
-    for data, sealed in ((b'\x89PNG' + junk, True), (b'\x1f\x8b\x08' + junk, True), (b'x\x9c' + junk, False), (b'\x89PNG' + junk[:50], False)):
+    for data, sealed in ((b'\x89PNG' + junk, True), (b'\x1f\x8b\x08' + junk, True), (b'x\x9c' + junk, False), (b'\x89PNG' + junk[:90], False)):
         assert any(t.sealed for t in pack['read_as']('files/' + _held(data))) == sealed
 
 
@@ -1026,11 +1026,12 @@ def test_half_of_a_word_is_no_word(length):
 
 def test_a_folder_with_the_name_of_an_owner_is_not_hidden():
     checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['owner:kitchen', 'Wren'], 'required': False})
-    report = compile_plan(all_(*checks))(Input('change', (Part('src/kitchen/Soup.java', 'Soup'),)))
-    report.findings += [Finding('t.x', where, 'see kitchen/recipes') for where in ('src/kitchen/Soup.java', 'src/kitchen/wren/Soup.java', 'src/kitchen/a@2x:soup.png', '//git.example/kitchen/recipes')]
-    found, unread = output.without_hidden(report, ['src/kitchen/a.png', 'src/kitchen/a@2x.png'])
-    assert [(f.where, f.why) for f in found.findings] == [(where, 'see (hidden)') for where in ('src/kitchen/Soup.java', 'src/kitchen/(hidden)/Soup.java', 'src/kitchen/a@2x:soup.png', '(hidden)')]
-    assert unread == ('src/kitchen/a.png', 'src/kitchen/a@2x.png')
+    names = ['kitchen/Soup.java', 'src/kitchen/wren/Soup.java', 'src/kitchen/a@2x:soup.png', 'src/kitchen/a.png', 'src/kitchen/a@2x.png']
+    report = compile_plan(all_(*checks))(Input('change', (Part(names[0], 'Soup'),), tree=frozenset([*names[1:3], names[4]]), unread=(names[3],)))
+    report.findings += [Finding('t.x', where, 'see kitchen/recipes') for where in (*names[:3], 'kitchen/recipes', 'git.example/kitchen/recipes', '//git.example/kitchen/recipes')]
+    found, unread = output.without_hidden(report, names[3:])
+    assert [(f.where, f.why) for f in found.findings] == [(where, 'see (hidden)') for where in (names[0], 'src/kitchen/(hidden)/Soup.java', names[2], *['(hidden)'] * 3)]
+    assert unread == (*names[3:],)
 
 
 def test_a_name_that_another_check_writes_in_its_own_way_is_hidden_too():

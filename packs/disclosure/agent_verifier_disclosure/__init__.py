@@ -130,6 +130,7 @@ def checks(s):
         raise ValueError('seen: %s matches no file' % ', '.join(idle(s['seen'])))
     private = listed()
     lists, samples = [read('settings.terms', s['terms']), *private], [x for text in s['samples'] for t in read_as(even(text)) for x in (t.text, t.one)]
+    files = set()                                       # the names of files that these checks have met
     patterns = [] if s['show'] else [replace(x, terms=some) for x in lists if (some := [y for y in x.terms if isinstance(y, Pattern)])]
 
     def called(name):
@@ -144,7 +145,7 @@ def checks(s):
 
     def hide(texts):
         """The texts with a gap for each word, or each few of them, in which there is a listed term or a key."""
-        out, names = list(texts), {n for n, x in enumerate(texts) if re.fullmatch(r'(?!//)[^\s:@/]*(?:/\S*)?', x)}          # of files, most of them
+        out, names = list(texts), {n for n, x in enumerate(texts) if x in files}
         if patterns:                                    # one can ask for the start of a line, where the word stood in what was checked
             some = list(dict.fromkeys(word for x in out for word in WORD.findall(x)))
             bad = {some[n] for n in held(some, lists=patterns)}
@@ -170,6 +171,7 @@ def checks(s):
         """What the two checks find in what goes out, but not in lines that were there before. `told` gets the secrets in
         them, and the words that a pattern fits, which no other check may quote: it can fit them there alone, as at the start of a line."""
         here, last = [x for x in lists if x.terms and x.holds(i.to)], i.surface == 'commits'
+        files.update(i.tree, i.unread, (p.name for p in i.parts if p.kind in ('file', 'data')))
         quoted = {x.which for some in patterns for x in some.terms}
         # a place that may hold every term has pictures that nobody has to look at
         level = WARN if not here and any(x.terms for x in lists) else None
