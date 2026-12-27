@@ -156,7 +156,7 @@ def test_a_fault_of_a_plan_is_reported_on_its_own_line():
     ('records', {'series': ['Loaf \\d+']}), *[('records', {'copies': [x]}) for x in ('ab', ['a'], ['a', 1])],
     ('licences', {'packages': {'soup': 5}}), ('licences', {'packages': {'soup': 'MIT AND'}}),
     *(('licences', {'packages': {'soup': x}}) for x in ({'version': '1'}, {'licence': 'MIT', 'version': 1}, {'licence': 'MIT', 'version': [1]}, {'licence': 'MIT', 'at': '1'}, {'licence': 'MIT AND'},
-        *({'licence': 'MIT', 'version': x} for x in ('>', '>=1.2rc1', '>=1.2 <2', '>=1.2,', '>=1.2,2', '>=1,<two', '>=1.2,!=1.3', '>==1', '>=2,<1', '>2,<2.0', '>=2,<2', '>2,<=2', '>=2,<3,<1', '<0', ['1', '<1,>3'], ['*', '^1.2'],
+        *({'licence': 'MIT', 'version': x} for x in ('>', '>=1.2rc1', '>=1.2 <2', '>=1.2,', '>=1.2,2', '>=1,<two', '>=v1.2', '>=1.2,!=1.3', '>==1', '>=2,<1', '>2,<2.0', '>=2,<2', '>2,<=2', '>=2,<3,<1', '<0', ['1', '<1,>3'], ['*', '^1.2'],
                                                          '!=1.3,>=1.2', '^1.2', '~1.2', '~=1.2', '==1.2', '=1.2', '1.2,<2', '1.*', '1.2 - 2', '**', '1.x', '1.X.2', 'x', '1.2||1.3', '1.2|1.3', 'v1.x', '', ' ', '1.', '1..2')))),
     *(('licences', {'packages': {x: {'licence': 'MIT', 'version': '>=1'}}}) for x in ('https://git.example/soup', 'github:home/soup', 'git@git.example:home/soup')),
     ('test-reports', {'skipped': -1}), ('test-reports', {'least': 0}),
@@ -364,7 +364,7 @@ def test_a_new_version_asks_for_its_licence_again():
         assert all(matches(x, checks[0].needs) for x in (lock.name, 'uv.lock', 'pylock.dev.toml', 'app/soup.py.lock'))
         return [f.why for f in compile_plan(*checks)(Input('change', (Part('app/pyproject.toml', '[project]\ndependencies = ["soup>=1"]'),), still=(lock,) if version else ())).findings]
     read = {'licence': 'MIT', 'version': ['1.2', '1.1']}
-    assert found(read, '1.2') == found(read, 'v1.1.0') == found({'licence': 'MIT', 'version': 'v1.2.0'}, '1.2') == []
+    assert found(read, '1.2') == found(read, 'v1.1.0') == found(read, '1.02') == found({'licence': 'MIT', 'version': 'v1.2.0'}, '1.2') == []
     assert found({'licence': 'MIT', 'version': '*'}, '7') == found({'licence': 'MIT', 'version': '*'}, None) == []
     assert found(read, '1.3') == ['soup 1.3 is in use, and its licence was read at 1.1, 1.2']
     assert found('MIT', '1.3') == ['soup 1.3 is in use, and its licence was read for no version']

@@ -76,7 +76,7 @@ ENDLESS = re.compile(r'(?<![\w.])(?:from)?\.*(?:\w+\.){1000}')       # Python it
 # soup[hot]==1.2 ; python_version > "3", or soup (==1.2)
 PIN = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*\s*(?:\[[^\]]*\]\s*)?\(?={2,3}\s*([^\s;,*()|]+)\s*(?:\)\s*)?(?:(?:;|--).*)?', re.S)
 SIGNS = {'<': operator.lt, '<=': operator.le, '>': operator.gt, '>=': operator.ge}
-BOUND = re.compile(r'\s*([<>]=?)\s*(\S+)\s*')
+BOUND = re.compile(r'\s*([<>]=?)\s*([0-9]\S*)\s*')
 FIX = 'read the licence at the package\'s own source, and add the package under [pack.licences] settings.packages'
 LOCK = 'keep a lock file, or pin the version. For a package of any version, write version = "*" beside its licence'
 PIN_IT = 'pin the version, as pip reads no lock file. For a package of any version, write version = "*" beside its licence'
@@ -263,17 +263,9 @@ def pins(path, text):
     return out
 
 
-def _short(version):
-    """A version of numbers and dots in one spelling, as Python's tools take v1.2.0 and 1.2 for the same."""
-    parts = version.removeprefix('v').split('.')
-    while len(parts) > 1 and parts[-1] == '0':
-        parts.pop()
-    return '.'.join(parts) if re.fullmatch('v?[0-9.]+', version) else version
-
-
 def _numbers(version):
-    """A version of numbers and dots as something to compare, in which 1.2 and 1.2.0 are the same. None for any other, such as
-    2.0rc1 or 1.2+hot, because each language has rules of its own for the order of those."""
+    """A version of numbers and dots as something to compare, in which 1.2 and v1.2.0 are the same, as for
+    Python's tools. None for any other, such as 2.0rc1 or 1.2+hot, because each language has rules of its own for the order of those."""
     if not re.fullmatch(r'v?[0-9]{1,999}(?:\.[0-9]{1,999})*', version):        # Python refuses to read much longer numbers
         return None
     parts = [int(x) for x in version.removeprefix('v').split('.')]
@@ -580,7 +572,7 @@ def checks(s):
 
     def aged(name, version):
         """Why the licence of a package has to be read for this version, or None."""
-        same, numbers = str if ':' in name else _short, _numbers(version)
+        same, numbers = str if ':' in name else lambda x: _numbers(x) or x, _numbers(version)
         if '*' in at[name] or same(version) in map(same, at[name]) or numbers and any(all(SIGNS[sign](numbers, x) for sign, x in bounds) for bounds in ranges[name].values()):
             return None
         read = ', '.join(sorted([*at[name], *ranges[name]]))
