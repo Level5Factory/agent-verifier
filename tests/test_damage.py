@@ -198,7 +198,7 @@ def test_a_name_that_the_pack_refuses_is_no_fault():
             raise ValueError('there is no such file')
         return [Check('kitchen.dish', lambda i: cold(s['files'], i), CHANGE)]
     out = asked(damage.misnamed, Pack('kitchen', (1, 0), checks, {'files': ['menu.md']}, [Fixture('kitchen.dish', True, MENU)]))
-    assert (out.problems, out.hints, out.skipped, out.tried) == ([], [], [], 4)
+    assert (out.problems, out.tried) == ([], 0) and out.skipped == ['a setting that names no file: kitchen.dish with the setting files']
 
 
 @pytest.mark.parametrize('question', [damage.misnamed, damage.unread, damage.slow])
@@ -490,7 +490,7 @@ def test_the_command_does_not_pass_what_was_not_tried(run, monkeypatch):
 
 def test_the_command_names_the_checks_that_no_fixture_leads_anywhere(run):
     code, lines = run('--damaged', attic=(True, HOLLOW), cellar=(True, GOOD))
-    assert code == output.FAILED and sum(x.startswith('not tried, as no fixture leads there: ') and x.endswith(': attic.dish') for x in lines) == 3
+    assert code == output.FAILED and sum(x.startswith('not tried, as no fixture leads there or the pack makes no such check then: ') and x.endswith(': attic.dish') for x in lines) == 3
 
 
 def test_the_time_for_a_pack_is_twenty_seconds_unless_somebody_says_so():

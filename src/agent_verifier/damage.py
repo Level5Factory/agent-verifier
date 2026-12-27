@@ -35,8 +35,9 @@ LEAST, ENOUGH = 0.0005, 0.05    # seconds that a run must add before its growth 
 @dataclass(slots=True)
 class Outcome:
     """`problems` must be repaired. `hints` name what is a fault in one check and right in another. `skipped` says which
-    questions no fixture leads to, and for which checks. `left` is how many of all `texts` were not tried, because the time was
-    over or the check slow already. Where `cut` says why, a check was tried with none of them."""
+    questions could not be asked, and of which checks: no fixture leads there, or the pack makes no such check with the setting
+    for it. `left` is how many of all `texts` were not tried, because the time was over or the check slow already. Where
+    `cut` says why, a check was tried with none of them."""
     problems: list[str] = field(default_factory=list)
     hints: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
@@ -58,16 +59,8 @@ def _made(pack, settings, name):
         return None
 
 
-def _refuses(pack, settings):
-    try:
-        checks_of(pack, settings)
-    except PackError:
-        return True
-    return False
-
-
 def _told(pack, out, question, asked, more=()):
-    """Name the checks that no fixture leads to a question."""
+    """Name the checks that no fixture leads to a question, or that the pack doesn't make with the setting for it."""
     names = sorted([*({f.check for f in pack.fixtures} - set(asked)), *more])
     if names:
         out.skipped.append('%s: %s' % (question, ', '.join(names)))
@@ -146,9 +139,8 @@ def misnamed(pack, out):
             continue
         before, names = {x.key() for x in compile_plan(first)(f.input).findings}, _files(f.input)
         for key, (what, other, change) in product((k for k in pack.settings if _names_one(pack, f, k, names)), ASTRAY):
-            settings = {**f.settings, key: _renamed(f.settings.get(key, pack.settings[key]), names, other)}
-            check = _made(pack, settings, f.check)
-            asked[f.check, key] += check is None and _refuses(pack, settings)       # which says it at once
+            asked[f.check, key] += 0
+            check = _made(pack, {**f.settings, key: _renamed(f.settings.get(key, pack.settings[key]), names, other)}, f.check)
             if check is None:
                 continue
             report = compile_plan(check)(change(f.input) if change else f.input)

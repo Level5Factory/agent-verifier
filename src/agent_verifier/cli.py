@@ -192,7 +192,7 @@ def _damaged(conf, names, seconds):
         for line in out.hints:
             _say('to look at: %s' % line)
         for line in out.skipped:
-            _say('not tried, as no fixture leads there: %s' % line)
+            _say('not tried, as no fixture leads there or the pack makes no such check then: %s' % line)
         if out.cut:
             _say('%s: not every check was asked about slow texts, because %s' % (name, out.cut))
         if out.left:

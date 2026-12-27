@@ -131,11 +131,11 @@ A check that is told by a setting which files to read has looked at nothing when
 | A file in which the check finds something cannot be read | something to look at, if the check says nothing about it. The run names such a file itself, so this is a fault only in a check that is about that very file |
 | A long run of one sign stands somewhere in a text, as it is now or as it was before the change. Tried are a space, a line's end, `x`, `A`, `0`, common punctuation, a few pairs such as `a.`, the other punctuation of the text itself, and one of its letters beyond a to z | a problem, if the check needs more than a second for it, or if a run of 3,000 signs adds eight times as much time as a quarter of it, and longer ones do so too. The cause is mostly a regular expression that begins again at each sign |
 
-There are many slow texts, so they stop after 20 seconds for each pack, or after what `--seconds` gives. All checks get the same share of it, and the order is the same each time. A check gets no more of them after its first problem, so try again once that is repaired. The command says how many it did not try, and which questions no fixture leads to, such as the first one for a check that no setting sends to a file, or for a setting that changes nothing in what the check finds.
+There are many slow texts, so they stop after 20 seconds for each pack, or after what `--seconds` gives. All checks get the same share of it, and the order is the same each time. A check gets no more of them after its first problem, so try again once that is repaired. The command says how many it did not try, and which questions it could not ask. No fixture leads to the first one for a check that no setting sends to a file, or for a setting that changes nothing in what the check finds. Nor can it ask that one if the pack refuses the other name, or makes no such check with it.
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | no problem. Something to look at, a question that no fixture leads to and texts that were left over change nothing here |
+| 0 | no problem. Something to look at, a question that could not be asked and texts that were left over change nothing here |
 | 1 | a problem, or a fixture that fails |
 | 3 | no problem, but a pack was asked nothing, or some check was tried with no slow text although its fixtures have some. That is so on Windows, where nothing can stop a check |
 
