@@ -22,7 +22,7 @@ import tomllib
 import warnings
 
 from agent_verifier import ENFORCE, Check, Finding, Fixture, Input, Pack, Part
-from agent_verifier.match import idle, matches
+from agent_verifier.match import idle, matches, there
 
 PERMISSIVE = ['0BSD', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'BSL-1.0', 'CC0-1.0', 'ISC', 'MIT', 'MIT-0', 'NCSA',
               'PSF-2.0', 'Python-2.0', 'Unlicense', 'Zlib']
@@ -51,6 +51,8 @@ NAME = re.compile(r'([A-Za-z0-9][A-Za-z0-9._-]*)')
 ADDRESS = re.compile(r'(?:[\w.-]+\s*(?:\[[^\]]*\]\s*)?@\s*)?((?:[\w+.-]+://|file:)\S+|[\w-]+@[^@\s/:]+:(?!//)\S+)')
 ARCHIVE = re.compile(r'\.(?:whl|zip|tgz|tar\.\w+)$')
 MODULE = re.compile(r'(?:^|[;:])[ \t]*(?:from[ \t]+([A-Za-z_]\w*)(?:\.[\w.]*)?[ \t]+import\b|import[ \t]+((?:[^\n;#\\]|\\\n)+))', re.M)
+DOT = re.compile(r'(?<![ \t\f\n])(?:[ \t\f]|\\\r?\n)*\.(?:[ \t\f]|\\\r?\n)*')        # with the blanks that Python allows around it
+ENDLESS = re.compile(r'(?<![\w.])(?:from)?\.*(?:\w+\.){1000}')       # Python itself takes time with the square of the parts of such a name
 # soup[hot]==1.2 ; python_version > "3", or soup (==1.2)
 PIN = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*\s*(?:\[[^\]]*\]\s*)?\(?={2,3}\s*([^\s;,*()|]+)\s*(?:\)\s*)?(?:(?:;|--).*)?', re.S)
 FIX = 'read the licence at the package\'s own source, and add the package under [pack.licences] settings.packages'
@@ -376,9 +378,13 @@ def homes(tree):
 
 
 def modules_of(text):
-    """The top-level modules a Python file imports, with their lines. A file that does not parse is read by lines."""
-    out = []
+    """The top-level modules a Python file imports, with their lines. A file that does not parse is read by lines, and so is
+    one with a name of a thousand parts."""
+    out, close = [], DOT.sub('.', text) if text.count('.') >= 1000 else text
     try:
+        if ENDLESS.search(close):
+            text = close
+            raise ValueError
         with warnings.catch_warnings():                 # Python would print its own about the file
             warnings.simplefilter('ignore')
             tree = ast.parse(text)
@@ -464,6 +470,8 @@ def checks(s):
                     yield Finding('licences.imports', p.name, 'the import %s: %s' % (module, why), FIX, line, about=module)
 
     def notices(i):
+        if not set(SOURCES) <= set(s['sources']) and not any(there(i, s['sources'])):       # the default is meant for every project
+            raise LookupError('no file is named %s (see [pack.licences] settings.sources)' % ' or '.join(s['sources']))
         for p in i.parts:
             if p.kind != 'file' or not matches(p.name, s['sources']) or matches(p.name, s['exclude']):
                 continue

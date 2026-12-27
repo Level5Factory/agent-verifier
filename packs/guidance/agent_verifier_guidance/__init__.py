@@ -14,7 +14,7 @@ import re
 from urllib.parse import unquote
 
 from agent_verifier import WARN, Check, Finding, Fixture, Input, Pack, Part
-from agent_verifier.match import idle, matches
+from agent_verifier.match import idle, matches, there
 
 FENCE = re.compile(r'[ \t]*(`{3,}+(?!.*`)|~{3,})(.*)')          # words after ``` that hold a ` make it code in a line of text
 # In the text, or as a definition: [words]: path. Bounded, so that a long line of signs is still read in one go.
@@ -87,8 +87,11 @@ def checks(s):
 
     def documents(i):
         """The guidance files that hold a text. LookupError when the repository has none that is named so."""
-        if not any(matches(x, s['documents']) for x in {p.name for p in i.parts if p.kind == 'file'} | i.tree | set(i.unread)):
+        if not any(there(i, s['documents'])):
             raise LookupError('no file is named %s (see [pack.guidance] settings.documents)' % ' or '.join(s['documents']))
+        return texts(i)
+
+    def texts(i):
         return [p for p in i.parts if p.kind == 'file' and p.text and matches(p.name, s['documents'])]
 
     def unread(i, rule):
@@ -124,7 +127,7 @@ def checks(s):
                                       'correct the path, or say in the same line that it is gone', n, about=x)
 
     def losses(i):
-        given = documents(i)
+        given = texts(i)
         now, whole = ' '.join(' '.join(p.text.split()) for p in given), {x for p in given for x in statements(p.text, s['shortest'])}
         yield from unread(i, 'guidance.losses')
         for p in i.parts:
@@ -138,6 +141,7 @@ def checks(s):
                     break
                 yield Finding('guidance.losses', p.name, 'this statement is gone: "%s"' % (x[:160] + '...' * (len(x) > 160)),
                               'bring it back, or name it under [pack.guidance] settings.intended')
+        documents(i)                                    # only now, so that what the last guide said is named when it is deleted
 
     def prose(i):
         yield from unread(i, 'guidance.prose')

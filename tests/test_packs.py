@@ -181,11 +181,39 @@ def test_a_check_that_is_told_nothing_to_look_for_does_not_exist():
     assert names('records') == {'records.totals'} and 'licences.notices' not in names('licences', sources=[])
 
 
-@pytest.mark.parametrize('name', ['guidance', 'records'])
-def test_a_repository_without_the_named_files_is_not_passed(name):
-    plan = compile_plan(all_(*ext.checks_of(ext.find(name, folder(name)))))
-    assert plan(Input('change', (Part('soup.py', ''),), tree=frozenset(['soup.py']))).outcome() == 'unchecked'
-    assert plan(Input('change', (Part('soup.py', ''),), tree=frozenset(['soup.py', 'AGENTS.md']))).outcome() == 'pass'
+@pytest.mark.parametrize(('name', 'settings'), [('guidance', {}), ('records', {}), ('licences', {'sources': ['*.md']})])
+def test_a_repository_without_the_named_files_is_not_passed(name, settings):
+    plan = compile_plan(all_(*ext.checks_of(ext.find(name, folder(name)), settings)))
+
+    def outcome(*tree, gone=()):
+        return plan(Input('change', (Part('soup.py', ''), *(Part(x, '', before='Rye\n') for x in gone)), tree=frozenset(['soup.py', *tree]))).outcome()
+    assert outcome() == 'unchecked' and outcome('AGENTS.md') == 'pass'
+    assert outcome('AGENTS.md', 'AGENTS.md/soup.py') == 'unchecked'         # a folder
+    assert outcome(gone=['AGENTS.md']) == 'unchecked' and outcome('AGENTS.md', gone=['CLAUDE.md']) == 'pass'
+
+
+def test_a_project_without_source_files_passes_with_the_usual_names_of_sources():
+    pack = ext.find('licences', folder('licences'))
+    for more in ([], ['**/*.vue']):
+        plan = compile_plan(all_(*ext.checks_of(pack, {'sources': [*pack.settings['sources'], *more]})))
+        assert plan(Input('change', (Part('soup.md', 'leeks'),), tree=frozenset(['soup.md']))).outcome() == 'pass'
+    plan = compile_plan(next(c for c in ext.checks_of(pack, {'sources': ['*.vue']}) if c.name == 'licences.notices'))
+    assert plan(Input('change', unread=('soup.vue',))).outcome() == 'pass'  # it is there, and the run names it
+
+
+def test_what_the_last_guide_said_is_named_when_it_is_deleted():
+    plan = compile_plan(next(c for c in ext.checks_of(ext.find('guidance', folder('guidance'))) if c.name == 'guidance.losses'))
+    report = plan(Input('change', (Part('AGENTS.md', '', before='Water the tomatoes in the morning, before the sun reaches the greenhouse.\n'),)))
+    assert [f.where for f in report.findings] == ['AGENTS.md'] and len(report.errors) == 1
+
+
+@pytest.mark.parametrize('text', ['import %s\n', 'from .%s import a\n', 'x = 1\nfrom %s import a\n'])
+def test_a_name_without_an_end_is_read_in_time(text):
+    """Python's own parser takes time with the square of its parts."""
+    names, start = ext.find('licences', folder('licences')).checks.__globals__['modules_of'], time.perf_counter()
+    for name in ('soup.' * 100_000 + 'a', 'soup' + ' .a' * 100_000, 'soup' + '\\\n. a' * 100_000, 'soup' + ' ' * 100_000 + '.a' * 2_000, 'soup.hot.a'):
+        assert [x for x, _ in names(text % name)] == ([] if '.%s' in text else ['soup'])
+    assert time.perf_counter() - start < 2
 
 
 TAG = 'SPDX-License-Identifier' + ':'
