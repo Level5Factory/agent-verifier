@@ -6,20 +6,25 @@ import os
 import re
 import subprocess
 import time
+from collections import Counter
 from dataclasses import replace
 
+from agent_verifier.edge import archives, command
 from agent_verifier.match import matches
 from agent_verifier.model import Input, Part
 
 GIT = ('git', '--no-replace-objects')     # what git was told to show in the place of an object is not what it sends
 LARGEST = 4 * 1024 * 1024               # a larger file is named as unread, not read
 SENT = 64 * 1024 * 1024                 # the same for a file that a push sends
+OUT = 4 * 1024 * 1024                   # how much may always come out of an archive, and at most 50 times its size
 HELD = 16 * 1024 * 1024                 # of such files, how much one input holds, unless one file alone is larger
+OPENED = 4 * HELD                       # signs in its texts, after which the next file goes into another input, as archives hold more than their size
 COMMITS = 5000                          # that one input holds
+DEEP = 4                                # an archive in an archive is opened so often
 SUBMODULE = '160000'                    # git's mode for one
 ENCODING = 'working-tree-encoding'      # the attribute that makes git show another text than it keeps
-POINTER = re.compile(rb'version https://git-lfs\.\w+\.com/spec/v1\n(ext-\d-\w+ sha256:[0-9a-f]{64}\n)*'
-                     rb'oid sha256:[0-9a-f]{64}\nsize \d+\n')           # what Git LFS leaves in the place of a file
+POINTER = re.compile(rb'\s*version https?://(?:(?:git-lfs|hawser)\.\w+\.com/spec/v1|git-media\.\w+/v/2)'
+                     rb'(?:\s+(?:(?:ext-\d-\S+|oid) sha256:[0-9a-f]{64}|size \d+))+\s*')         # what Git LFS leaves in the place of a file, also as an editor saved it
 MARKS = ((b'\xff\xfe\0\0', 'utf-32'), (b'\0\0\xfe\xff', 'utf-32'), (b'\xff\xfe', 'utf-16'), (b'\xfe\xff', 'utf-16'))    # at a text's start
 KINDS = ('commit', 'tag', 'tree', 'blob')   # of the objects that git keeps
 PERSON = re.compile(r'(.*?)(?: -?\d+ ([+-]\d+))?', re.S)                  # who, when and the time zone
@@ -45,6 +50,10 @@ class Empty(ValueError):
     """There is nothing to look at. A check would find nothing in it and pass, though whatever was to write it may have failed."""
 
 
+class NoPush(Empty):
+    """Git named nothing that it would push, and the destination has all that the command of the push names."""
+
+
 def _run(root, *args, stdin=None, env=()):
     try:
         return subprocess.run([*GIT, '-C', root, *args], capture_output=True, input=stdin, env={**os.environ, **NO_GRAFTS, **dict(env)})
@@ -54,7 +63,7 @@ def _run(root, *args, stdin=None, env=()):
 
 def _git(root, *args, text=True, stdin=None, env=(), strict=False):
     """What git answers. `strict` refuses an answer to which it adds a warning, such as one that it left something out."""
-    r = _run(root, *args, stdin=stdin, env=env)
+    r = _run(root, *args, stdin=stdin, env={**dict(env), **{x: '0' for x in os.environ if strict and x.startswith('GIT_TRACE')}})
     if r.returncode or strict and r.stderr:
         raise RepositoryError('git %s: %s' % (args[0], r.stderr.decode('utf-8', 'replace').strip() or 'exit status %d' % r.returncode))
     return r.stdout.decode('utf-8', 'replace') if text else r.stdout
@@ -303,13 +312,16 @@ def _rows(lines):
     """(local id, remote ref, remote id) from each line that git gives a pre-push hook. What comes before them is the local
     ref as somebody typed it, which can hold spaces."""
     rows = []
-    for line in filter(str.strip, lines):
+    for n, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
         fields = line.rstrip('\n').rsplit(' ', 3)
         if len(fields) != 4 or not all(re.fullmatch('[0-9a-f]{40,64}', x) for x in fields[1::2]):
-            raise RepositoryError('%r is not a line of a pre-push hook' % line.strip())
+            raise RepositoryError('line %d of standard input is not one of a pre-push hook' % n)       # it can name a branch that is private
         rows.append(tuple(fields[1:]))
     if not rows:
-        raise Empty('git named no ref to push: all is up to date, or git itself refuses each, as when a branch is behind')
+        raise Empty('git named no ref to push, and nothing shows that all is up to date: another command of the hook may have read the lines of git before '
+                    '(docs/PACKS.md says how to give them to both), or git itself refuses each ref, as when a branch is behind')
     return rows
 
 
@@ -392,7 +404,8 @@ def _readings(data):
     its mark says, if it has one, and also as UTF-8, byte by byte, as UTF-16 in both orders, from the first byte and from the
     second, because it can follow other text, and as UTF-32 where all of it can be that."""
     marked = next((coding for mark, coding in MARKS if data.startswith(mark)), None)
-    text, out = None if marked or b'\0' in data else _decode(data), []         # text in UTF-16 can be good UTF-8 with zeros
+    # text in UTF-16 can be good UTF-8 with zeros, and a PDF can be packed in plain letters
+    text, out = None if marked or b'\0' in data or data.startswith(b'%PDF') else _decode(data), []
     if text is not None:
         return [('file', text)]
     if marked:
@@ -405,6 +418,31 @@ def _readings(data):
     if data.count(0) * 4 >= len(data):                  # each sign has a zero there
         out += [('data', data.decode(x, 'replace')) for x in ('utf-32-le', 'utf-32-be')]
     return list(dict.fromkeys(out))
+
+
+def _all_readings(path, data, room=None, deep=DEEP, used=None):
+    """(path, kind, text) for each way to read a file, or each file in it where it is an archive that was read to its end. What that
+    says of its files comes as a plain text, as nothing in it was left out. No two files have one path: `used` holds those that are taken."""
+    room, used = room or archives.Room(min(SENT, max(OUT, 50 * len(data)))), used if used is not None else {path}
+    opened = archives.inside(data, room) if deep else None
+    if opened is None:
+        read = _readings(data)
+        yield from ((path, kind, text) for kind, text in read)
+        if read[0][0] == 'file' and len(read) == 1:
+            return
+        more = archives.pieces(data, room)
+        yield from [(path, 'data', more.decode('utf-8', LOOSE))] if more else ()
+        return
+    yield path, 'file', opened[0].decode('utf-8', LOOSE)
+    yield from ((path, 'data', text) for _, text in (_readings(opened[1]) if opened[1] else ()))
+    times = Counter()
+    for name, inner in opened[2]:                       # a name can come twice, and each file counts by itself
+        name = whole = '%s/%s' % (path, _shown(name))
+        while whole in used:
+            times[name] += 1
+            whole = '%s (%d)' % (name, times[name] + 1)
+        used.add(whole)
+        yield from _all_readings(whole, inner, room, deep - 1, used)
 
 
 def _groups(changed, sizes, seen):
@@ -436,6 +474,10 @@ def _sent(root, refs, there, to, event):
             parts.extend(told)
             unread.extend(['%s %s' % (kind, at[:9])] if odd else [])
 
+    def made(tree, piece):
+        return Input('commits', tuple(parts), event=event, source=root, to=to, time_ns=time.time_ns(), tree=tree,
+                     unread=tuple(dict.fromkeys(unread)), piece=piece)
+
     while level:
         about = _about(root, level)
         if set(level) - set(about):
@@ -446,7 +488,7 @@ def _sent(root, refs, there, to, event):
         heads('tag', tags)
         level = [data.split(None, 2)[1].decode() for data in tags.values()]      # object ID
     commits = _git(root, 'rev-list', '--stdin', stdin=_lines([*starts, *('^' + at for at in there)])).split() if starts else []
-    batches, seen = [commits[n:n + COMMITS] for n in range(0, len(commits) or 1, COMMITS)], set()
+    batches, seen, cut = [commits[n:n + COMMITS] for n in range(0, len(commits) or 1, COMMITS)], set(), False
     for some in batches:
         heads('commit', _objects(root, some))
         changed = list(_changed(root, some))
@@ -454,15 +496,23 @@ def _sent(root, refs, there, to, event):
         groups = list(_groups(changed, sizes, seen))
         for group in groups:
             data = _objects(root, sorted({x for _, _, new, old in group for x in (new, *(old or ())) if x and sizes[x] <= SENT}))
+            held, tree = 0, frozenset(path for _, path, _, _ in group)
             for commit, path, new, old in group:
+                if held > OPENED:
+                    cut, held = True, 0
+                    yield made(tree, True)
+                    parts, unread = [], []
                 if new and (new not in data or POINTER.fullmatch(data[new])):
                     unread.append(path)
                     continue
-                before = None if old is None else '\n'.join(text for x in old if x in data for _, text in _readings(data[x]))
-                parts += [Part(path, text, kind, before, commit) for kind, text in (_readings(data[new]) if new else [('file', '')])]
-            yield Input('commits', tuple(parts), event=event, source=root, to=to, time_ns=time.time_ns(),
-                        tree=frozenset(path for _, path, _, _ in group), unread=tuple(dict.fromkeys(unread)),
-                        piece=len(batches) > 1 or len(groups) > 1)
+                was = [x for at in old or () if at in data for x in _all_readings(path, data[at])]
+                before, names = None if old is None else '\n'.join(text for _, _, text in was), {path, *(name for name, _, _ in was)}
+                more = [Part(name, text, kind, before, commit) for name, kind, text in (_all_readings(path, data[new]) if new else [(path, 'file', '')])]
+                # a file that is new in an archive has a new name, though its text can have been there under another one
+                kinds = {p.name: p.kind for p in sorted(more, key=lambda p: p.kind == 'file')}
+                more += [Part(name, '', kind, None, commit) for name, kind in kinds.items() if old is not None and name not in names]
+                parts, held = parts + more, held + len(before or '') + sum(len(p.text) for p in more)
+            yield made(tree, cut or len(batches) > 1 or len(groups) > 1)
             parts, unread = [], []
 
 
@@ -482,6 +532,87 @@ def commits(root, lines, to, event='', remote='', theirs=None):
         yield from _sent(root, refs, sorted(here), shown, event)
     else:
         yield from _sent(root, refs, (), shown, event)
+
+
+def _set(root, key):
+    """The values of a setting of git, the last of which counts where there can be only one."""
+    with contextlib.suppress(RepositoryError):          # git ends with 1 where nothing is set
+        return _git(root, 'config', '--get-all', key).splitlines()
+    return []
+
+
+def _on(root, key):
+    """Whether a setting of git is on, whatever word says so."""
+    with contextlib.suppress(RepositoryError):
+        return _git(root, 'config', '--type=bool', '--get', key).strip() == 'true'
+    return False
+
+
+def _refs(root):
+    """[(name, id)] for each branch, tag, note and the like of this clone."""
+    try:
+        rows = _git(root, 'for-each-ref', '--format=%(refname) %(objectname)', text=False, strict=True).decode('utf-8', LOOSE).split('\n')
+    except RepositoryError as e:                        # what git says can hold a name that nobody may see
+        raise RepositoryError('git cannot read each branch and tag here: git for-each-ref says which') from e
+    return [(name, at) for name, _, at in (row.partition(' ') for row in rows if row)]
+
+
+def up_to_date(root, to, remote):
+    """Whether the address `to` has all that goes out with the `git push` under which this program runs, so that git had nothing to tell
+    its hook. False also where the command shows something else, or where nobody knows what it means."""
+    asked = command.push()
+    if asked is None:
+        return False
+    here, there, set_up = _refs(root), {name: at for at, name in _destination(root, to, remote) if name != 'HEAD'}, _set(root, 'remote.%s.push' % remote)
+    wide = {*asked.modes, *(mode for mode, key in (('--mirror', 'remote.%s.mirror' % remote), ('--follow-tags', 'push.followTags')) if _on(root, key))}
+    if set_up or _how(root) in ('upstream', 'tracking'):        # git can send a ref to another name than the one that the command gives it
+        if '--mirror' in wide or any(':' not in ref for ref in asked.refs):
+            return False
+    if '--mirror' in wide:                              # it takes away what this clone lacks
+        return not asked.refs and dict(here) == {name: at for name, at in there.items() if not name.endswith('^{}')}
+    if wide & {'--prune', '--delete'}:
+        return False
+    all_of = {'--all': 'refs/heads/', '--branches': 'refs/heads/', '--tags': 'refs/tags/', '--follow-tags': 'refs/tags/'}
+    if any(there.get(name) != at for mode in wide for name, at in here if name.startswith(all_of[mode])):
+        return False
+    if asked.refs or not wide - {'--follow-tags'}:
+        refs = asked.refs or set_up or _usual(root)
+        return bool(refs) and all(_is_there(root, ref.removeprefix('+'), here, there) for ref in refs)
+    return True
+
+
+def _how(root):
+    return (_set(root, 'push.default') or ['simple'])[-1]
+
+
+def _usual(root):
+    """The refs that `git push` sends where the command and the settings of the remote name none."""
+    how = _how(root)
+    branch = _run(root, 'symbolic-ref', '-q', 'HEAD').stdout.decode('utf-8', LOOSE).rstrip('\n')
+    if how == 'matching':
+        return [':']
+    if how in ('upstream', 'tracking') and branch:
+        return ['%s:%s' % (branch, x) for x in _set(root, 'branch.%s.merge' % branch.removeprefix('refs/heads/'))[-1:]]
+    return [branch] * (how in ('simple', 'current') and bool(branch))
+
+
+def _is_there(root, ref, here, there):
+    """Whether the destination has just what one ref of a push sends, as it was typed: ours, ours:theirs, or a pattern for many."""
+    ours, colon, name = ref.partition(':')
+    if ref == ':':                                      # each branch that is at both ends
+        return all(there.get(x, at) == at for x, at in here if x.startswith('refs/heads/'))
+    if not ours or colon and not name or ref.startswith('^'):
+        return False
+    if '*' in ref:
+        start, _, end = ours.partition('*')
+        some = [(x[len(start):len(x) - len(end)], at) for x, at in here if len(x) >= len(start + end) and x.startswith(start) and x.endswith(end)]
+        return (name or ours).count('*') == 1 and all(there.get((name or ours).replace('*', x)) == at for x, at in some)
+    at = _run(root, 'rev-parse', '-q', '--verify', '--end-of-options', ours).stdout.decode().strip()
+    if not name:                                        # its full name here, or none for a commit
+        name = _run(root, 'rev-parse', '--symbolic-full-name', ours).stdout.decode('utf-8', LOOSE).strip()
+        return name.startswith('refs/') and bool(at) and there.get(name) == at
+    some = [name] if name.startswith('refs/') else [x for x in (name, 'refs/' + name, 'refs/tags/' + name, 'refs/heads/' + name) if x in there]
+    return bool(at and some) and all(there.get(x) == at for x in some)
 
 
 def _destination(root, to, remote):
@@ -509,8 +640,7 @@ def history(root, event='', notes=()):
     looks at are left out."""
     if _git(root, 'rev-parse', '--is-shallow-repository').strip() != 'false':
         raise RepositoryError('this clone lacks older commits: get them with git fetch --unshallow')
-    rows = _git(root, 'for-each-ref', '--format=%(refname) %(objectname)', text=False, strict=True).decode('utf-8', LOOSE)
-    refs = [(name, at) for name, _, at in (row.partition(' ') for row in rows.split('\n') if row) if name not in {NOTES + x for x in notes}]
+    refs = [(name, at) for name, at in _refs(root) if name not in {NOTES + x for x in notes}]
     with contextlib.suppress(RepositoryError):          # there is none before the first commit
         refs.append(('', _git(root, 'rev-parse', '-q', '--verify', 'HEAD').strip()))        # a place, and no name to look at
     if not refs:

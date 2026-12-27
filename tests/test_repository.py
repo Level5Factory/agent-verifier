@@ -1,18 +1,27 @@
 """The edge, against real git repositories, and the command from end to end."""
+import bz2
 import contextlib
+import gzip
 import io
 import json
+import lzma
 import os
 import re
 import stat
+import struct
 import subprocess
 import sys
+import tarfile
+import time
+import zipfile
+import zlib
+from dataclasses import replace
 
 import pytest
 
 from agent_verifier import Check, Finding, cli, compose, config
 from agent_verifier import when as when_
-from agent_verifier.edge import repository
+from agent_verifier.edge import archives, command, repository
 
 ZERO, GONE = '0' * 40, 'ab' * 20
 
@@ -301,8 +310,12 @@ def test_a_commit_cannot_hide_its_message(repo):
     assert [p.text.strip() for p in repository.change(str(repo.path)).parts if p.kind == 'commit'].count('Leek') == 1
 
 
-def test_a_file_that_git_lfs_keeps_is_named(repo):
-    repo.write('soup.md', 'version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize 5\n' % ('ab' * 32))
+@pytest.mark.parametrize('form', ['%s', '%s\n', '\n%s', 'hawser'])
+@pytest.mark.parametrize('end', ['\n', '\r\n'])
+def test_a_file_that_git_lfs_keeps_is_named(repo, form, end):
+    """Also where an editor saved the pointer: git-lfs takes it all the same, and sends the file."""
+    text = 'version https://git-lfs.github.com/spec/v1\next-0-case-turn sha256:%s\noid sha256:%s\nsize 5' % ('cd' * 32, 'ab' * 32)
+    repo.write('soup.md', (form % text if '%' in form else text.replace('git-lfs', form)).replace('\n', end))
     assert repository.change(str(repo.path)).unread == ('soup.md',)
 
 
@@ -435,7 +448,6 @@ def test_an_empty_input_is_not_a_pass(run, repo, tmp_path):
     repo.git('checkout', '-q', 'main')
     for args, why in ((('--message', '-'), 'the text from standard input is empty'),
                       (('--message', subject, '-'), 'the text from standard input is empty'),
-                      (('--push',), 'git named no ref to push'),
                       ((), 'the branch main adds no file and no commit to main')):
         for stdin in ('', ' \n'):
             code, out = run('run', 'x', *args, stdin=stdin)
@@ -761,6 +773,509 @@ def test_a_tag_that_leads_to_no_commit_does_not_pass_for_read(shop):
         list(repository.history(str(shop.path)))
 
 
+def _overlapping(count):
+    """A zip that lists its one file many times, each time under another name."""
+    data = _packed('zip', MENU)
+    at, end = data.index(b'PK\1\2'), data.index(b'PK\5\6')
+    last = bytearray(data[end:])
+    last[8:16] = struct.pack('<HHL', count, count, count * (end - at))
+    return data[:at] + b''.join(data[at:end].replace(b'menu.md', b'm%06d' % n) for n in range(count)) + last
+
+
+def _packed(kind, *files):
+    """An archive of these files, as (name, bytes)."""
+    out = io.BytesIO()
+    if kind == 'zip':
+        with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+            z.comment = b'Menus'
+            for name, data in files:
+                z.writestr(name, data)
+        return out.getvalue()
+    with tarfile.open(fileobj=out, mode='w') as t:
+        for name, data in files:
+            about = tarfile.TarInfo(name)
+            about.size, about.uname = len(data), 'cook'
+            t.addfile(about, io.BytesIO(data))
+    return out.getvalue()
+
+
+MENU = ('menu.md', b'Leek soup')
+
+
+@pytest.mark.parametrize(('name', 'data', 'inside'), [
+    ('a.zip', _packed('zip', MENU), {'a.zip/menu.md': 'Leek soup'}), ('a.tar', _packed('tar', MENU), {'a.tar/menu.md': 'Leek soup'}),
+    *(('a.tar.x', pack(_packed('tar', MENU)), {'a.tar.x/content/menu.md': 'Leek soup'}) for pack in (gzip.compress, bz2.compress, lzma.compress)),
+    *(('a.gz', pack(b'Leek ') + pack(b'soup') + bytes(4), {'a.gz/content': 'Leek soup'}) for pack in (gzip.compress, bz2.compress, lzma.compress)),
+    ('a.zip', _packed('zip', ('b/', b'Salt'), ('c/', b''), MENU), {'a.zip/b/': 'Salt', 'a.zip/menu.md': 'Leek soup'}),
+    ('a.zip', _packed('zip', ('b.zip', _packed('zip', MENU))), {'a.zip/b.zip/menu.md': 'Leek soup'})])
+def test_an_archive_is_opened(shop, name, data, inside):
+    commits = []
+    for some in (data, _packed('zip', MENU, ('salt.md', b'Salt'))):
+        shop.write(name, some)
+        commits.append(shop.commit('Add'))
+    parts = [p for i in sent(shop, MAIN) for p in i.parts if p.kind == 'file']
+    first, later = ({p.name: p for p in reversed(parts) if p.commit == at} for at in commits)
+    assert name in first and {k: (first[k].text, first[k].before) for k in inside} == {k: (text, None) for k, text in inside.items()}
+    assert later[name + '/salt.md'].text == 'Salt' and 'Leek soup' in later[name + '/menu.md'].before and later[name].text == 'Menus\nmenu.md\nsalt.md'
+    names = {p.name for p in parts if p.commit == commits[1] and p.before is None}      # what is new in it is a new name too
+    assert names == {name + '/salt.md', name + '/menu.md'} - set(inside)
+    shop.write(name, _packed('zip', ('logo.png', b'\x89PNG' + bytes(range(256))), ('b.zip', _packed('zip', MENU))))
+    at = shop.commit('Add')
+    assert {(p.name, p.kind) for i in sent(shop, MAIN) for p in i.parts if p.commit == at and not p.text and p.before is None} == {
+        (name + '/logo.png', 'data'), (name + '/b.zip', 'file'), (name + '/b.zip/menu.md', 'file')}
+
+
+def _taken_out():
+    """An archive that no longer lists its first file, though the file is still in it."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as z:
+        z.writestr('salt.md', b'Salt')
+        z.writestr(*MENU)
+        del z.filelist[0]
+    return out.getvalue()
+
+
+JUNK = b'\x89PNG' + bytes(range(1, 256))
+MORE = struct.pack('<2H', 0xcafe, len(JUNK)) + JUNK       # what a program keeps of a file in a zip
+
+
+def _noted(note=b'', **about):
+    """A zip that says more of itself and of its file."""
+    out, info = io.BytesIO(), zipfile.ZipInfo('menu.md')
+    with zipfile.ZipFile(out, 'w') as z:
+        for name, value in about.items():
+            setattr(info, name, value)
+        z.writestr(info, b'Leek soup')
+        z.comment = note
+    return out.getvalue()
+
+
+def _headed(flags, head):
+    """A file of gzip with this between its first bytes and what it holds."""
+    return b'\x1f\x8b\x08' + bytes([flags]) + bytes(6) + head + gzip.compress(b'Leek soup')[10:]
+
+
+def _pax(more):
+    """A tar with this after the records of the header that comes before its file."""
+    records = b'16 comment=soup\n' + more
+    head = tarfile.TarInfo('x')
+    head.type, head.size = b'x', len(records)
+    return head.tobuf() + records + bytes(-len(records) % 512) + _packed('tar', MENU)
+
+
+def _sparse():
+    about = tarfile.TarInfo('menu.md')
+    about.type = tarfile.GNUTYPE_SPARSE
+    return about.tobuf(tarfile.GNU_FORMAT) + bytes(1024)
+
+
+# where an archive can keep something that is in none of its files, each with a place for a few words
+PLACES = [_noted(JUNK), _noted(comment=JUNK), _noted(extra=MORE), _noted(extra=MORE).replace(MORE, bytes(len(MORE)), 1), _headed(4, MORE[2:]), _headed(8, JUNK + b'\0'),
+          _headed(16, JUNK + b'\0'), _pax(b'\0' + JUNK), _packed('tar', MENU).replace(b'soup\0\0', b'soup\0x'), _sparse()]
+
+
+@pytest.mark.parametrize('data', [
+    _taken_out(), _packed('zip', MENU) * 2, _packed('zip', MENU) + b'Salt', b'Salt' + _packed('zip', MENU), *PLACES, _packed('tar', MENU) * 2, _packed('tar', MENU).replace(b'menu.md', b'menu.mx'),
+    *(pack(b'Leek soup') + b'Salt' for pack in (gzip.compress, bz2.compress, lzma.compress)), bz2.compress(b'Leek soup')[:-9], lzma.compress(b'Leek soup')[:-9],
+    _packed('zip', MENU)[:-9], gzip.compress(b'Leek soup')[:-9], _packed('zip', ('a', bytes(40_000))), gzip.compress(bytes(40_000)), b'PK\3\4\0', b'\x1f\x8b\0',
+    re.sub(b'(PK\1\2.{4}).', b'\\1\1', _packed('zip', ('b', b'x')), flags=re.S)])
+def test_an_archive_that_cannot_be_read_to_its_end_is_no_plain_file(shop, monkeypatch, data):
+    monkeypatch.setattr(repository, 'SENT', 30_000)
+    shop.write('a.x', data)
+    shop.commit('Add')
+    assert {p.kind for i in sent(shop, MAIN) for p in i.parts if p.name.startswith('a.x')} == {'data'}
+
+
+def test_two_files_of_one_name_in_an_archive_count_each(shop):
+    shop.write('a.tar', _packed('tar', ('logo', b'\0\xff'), ('logo', b'Leek')))
+    shop.write('b.pdf', b'%PDF-1.4 in plain letters')
+    shop.commit('Add')
+    assert {(p.name, p.kind) for i in sent(shop, MAIN) for p in i.parts if p.name[0] in 'ab' and p.kind in ('file', 'data')} == {
+        ('a.tar', 'file'), ('a.tar/logo', 'data'), ('a.tar/logo (2)', 'file'), ('b.pdf', 'data')}
+
+
+@pytest.mark.parametrize(('names', 'paths'), [
+    (('logo', 'logo', 'logo (2)'), ('logo', 'logo (2)', 'logo (2) (2)')), (('logo (2)', 'logo', 'logo'), ('logo (2)', 'logo', 'logo (3)')), (('b', 'b', 'b'), ('b', 'b (2)', 'b (3)')),
+    (('b.tar', 'b.tar/x'), ('b.tar', 'b.tar/x', 'b.tar/x (2)')), (('b.tar/x', 'b.tar'), ('b.tar/x', 'b.tar', 'b.tar/x (2)'))])
+def test_no_two_files_have_one_path(names, paths):
+    data = _packed('tar', *((name, _packed('tar', ('x', b'\0\xff')) if name == 'b.tar' else b'\0\xfe') for name in names))
+    assert list(dict.fromkeys(path for path, _, _ in repository._all_readings('a', data))) == ['a', *('a/' + x for x in paths)]
+
+
+def _lies(name, more=b'', size=None, crc=None, method=8):
+    """A zip whose one file holds more than it lists, or something else."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as z:
+        about = zipfile.ZipInfo(name)
+        about.compress_type = method
+        z.writestr(about, b'Leek')
+        packed, info = out.getvalue()[30 + len(name):], z.filelist[0]
+        out.write(more)
+        z.start_dir = out.tell()
+        info.compress_size = len(packed) + len(more)
+        info.file_size, info.CRC = info.file_size if size is None else size, info.CRC if crc is None else crc
+    return out.getvalue()
+
+
+@pytest.mark.parametrize('method', [0, 8, 12])
+@pytest.mark.parametrize('name', ['menu.md', 'menu/'])
+def test_a_zip_that_holds_more_than_it_lists_is_no_plain_file(name, method):
+    def kinds(data):
+        return {kind for path, kind, _ in repository._all_readings('a', data) if path == 'a'}
+    assert kinds(_lies(name, method=method)) == {'file'}
+    assert kinds(_lies(name, method=14)) == {'data'}    # nothing here can tell where such a file ends
+    for lie in ({'more': b'Salt'}, {'size': 0}, {'size': 3}, {'crc': 7}, {'more': b'Salt', 'size': 0}):
+        assert kinds(_lies(name, method=method, **lie)) == {'data'}, lie
+    two = _packed('zip', ('salt.md', b'Salt'), (name, b'Leek'))
+    assert kinds(two) == {'file'} and kinds(two[:9] + two[9:].replace(b'PK\3\4', b'PK\3\5')) == {'data'}      # it lists a file where none starts
+    for other in (b'milk.md', b'sal\0.md'):              # one name before the file, and another in the list of them
+        assert kinds(two.replace(b'salt.md', other, 1)) == {'data'}
+    assert kinds(two.replace(b'salt.md', b'sal\0.md')) == {'data'}
+
+
+def test_nothing_says_what_an_archive_or_a_line_of_a_hook_holds(shop, recwarn):
+    data = _packed('zip', ('salt.md', b'Salt'))
+    at, end = data.index(b'PK\1\2'), data.index(b'PK\5\6')
+    entry, last = data[at:end], bytearray(data[end:])
+    last[8:12], last[12:16] = b'\2\0\2\0', (2 * len(entry)).to_bytes(4, 'little')       # it lists its file twice
+    archives.inside(data[:at] + 2 * entry + bytes(last), archives.Room(99))
+    assert not recwarn.list
+    with pytest.raises(repository.RepositoryError, match='line 2 of standard input') as e:
+        repository.push(str(shop.path), ['', 'refs/heads/salt x y'])
+    assert 'salt' not in str(e.value)
+
+
+def test_a_small_archive_does_not_hold_up_a_push():
+    """One that lists a file very often, and one whose first header counts for each file."""
+    start = time.perf_counter()
+    assert archives.inside(_overlapping(9_000), archives.Room(repository.SENT)) is None
+    head, note = tarfile.TarInfo('g'), b'100012 comment=%s\n' % (b'soup ' * 19_999 + b's')
+    head.type, head.size = b'g', len(note)
+    data = head.tobuf() + note + bytes(-len(note) % 512) + _packed('tar', *(('%d.md' % n, b'') for n in range(5_000)))
+    assert len(archives.inside(data, archives.Room(9))[0]) < 2 * len(data)
+    head.size, note = 5_012, b'5012 uname=%s\n' % (b's' * 5_000)
+    assert archives.inside(head.tobuf() + note + bytes(-len(note) % 512) + _packed('tar', MENU), archives.Room(99)) is None         # each file has that name
+    assert time.perf_counter() - start < 5
+
+
+@pytest.mark.parametrize(('code', 'name'), [('utf-8', 'menu.md'), ('utf-8', 'm\xe9nu.md'), ('latin-1', None), ('cp866', None)])
+def test_a_name_in_an_unknown_code_is_not_taken_for_read(code, name):
+    """No tool says there which code it is, and a word in another one would not be found."""
+    raw = name.encode() if name else {'latin-1': 'm\xe9nu.md', 'cp866': '\u0449\u0438.md'}[code].encode(code)
+    data = _packed('zip', ('x' * len(raw), b'Leek')).replace(b'x' * len(raw), raw)
+    opened = archives.inside(data, archives.Room(99))
+    assert opened == (b'Menus\n' + raw, b'', [(name, b'Leek')]) if name else opened is None
+    head = tarfile.TarInfo('x')
+    head.size = 4
+    data = head.tobuf(tarfile.GNU_FORMAT, 'ascii')
+    data = raw + data[len(raw):148] + b' ' * 8 + data[156:]
+    data = data[:148] + b'%06o\0 ' % sum(data) + data[156:] + b'Leek'.ljust(1536, b'\0')
+    opened = archives.inside(data, archives.Room(99))
+    assert opened[2] == [(name, b'Leek')] if name else opened is None
+
+
+@pytest.mark.parametrize(('code', 'known'), [('utf-8', True), ('cp1251', False), ('koi8-r', False)])
+def test_the_name_in_a_gzip_and_the_comment_of_a_zip_are_read_or_nobody_could(code, known):
+    raw = '\u0421\u0438\u043d\u044f\u044f \u0426\u0430\u043f\u043b\u044f.txt'.encode(code)
+    head, out, inner = b'\x1f\x8b\x08\x08\0\0\0\0\0\x03', io.BytesIO(), io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as z:
+        z.writestr('a.txt', b'Leek')
+        z.comment = raw
+    with zipfile.ZipFile(inner, 'w') as z:
+        z.writestr('a.txt', b'Leek')
+        z.filelist[0].comment = raw
+    for data in (head + raw + b'\0' + gzip.compress(b'Leek', mtime=0)[10:], out.getvalue(), inner.getvalue()):
+        opened = archives.inside(data, archives.Room(99))
+        assert (opened is not None and raw in opened[0] and opened[2][0][1] == b'Leek') is known
+
+
+def test_an_opened_archive_is_read_once():
+    """Its files come one by one, so the whole of it does not come once more in each code that it could be in."""
+    data = gzip.compress(_packed('tar', *(('%d.md' % n, b'Leek %d' % n) for n in range(50))))
+    read = list(repository._all_readings('a.tgz', data))
+    assert {kind for _, kind, _ in read} == {'file'} and all(sum('Leek %d' % n in text for _, _, text in read) == 1 for n in range(40, 50))
+
+
+@pytest.mark.parametrize('kind', ['zip', 'tar'])
+def test_an_archive_of_too_many_files_is_no_plain_file(monkeypatch, kind):
+    monkeypatch.setattr(archives, 'MANY', 2)
+    few, many = (archives.inside(_packed(kind, *((str(n), b'') for n in range(size))), archives.Room(9)) for size in (2, 20))
+    assert [name for name, _ in few[2]] == ['0', '1'] and many is None
+
+
+def test_an_archive_is_not_opened_for_ever(shop):
+    data = b'Leek'
+    for n in range(7):
+        data = _packed('zip', ('%d.zip' % n, data))
+    shop.write('a.zip', data)
+    shop.commit('Add')
+    parts = [p for i in sent(shop, MAIN) for p in i.parts if p.name.startswith('a.zip')]
+    assert {p.name for p in parts} - {p.name for p in parts if p.kind == 'file'} == {'a.zip/6.zip/5.zip/4.zip/3.zip'}
+
+
+def test_a_note_in_a_picture_is_read(shop):
+    shop.write('pie.png', b'\x89PNG\0\xff' + b'zTXtAuthor\0\0' + zlib.compress(b'A Cook') + b'\0x\x9cIDAT' + zlib.compress(b'Leek') + b'\xff')
+    shop.commit('Add')
+    assert any('A Cook\nLeek\n' in p.text for i in sent(shop, MAIN) for p in i.parts if p.kind == 'data')
+
+
+def test_what_only_starts_like_a_piece_costs_little():
+    """Each of these is a start, and a piece of no length goes on for as long as there is something."""
+    start, empty = time.perf_counter(), b'\0\0\0\xff\xff'
+    for data in (b'x\x9c' * 4_000_000, (b'x\x9c' + empty * 20_000) * 40, b'x\x9c' + empty * 1_000_000 + zlib.compress(b'Leek')):
+        archives.pieces(data, archives.Room(repository.SENT))
+    assert time.perf_counter() - start < 10
+    long = b'\xff\xffx\x9c\0' + struct.pack('<HH', 60_000, 5_535)       # each breaks only after 60,000 bytes
+    for n, found in ((5_000, True), (60_000, False)):
+        data = b'x\x9c ' * (n if found else 0) + long * (0 if found else n) + bytes(60_000) + b'\xff' * 9 + zlib.compress(b'Leek')
+        assert (b'Leek' in archives.pieces(data, archives.Room(1_000_000))) == found
+    assert time.perf_counter() - start < 10
+
+
+def test_a_small_file_that_holds_much_costs_little(shop):
+    start = time.perf_counter()
+    for data in (gzip.compress(bytes(300_000_000)), zlib.compress(bytes(300_000_000)) * 9, zlib.compress(b'x') * 200_000, gzip.compress(b'x') * 200_000, bz2.compress(b'x') * 100_000):
+        assert sum(len(text) for _, _, text in repository._all_readings('a', b'\0' + data if data[:1] == b'x' else data)) < 2.5 * repository.SENT
+    assert time.perf_counter() - start < 20
+
+
+def test_what_a_packed_file_says_of_itself(monkeypatch):
+    out = io.BytesIO()
+    with gzip.GzipFile('leek.md', 'wb', fileobj=out) as f:
+        f.write(b'Soup')
+    assert archives.inside(out.getvalue(), archives.Room(9)) == (b'leek.md', b'', [('content', b'Soup')])
+    monkeypatch.setattr(archives, 'MANY', 3)
+    assert archives.inside(gzip.compress(b'x') * 3, archives.Room(9))[2] == [('content', b'xxx')] and archives.inside(gzip.compress(b'x') * 4, archives.Room(9)) is None
+    odd = tarfile.TarInfo('salt.md')
+    for kind, known in ((tarfile.DIRTYPE, True), (tarfile.SYMTYPE, True), (b'Z', False)):
+        odd.type = kind
+        data = _packed('tar', MENU)
+        data = data[:1024] + odd.tobuf() + data[1024:]
+        opened = archives.inside(data, archives.Room(99))
+        assert opened and {b'menu.md', b'cook', b'salt.md'} < {*opened[0].split(b'\n')} and opened[2] == [('menu.md', b'Leek soup')] if known else opened is None
+
+
+class Pipe(io.BytesIO):
+    """What cannot go back, so that a zip has the sums of a file after it."""
+    def seekable(self):
+        return False
+
+    def tell(self):
+        raise OSError
+
+
+def test_a_few_words_beside_the_files_of_an_archive_are_read():
+    for data in (_noted(b'For the cook'), _noted(comment=b'For the cook'), _noted(extra=struct.pack('<2H', 7, 12) + b'For the cook'), _headed(4, b'\x0c\0For the cook'),
+                 _headed(8, b'For the cook\0'), _headed(16, b'For the cook\0'), _headed(28, b'\x04\0soup' + b'menu.md\0For the cook\0'), _pax(b'21 menu=For the cook\n')):
+        about, _, files = archives.inside(data, archives.Room(99))
+        assert b'For the cook' in about and [x for _, x in files] == [b'Leek soup']
+    out = Pipe()
+    with zipfile.ZipFile(out, 'w') as z:
+        z.writestr(*MENU)
+        z.writestr('salt.md', b'Salt')
+    assert archives.inside(out.getvalue(), archives.Room(99))[2] == [MENU, ('salt.md', b'Salt')]
+    assert archives.inside(out.getvalue().replace(b'PK\7\x08', b'PK\7\x07', 1), archives.Room(99)) is None       # these are no sums
+
+
+def test_what_an_archive_says_in_another_code_is_read_in_each_way():
+    """A tar can keep the comment that somebody gave to a file, in the form of the system that it comes from."""
+    words = '\u0421\u0438\u043d\u044f\u044f \u0426\u0430\u043f\u043b\u044f'
+    for raw, word in ((words.encode('utf-16-le'), words), (words.encode('utf-16-be'), words), ('Osprey'.encode('utf-16-le'), 'Osprey'), (b'bplist00Vosprey\x08\x0f', 'osprey')):
+        text = b' SCHILY.xattr.note=%s\n' % raw
+        size = next(n for n in range(len(text), len(text) + 9) if n == len(str(n)) + len(text))
+        for data in (_noted(comment=raw), _pax(b'%d%s' % (size, text))):
+            read = list(repository._all_readings('a', data))
+            assert any(kind == 'data' and word in text for _, kind, text in read) and ('a', 'file') in {x[:2] for x in read}
+    assert {kind for _, kind, _ in repository._all_readings('a', _packed('tar', MENU))} == {'file'}
+
+
+def test_a_zip_has_no_room_between_its_records():
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as z, z.open('menu.md', 'w', force_zip64=True) as f:
+        f.write(b'Leek')
+    data = out.getvalue()
+    end, room = len(data) - 22, archives.Room(999)
+    count, size, start = struct.unpack('<H2L', data[end + 10:end + 20])
+
+    def large(note):
+        """The same with the records of a large archive, whose first one can hold a note."""
+        return (data[:end] + struct.pack('<4sQ2H2L4Q', b'PK\6\6', 44 + len(note), 45, 45, 0, 0, count, count, size, start) + note
+                + struct.pack('<4sLQL', b'PK\6\7', 0, end, 1) + struct.pack('<4s4H2LH', b'PK\5\6', 0, 0, 65535, 65535, 2**32 - 1, 2**32 - 1, 0))
+    assert archives.inside(data, room)[2] == archives.inside(large(b''), room)[2] == [('menu.md', b'Leek')]
+    assert archives.inside(large(b'For the cook'), room) is None
+    plain = _packed('zip', MENU)
+    assert archives.inside(plain, room) and archives.inside(plain[:14] + b'For the cook' + plain[26:], room) is None      # in the place of its sizes
+
+
+def test_an_archive_after_one_that_holds_too_much_is_not_opened():
+    room = archives.Room(50)
+    assert archives.inside(_packed('zip', ('a', bytes(99))), room) is None and room.left < 0
+    for kind in ('zip', 'tar'):
+        assert archives.inside(_packed(kind, MENU), room) is None
+    for pack in (gzip.compress, bz2.compress, lzma.compress):
+        assert archives.inside(pack(b'x'), room) is None
+
+
+def test_a_file_of_many_parts_is_read_whole():
+    for pack in (gzip.compress, bz2.compress, lzma.compress):
+        parts = [b'Leek %d\n' % n * (n * n * 40) for n in range(9)]
+        assert archives.inside(b''.join(pack(x) + bytes(4 * n) for n, x in enumerate(parts)), archives.Room(9_000_000)) == (b'', b'', [('content', b''.join(parts))])
+
+
+def test_what_comes_out_of_archives_is_not_held_at_once(shop, monkeypatch):
+    for n in range(6):
+        shop.write('%d.zip' % n, _packed('zip', ('menu.md', b'%d' % n * 5000)))
+    shop.write('soup.md', 'Rice')
+    shop.commit('Add')
+    whole = sent(shop, MAIN)
+    monkeypatch.setattr(repository, 'OPENED', 12_000)
+    pieces = sent(shop, MAIN)
+    assert len(whole) == 1 and not whole[0].piece and len(pieces) == 3 and all(i.piece for i in pieces)
+    assert [p for i in pieces for p in i.parts if p.kind in ('file', 'data')] == [p for p in whole[0].parts if p.kind in ('file', 'data')]
+    assert {(i.tree, i.unread) for i in pieces} == {(whole[0].tree, ())} and sum(len(texts([i], 'commit')) for i in pieces) == 1
+    shop.commit('Again', soup_md='Leek')
+    shop.write('0.zip', _packed('zip', ('menu.md', b'x' * 50_000)))
+    shop.git('push', '-q', 'shop', 'main')
+    shop.commit('Large')
+    [i] = sent(shop, MAIN)
+    assert not i.piece                                  # one file alone is one input
+
+
+ODD = {'color.ui': 'always', 'color.diff': 'always', 'column.ui': 'always', 'core.quotePath': 'true', 'core.abbrev': '7', 'log.showSignature': 'true', 'log.decorate': 'full',
+       'format.pretty': 'oneline', 'log.date': 'relative', 'log.diffMerges': 'first-parent', 'i18n.logOutputEncoding': 'latin-1', 'diff.renames': 'copies', 'diff.noprefix': 'true',
+       'diff.external': 'true', 'diff.ignoreSubmodules': 'all', 'diff.relative': 'true', 'diff.submodule': 'log', 'diff.wordRegex': '.', 'diff.context': '0', 'diff.statGraphWidth': '9',
+       'core.pager': 'false', 'core.whitespace': 'cr-at-eol', 'tag.sort': '-refname', 'branch.sort': '-refname', 'log.follow': 'true', 'log.showRoot': 'false', 'log.mailmap': 'true',
+       'notes.displayRef': 'refs/notes/*', 'core.notesRef': 'refs/notes/x', 'core.autocrlf': 'true', 'core.ignoreCase': 'true', 'core.precomposeUnicode': 'true', 'log.excludeDecoration': '*'}
+
+
+def test_no_setting_of_git_changes_what_is_read(shop, monkeypatch):
+    shop.commit('Caf\xe9', **{'caf\xe9_md': 'Leek\nSalt\n'})
+    shop.git('checkout', '-q', '-b', 'lunch')
+    shop.git('mv', 'soup.md', 'stew.md')
+    shop.commit('Move', new_md='Rice\n')
+    shop.git('tag', '-am', 'One', 'v1')
+
+    def seen():
+        push = sent(shop, MAIN, ('lunch', 'refs/heads/lunch'), ('v1', 'refs/tags/v1'))
+        return [replace(i, time_ns=0) for i in (*push, *repository.history(str(shop.path)), repository.change(str(shop.path)), repository.repository(str(shop.path)))]
+    before = seen()
+    for name, value in ODD.items():
+        shop.git('config', name, value)
+    for name, value in {'GIT_DIFF_OPTS': '-u0', 'GIT_EXTERNAL_DIFF': 'true', 'GIT_PAGER': 'false', 'GIT_LITERAL_PATHSPECS': '1', 'LC_ALL': 'C'}.items():
+        monkeypatch.setenv(name, value)
+    assert seen() == before
+
+
+def test_no_lines_are_no_pass_outside_of_a_push(run, repo, tmp_path):
+    repo.git('clone', '-q', '--bare', str(repo.path), str(tmp_path / 'there.git'))
+    for stdin in ('', '\n'):
+        for args in ((), ('origin',), ('origin', ''), ('origin', str(tmp_path / 'there.git')), ('origin', str(tmp_path / 'nowhere.git'))):
+            code, out = run('run', 'x', '--push', *args, '--quiet', stdin=stdin)
+            assert code == 4 and 'nothing shows that all is up to date' in out
+
+
+def _set_up(shop, *commands):
+    for args in commands:
+        shop.git(*args)
+
+
+THERE = 'nothing was checked: git named no ref to push, and the destination has all that the command of the push names\n'
+KEEP = ('config', 'remote.shop.push', 'refs/heads/main:refs/heads/kept')
+UPSTREAM = [('config', 'branch.main.remote', 'shop'), ('config', 'branch.main.merge', 'refs/heads/main')]
+NO_TRACE = [('config', '--unset', 'remote.shop.fetch'), ('update-ref', '-d', 'refs/remotes/shop/main')]        # of what is at the destination
+
+
+@pytest.mark.parametrize(('refs', 'commands'), [
+    (['main'], []), (['refs/heads/main'], []), (['HEAD'], []), (['main:main'], []), (['+main:refs/heads/main'], []), (['main~0:main'], []), ([':'], []), ([], UPSTREAM),
+    (['-f', '-o', 'x', '--no-thin', 'main'], []), (['--push-option=x', 'main'], []), (['--all'], []), (['--tags'], [('tag', 'v0'), ('push', '-q', '--no-verify', 'shop', 'v0')]),
+    (['tag', 'v0'], [('tag', '-a', '-m', 'x', 'v0'), ('push', '-q', '--no-verify', 'shop', 'v0')]), (['--mirror'], NO_TRACE), (['refs/heads/*:refs/heads/*'], []), (['m*'], []),
+    ([], [('config', 'push.default', 'matching')]), ([], [('config', 'push.default', 'current')]), ([], [('push', '-q', '--no-verify', 'shop', KEEP[2]), KEEP]),
+    ([], [('config', 'push.default', 'upstream'), *UPSTREAM]), ([], [('config', 'remote.shop.mirror', 'yes'), *NO_TRACE]),
+    (['main'], [('config', 'remote.shop.mirror', 'no'), ('config', 'push.followTags', 'off'), ('tag', '-a', '-m', 'x', 'v0')]), (['main:main'], [('config', 'push.default', 'upstream')]),
+    (['--follow-tags', 'main'], []), (['main'], [('checkout', '-q', '-b', 'wip'), ('commit', '-q', '--allow-empty', '-m', 'Salt')])])     # what else is here does not count
+def test_a_push_of_nothing_ends_well(shop, push, monkeypatch, refs, commands):
+    _set_up(shop, *commands)
+    subprocess.run(['git', '-C', shop.git('remote', 'get-url', 'shop'), 'config', 'receive.advertisePushOptions', 'true'], check=True)
+    monkeypatch.setenv('GIT_TRACE', '1')
+    for items in (['kitchen.salt'], ['kitchen.refs']):
+        push.suite(*items)
+        code, out, hints = push(*refs)
+        assert (code, hints) == (0, '') and THERE in out, out
+
+
+def test_a_branch_that_is_behind_is_refused_by_git(shop, push):
+    shop.commit('More')
+    shop.git('push', '-q', '--no-verify', 'shop', 'main')
+    shop.git('reset', '-q', '--hard', 'HEAD~1')
+    code, out, _ = push('main')
+    assert code == 1 and 'git itself refuses each ref' in out
+    shop.git('checkout', '-q', '--detach')
+    assert push('HEAD')[0] == 1                         # it has no name to go by
+
+
+SALTY = [('commit', '-q', '--allow-empty', '-m', 'Salt')]
+# a branch that is there by its name, and that git sends to another one all the same
+ELSEWHERE = [('checkout', '-q', '-b', 'wip'), *SALTY, ('push', '-q', '--no-verify', 'shop', 'wip'), ('config', 'push.default', 'upstream'),
+             ('config', 'branch.wip.remote', 'shop'), ('config', 'branch.wip.merge', 'refs/heads/main')]
+
+
+@pytest.mark.parametrize(('refs', 'commands'), [
+    (['main'], SALTY), ([], [*SALTY, *UPSTREAM]), (['dinner'], [('branch', 'dinner')]), (['main:refs/heads/salt'], []), (['main:salt'], []), (['v1'], [('tag', 'v1')]), (['tag', 'v1'], [('tag', 'v1')]),
+    (['HEAD:refs/heads/x'], []), (['main~0:refs/heads/x'], []), (['--tags'], [('tag', 'v1')]), (['--all'], [('branch', 'dinner')]), (['--mirror'], [('notes', 'add', '-m', 'Salt')]),
+    (['refs/notes/*'], [('notes', 'add', '-m', 'Salt')]), (['refs/heads/*:refs/heads/salt/*'], []), (['main', 'dinner'], [('branch', 'dinner')]),
+    ([':old'], [('push', '-q', '--no-verify', 'shop', 'main:refs/heads/old')]), (['--delete', 'old'], [('push', '-q', '--no-verify', 'shop', 'main:refs/heads/old')]),
+    (['--mirror'], [('push', '-q', '--no-verify', 'shop', 'main:refs/heads/old')]), (['--prune', 'refs/heads/*'], [('push', '-q', '--no-verify', 'shop', 'main:refs/heads/old')]),
+    (['--force', 'main~1:main'], [*SALTY, ('push', '-q', '--no-verify', 'shop', 'main')]), ([], [KEEP]), ([], [('config', 'remote.shop.mirror', 'true'), ('branch', 'dinner')]),
+    (['main'], [('config', 'push.followTags', 'true'), ('tag', '-a', '-m', 'Salt', 'v1')]), (['--follow-tags', 'main'], [('tag', '-a', '-m', 'Salt', 'v1')]),
+    ([], [('config', 'push.default', 'current'), ('checkout', '-q', '-b', 'dinner')]), (['--tag', 'main'], [('tag', 'v1')]),
+    ([], [('config', 'push.default', 'upstream'), ('config', 'branch.main.remote', 'shop'), ('config', 'branch.main.merge', 'refs/heads/salt')]),
+    ([], ELSEWHERE), (['wip'], ELSEWHERE), (['-f', 'main:main', 'refs/heads/wip'], [*ELSEWHERE, ('config', 'branch.wip.merge', 'refs/heads/salt')]), (['wip'], [*ELSEWHERE, ('config', 'push.default', 'tracking')]), (['main'], [KEEP]),
+    (['refs/heads/main'], [KEEP]), (['--tags', '--no-tags'], ELSEWHERE), (['--all', '--no-all'], ELSEWHERE), ([], [('config', 'remote.shop.mirror', 'true'), *NO_TRACE, KEEP]),
+    (['main:refs/heads/x'], [('config', 'remote.shop.mirror', 'no'), *NO_TRACE])])
+def test_lines_that_another_command_has_read_are_not_a_push_of_nothing(shop, push, refs, commands):
+    """It leaves none to the next one, whatever goes out."""
+    _set_up(shop, *commands)
+    hook = shop.path / '.git' / 'hooks' / 'pre-push'
+    hook.write_text(hook.read_text().replace('PYTHONPATH', 'cat > /dev/null\nPYTHONPATH', 1))
+    for items in (['kitchen.salt'], ['kitchen.refs']):
+        push.suite(*items)
+        code, out, _ = push(*refs)
+        assert code == 1 and 'another command of the hook may have read the lines' in out
+
+
+def test_two_commands_of_a_hook_can_share_the_lines_of_git(shop, push):
+    """As docs/PACKS.md shows it."""
+    hook = shop.path / '.git' / 'hooks' / 'pre-push'
+    start, call = hook.read_text().split('\n')[:2]
+    call = call.replace('exec ', '')
+    hook.write_text('%s\nlines=$(cat)\nprintf "%%s\\n" "$lines" | %s || exit 1\nprintf "%%s\\n" "$lines" | %s\n' % (start, call, call))
+    shop.commit('Add', soup_md='Salt\n')
+    code, out, hints = push('main')
+    assert code == 1 and 'has salt' in out and not hints
+    assert push('main~1:refs/heads/x')[0] == 0 and push('main~1:refs/heads/x')[1].count(THERE) == 2
+
+
+def test_the_command_above_can_be_told_in_one_line(monkeypatch):
+    """As `ps` does it where there is no /proc: then an option can hold more words than one, and nobody knows where it ends."""
+    def told(line):
+        lines = {os.getppid(): '7 sh -c verify', 7: line}
+        monkeypatch.setattr(command, 'open', lambda *a: open(os.devnull + '/none'), raising=False)
+        monkeypatch.setattr(command.subprocess, 'run', lambda args, **_: subprocess.CompletedProcess(args, 0, lines.get(int(args[-1]), '').encode()))
+        return command.push()
+    assert told(' 1 /usr/bin/git -c a=b push -f shop main x:y\n') == command.Push(('main', 'x:y')) and told('1 git push') == command.Push(())
+    assert told('1 git push -o a -o shop main') is None and told('1 git fetch') is None and told('') is None
+    assert told('1 git -C /a --no-pager push shop') == command.Push(()) and told('1 git send push') is None and told('1 git -C push fetch') is None     # `send` can be a push of its own
+
+
+@pytest.mark.parametrize(('words', 'refs'), [
+    (['shop'], ()), (['shop', 'a', 'tag', 'b'], ('a', 'refs/tags/b')), (['-fu', 'shop', 'a'], ('a',)), (['-o', 'x', 'shop', 'a'], ('a',)), (['-fo', 'x', 'shop', 'a'], ('a',)),
+    (['-oall', 'shop', 'a'], ('a',)), (['--repo', 'shop'], ()), (['--repo=shop'], ()), (['shop', '--', '-a'], ('-a',)), (['--repo=shop', 'x', 'a'], None),
+    (['--al', 'shop'], None), (['--no-mirror', 'shop', 'a'], None), (['--no-follow-tags', 'shop', 'a'], ('a',)), (['--unknown', 'shop'], None)])
+def test_what_a_push_names(words, refs):
+    found = command.parsed(words)
+    assert (found and found.refs) == refs
+
+
 def test_what_is_no_plain_file(shop, monkeypatch):
     monkeypatch.setattr(repository, 'SENT', 200)
     shop.write('large.txt', 'x' * 201)
@@ -920,7 +1435,7 @@ def test_all_that_there_is_or_no_answer(shop):
     (shop.path / '.git' / 'info' / 'grafts').write_text(shop.git('rev-parse', 'HEAD') + '\n')      # it cuts off what came before
     assert 'Add salt\n' in texts(repository.history(str(shop.path)), 'commit')
     (shop.path / '.git' / 'refs' / 'heads' / 'broken').write_text('')
-    with pytest.raises(repository.RepositoryError, match='broken'):
+    with pytest.raises(repository.RepositoryError, match='git cannot read each branch and tag here: git for-each-ref says which$'):      # and not its name
         list(repository.history(str(shop.path)))
 
 
@@ -992,7 +1507,7 @@ def test_a_clone_that_is_behind_is_told_so(shop, push, tmp_path):
     assert push('main:refs/heads/y')[0] == 0
     other.git('push', '-q', 'origin', '%s:refs/pull/1/head' % other.commit('Offered'))
     shop.commit('More salt')
-    assert push('main')[::2] == (1, '')                 # no fetch brings that, and it is not needed
+    assert push('main:refs/heads/z')[::2] == (1, '')    # no fetch brings that, and it is not needed
 
 
 @pytest.mark.parametrize('args', [(), ('shop',), ('shop', '')])

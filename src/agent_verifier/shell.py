@@ -70,7 +70,6 @@ ODD_PROMPT = re.compile(r'\\\\|\\[0-7]{0,2}(?:[%s-%s]|\Z)' % (chr(HOLES[0]), chr
 NAMED_VALUE = re.compile(r'([^][+=]*)(?:\[.*?\])?\+?=', re.S)                           # for `declare` and the like
 OF = re.compile(r'\$\{?(%s)' % NAME)                   # the name of the variable in a gap
 SIMPLE = re.compile(r'(?:[\w ./:@%+,=\[\]-]|\\(?:033|e)\[)*')       # what does no harm in there, with the begin of a color
-CODED = re.compile(r'[$`\\]')                            # what may become a command once a text is calculated
 INDEX = re.compile(r'[A-Za-z_0-9](?:\[|\+?=\()')
 NAMED = re.compile(r'[-\w]*(?:\[|\+?=\()')               # for a command that takes names, where only the begin counts
 HARMLESS_TEXT = re.compile(r'(?!.*\.\.)[\w./@%+-]+', re.S)       # a text that means the same wherever it stands
@@ -84,7 +83,6 @@ LINE = re.compile(r'(?:[^\\\n]|\\.)*(?:\n|\Z)', re.S)      # with those in which
 
 SHELLS = {**dict.fromkeys(('sh', 'ash', 'dash'), True), **dict.fromkeys(
     'bash rbash ksh ksh93 rksh mksh rmksh lksh rlksh oksh yash zsh rzsh zsh5 csh tcsh fish'.split(), False)}     # whether it is a plain one
-TELLS = {'', ':', 'cd', 'echo', 'exit', 'export', 'false', 'printf', 'set', 'shopt', 'trap', 'true', 'umask', 'unset'}      # commands that never read
 SHELL_LONG = {'debugger', 'dump-po-strings', 'dump-strings', 'help', 'login', 'noediting', 'noprofile', 'norc', 'posix',
               'pretty-print', 'restricted', 'verbose', 'version'}
 # Of each command that starts another one: its options without a value, those with one, those whose value must be attached,

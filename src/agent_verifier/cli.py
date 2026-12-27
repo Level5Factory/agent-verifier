@@ -11,7 +11,9 @@
 
 Exit codes: 0 pass; 1 a finding at the level enforce (or at --fail-on); 2 wrong use, or a configuration that cannot be
 used; 3 a check or the verifier itself could not finish, or no check looked at the input; 4 nothing was checked,
-because nothing is configured or the input is empty. Whoever holds something back until a pass must accept 0 alone.
+because nothing is configured or the input is empty. A pre-push hook in which git names nothing to push ends with 0 if the
+command of the push shows that all is there already, as git takes any other code for a failure. Whoever holds something back
+until a pass must accept 0 alone.
 For `decide`, 0 means that there is a decision, which may be deny, and with 2, 3 and 4 there is none."""
 import argparse
 import contextlib
@@ -81,12 +83,15 @@ def _nothing(why, form='text'):
 def _pushed(args, suite, theirs):
     """The inputs of a push. What it sends is read only where a check asks for it."""
     lines, reads = repository.given(sys.stdin), {surface for c in compose.checks_in(suite) for surface in c.reads}
+    to = args.push[1] if len(args.push) == 2 else ''
+    if not ''.join(lines).strip() and to.strip() and repository.up_to_date(args.root, to, args.push[0]):
+        raise repository.NoPush('git named no ref to push, and the destination has all that the command of the push names')
     if 'commits' not in reads or 'push' in reads:
         yield repository.push(args.root, lines, args.event)
     if 'commits' in reads:
-        if len(args.push) != 2 or not args.push[1].strip():
+        if not to.strip():
             raise repository.RepositoryError('a check of the commits needs to know where they go: verify run %s --push "$@"' % args.event)
-        yield from repository.commits(args.root, lines, args.push[1], args.event, args.push[0], theirs)
+        yield from repository.commits(args.root, lines, to, args.event, args.push[0], theirs)
 
 
 def _run(args, conf):
@@ -193,7 +198,8 @@ def main(argv=None):
             return _nothing('there is no %s in %s' % (config.NAME, home), getattr(args, 'format', 'text'))
         return _run(args, conf) if args.command == 'run' else _test(args, conf)
     except repository.Empty as e:
-        return _nothing(str(e), args.format)
+        _nothing(str(e), args.format)                   # also with --quiet, as nobody looked
+        return output.PASSED if isinstance(e, repository.NoPush) else output.NOTHING        # git takes any other code for a refusal
     except (config.ConfigError, ext.PackError, repository.RepositoryError, OSError, UnicodeDecodeError) as e:
         print('verify: %s' % output.plain(str(e)), file=sys.stderr)
         return output.MISUSED

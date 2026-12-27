@@ -10,10 +10,9 @@ fills in its adoption record.
   lifecycle-definition.references    the steps that the text names exist
   lifecycle-definition.adoption      a project's record fits the life cycle it copied, where `adoption` names the record
 
-The format is the one of Level5Factory/agentic-lifecycle, version 2. The checks are ported from its
-scripts/validate_lifecycle.py at a07e4d3, with the wording of its findings kept. They are stricter in some places, and
-above all follow the core rules through each profile, where the script takes all steps at once. They read structure: whether
-a rule is a good one is left to people."""
+The format is the one of Level5Factory/agentic-lifecycle, versions 2 and 3. The checks are ported from its
+scripts/validate_lifecycle.py at a07e4d3 and ca3f4dd, with the wording of its findings kept. They are stricter in some
+places, and follow the core rules through each profile. They read structure: whether a rule is a good one is left to people."""
 import posixpath
 import re
 from collections import Counter
@@ -34,11 +33,17 @@ from agent_verifier.match import matches
 AUTOMATED = "automated_check"
 HUMAN = "Human_Operator"
 RELEASE_TOOLS = {"deploy_production", "publish_release", "retire_service"}
-RELEASE_STEPS = {"2.4.2", "3.1.1", "3.1.2"}
 GATE_PARTICIPATION = {"reviewer", "approver", "validator", "monitor"}
 REQUIRED_PHASES = {"0", "4"}
 ROLLBACK = ("3.1.2", "3.2.2")  # the one failed gate that leads forward: a rolled-back release
 CORE_RULES = {f"CR-{number:02}" for number in range(1, 9)}
+MERGE_RULES = {"CR-09", "CR-10", "CR-11"}       # since version 3: how a change reaches the main branch
+MERGE_STEPS = ("2.3.2", "2.3.3")                # the review and the merge, which every change needs, whatever the profile
+# Steps that nothing may go around: the step, what lies behind it, and the core rule.
+BARRIERS = [("2.4.1", {"2.4.2", "3.1.1", "3.1.2"}, "CR-03")]
+MERGE_BARRIERS = [("2.3.2", {"2.3.3"}, "CR-10"), ("2.3.3", {"2.4.1"}, "CR-09")]
+PROTECTED = {"/governance/*", ".github/"}
+RECORDS = {"!/governance/control_actions.yaml", "!/governance/alignment_audit_report.md"}       # what agents write there as they work
 # Two-part ids such as 4.2 look like ordinary numbers in prose, so only longer ones are checked.
 STEP_REFERENCE = re.compile(r"(?<![\w.])[0-4](?:\.[1-9]){2,3}(?!\w|\.\d)")
 COMMIT = re.compile(r"[0-9a-fA-F]{7,40}")
@@ -46,7 +51,7 @@ NO_CHECK = {"", ":", "true", "/bin/true", "exit 0"}
 SHAPE = (AttributeError, IndexError, KeyError, TypeError, ValueError)          # what a file with another layout leads to
 NUMBERS = {"tag:yaml.org,2002:int", "tag:yaml.org,2002:float"}
 ROOT_FILES = "./*"
-# What a file may hold, so that a hostile one can neither crash a run nor stall it. agentic-lifecycle itself has 28 steps.
+# What a file may hold, so that a hostile one can neither crash a run nor stall it. agentic-lifecycle itself has 30 steps.
 DEEPEST, LARGEST = 50, 250_000           # levels, and signs with every alias written out
 WIDEST, LONGEST_NAME = 500, 200          # names in one mapping, and signs in a name
 LONGEST_NUMBER = 20                      # signs
@@ -240,14 +245,23 @@ def reachable_unpassed(step_id, doc, inside, edges):
     return reachable(doc["flow_rules"]["start"], edges)
 
 
+def has_merge_rules(doc, steps):
+    """Whether a life cycle says how a change reaches the main branch, as version 3 does. One that has a part of it needs all."""
+    return bool(MERGE_RULES & set(doc["adoption"]["core_rules"])) or "isolation" in steps.get("2.3.2", {}) or any(name in section for name, section in (
+        ("qa_policy", doc["artifact_templates"]), ("Independent_Review", doc["system_prompts"]),
+        ("Class_E_Broken_Main", doc["escalation_and_retry_policy"]["failure_taxonomy"])))
+
+
 def check_core_rules(doc, steps):
     """The core rules that show in the structure. CR-01 is in check_steps."""
+    merging = has_merge_rules(doc, steps)
     phase_0 = {name for step_id in ("0.1", "0.2", "0.3") for name in steps[step_id]["outputs"]}
     unsigned = (phase_0 | {"lifecycle.yaml", "lifecycle-adoption.yaml"}) - set(doc["flow_rules"]["signed_files"])
     if unsigned:
         yield f"signed_files leaves out {sorted(unsigned)} (CR-02)"
-    if set(doc["adoption"]["core_rules"]) != CORE_RULES:
-        yield f"core_rules must be exactly {sorted(CORE_RULES)}"
+    left_out = (CORE_RULES | MERGE_RULES if merging else CORE_RULES) - set(doc["adoption"]["core_rules"])
+    if left_out:
+        yield f"core_rules leaves out {sorted(left_out)}"
     if steps["0.3"].get("gate_decided_by") != [HUMAN]:
         yield f"0.3: only {HUMAN} may sign off the Phase 0 files (CR-02)"
 
@@ -255,8 +269,9 @@ def check_core_rules(doc, steps):
         unsigned = reachable_unpassed("0.3", doc, inside, edges)
         if doc["flow_rules"]["resume"] in unsigned or any(phase_of(s) != "0" for s in unsigned & set(inside)):
             yield f"profile {name}: work can start without passing 0.3 (CR-02)"
-        for released in sorted(RELEASE_STEPS & set(inside) & reachable_unpassed("2.4.1", doc, inside, edges)):
-            yield f"profile {name}: {released} can be reached without passing 2.4.1 (CR-03)"
+        for barrier, behind, rule in BARRIERS + MERGE_BARRIERS if merging else BARRIERS:
+            for step_id in sorted(behind & set(inside) & reachable_unpassed(barrier, doc, inside, edges)):
+                yield f"profile {name}: {step_id} can be reached without passing {barrier} ({rule})"
 
     if not any(t["to"] == "3.2.2" and t.get("gate") == "any" for t in steps["3.2.1"].get("transitions", [])):
         yield "3.2.1: an incident must not wait for the gate"
@@ -267,6 +282,29 @@ def check_core_rules(doc, steps):
     breach = policy["failure_taxonomy"]["Class_D_Guardrail_Breach"]
     if breach.get("resume_authorized_by") != HUMAN or breach.get("retryable") is not False:
         yield f"only {HUMAN} may allow work to resume after a Class D breach (CR-05)"
+    if merging:
+        yield from check_merging(doc, steps)
+
+
+def check_merging(doc, steps):
+    """The rest of CR-09 to CR-11, beside the ways around a step."""
+    broken_main = doc["escalation_and_retry_policy"]["failure_taxonomy"].get("Class_E_Broken_Main", {})
+    if not all(broken_main.get(key) for key in ("settled", "restore")):
+        yield "Class E does not say when a commit is settled and how main is restored (CR-11)"
+    protected = set(doc["artifact_templates"].get("qa_policy", {}).get("protected_paths") or [])
+    if not PROTECTED <= protected:
+        yield "qa_policy must protect governance/ and .github/ (CR-09)"
+    for path in sorted(path for path in protected - RECORDS if path.startswith("!")):
+        yield f"qa_policy lifts the protection of {path[1:]} (CR-09)"
+    if not doc["system_prompts"].get("Independent_Review"):
+        yield "system_prompts has no Independent_Review for 2.3.2 (CR-10)"
+    for step_id in MERGE_STEPS:
+        if steps[step_id].get("gate_decided_by") != [AUTOMATED]:
+            yield f"{step_id}: only deterministic checks may allow a merge (CR-09)"
+    isolation = steps["2.3.2"].get("isolation") or {}
+    apart = all(isinstance(isolation.get(key), list) and isolation[key] for key in ("sees", "never_sees"))
+    if not apart or steps["2.3.2"]["roles"].get("lead") == steps["2.3.1"]["roles"].get("lead"):
+        yield "2.3.2: the review must be isolated and not led by the author's role (CR-10)"
 
 
 def check_artifacts(doc, steps):
@@ -449,9 +487,10 @@ def check_adoption(doc, record):
     profile = doc["adoption"]["profiles"].get(str(record.get("profile")))
     if profile is None:
         yield f"profile '{record.get('profile')}' is not one of {sorted(doc['adoption']['profiles'])}"
-    phases = set(profile["phases"]) if profile else ()
-    for step_id, step in all_steps(doc).items():
-        needed = phase_of(step_id) in phases and AUTOMATED in step["gate_decided_by"]
+    steps = all_steps(doc)
+    always = MERGE_STEPS if has_merge_rules(doc, steps) else ()
+    for step_id, step in steps.items():
+        needed = profile and (phase_of(step_id) in profile["phases"] or step_id in always) and AUTOMATED in step["gate_decided_by"]
         command = text_in(record.get("automated_checks"), step_id)
         if needed and (command in NO_CHECK or command.startswith("#")):
             yield f"automated_checks has no command for step {step_id}"
@@ -589,6 +628,18 @@ def checks(s):
         if lost:
             raise LookupError(f"no file is named {' or '.join(lost)} (see [pack.lifecycle-definition] settings.{setting})")
 
+    def all_known(i):
+        """LookupError when a life cycle has a core rule that this pack does not know, because nobody looked at that rule."""
+        for p in named(i, files):
+            try:
+                doc = read(p.text)
+                new = sorted(str(rule) for rule in doc["adoption"]["core_rules"] if rule not in CORE_RULES | MERGE_RULES)
+            except SHAPE:                   # which is a finding already
+                continue
+            if new:
+                more = f" and {len(new) - 1} more" if new[1:] else ""
+                raise LookupError(f"{p.name} has the core rule {new[0]}{more}, which this version of the pack does not know")
+
     def group(name, look):
         rule = "lifecycle-definition." + name
 
@@ -600,6 +651,8 @@ def checks(s):
                     return look(doc, all_steps(doc))
                 yield from found(rule, p, problems)
             all_there(i, "files")
+            if name == "core-rules":
+                all_known(i)
         return Check(rule, run, frozenset({"change"}), ENFORCE, "structural", files)
 
     def adoption(i):
@@ -717,6 +770,7 @@ FIXTURES = [
         ("steps", 'version: "1.0.0"', "version: 1\nversion: 2"),
         ("flow", 'to: "2.4.2"', 'to: "3.2.1"'),
         ("core-rules", 'to: "2.4.1"', 'to: "2.4.2"'),
+        ("core-rules", 'CR-08: ""', 'CR-08: "", CR-09: ""'),        # with a part of the rules on merging, it needs them all
         ("artifacts", "inputs: [tasting.yaml]", "inputs: [wish.yaml]"),
         ("permissions", "write_paths: [tastings/]", "write_paths: [tastings/, menus/]"),
         ("permissions", "budget_share: 0.3", "budget_share: .nan"),

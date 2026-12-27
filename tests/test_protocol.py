@@ -327,7 +327,7 @@ def from_the_guide(tmp_path, n, check):
     with open(os.path.join(ROOT, 'docs', 'PROTOCOL.md'), encoding='utf-8') as f:
         code = re.findall(r'```python\n(.*?)```', f.read(), re.S)[n]
     (tmp_path / 'post.py').write_text('from agent_verifier import ASK, Check, Finding, Pack\n%s\n' % code
-                                      + "pack = Pack('post', (1, 2), lambda s: [Check('post.sent', %s, frozenset({'tool'}))])\n" % check)
+                                      + "pack = Pack('post', (1, 4), lambda s: [Check('post.sent', %s, frozenset({'tool'}))])\n" % check)
 
 
 @pytest.mark.parametrize('line, decision', [
