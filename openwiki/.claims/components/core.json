@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:e826b696c576710fc1f064a36810fb7a133da12033dbba5302cac0de57c5c342",
+  "pageVersion": "sha256:5bbcdaf1b039de6c56f8799677a0e78642c5ed1e3faa8fd71d4c83571e34dbd5",
   "claims": [
     {
       "id": "claim_79584463c2c64ce993616f0550fad9a7",
@@ -459,10 +459,20 @@
           "version": "repo-lines-v1:sha256:3459f11702c27a77a006087b7a3749a5e35da8cac2dd5ab4905656c2a666c36c:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNGExZTZiNDYxOTMyYzllOGVhMWE3ODZkZDFkZGVmYzk5YzlmYzY4ZjQ5MDE4Y2YxZmJlZTdjMWZhM2U0MDY1YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTgzMDMzMzMxMmM0YzljMjIzM2JiMDI3NjJiZDQ5ODIwM2IxYzNiZjA1Mjc2MTQ3MzU2OTNiNGI3OWY2ZDE2NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODVmMGNiNWE3MDNhZTljZGM3YzMxYmI4YTAyNGFmZWM1MzFjZTIxNWRiZjU2ZTNiMGRlYjFmOGExOGE2NWE4ZSJ9"
         }
       ]
+    },
+    {
+      "id": "claim_a4ce37460c514f58a48287cb988ef43f",
+      "statement": "A push that only deletes a branch is judged by the checks like any other and can pass. It sends no commit.",
+      "evidence": [
+        {
+          "resource": "repo://tests/test_repository.py#L1474-L1483",
+          "version": "repo-lines-v1:sha256:2fcdef0bea73bc86b84fb17a0b2b7fc8fda9082ed7f31b83d20d85773d7cfb40:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM3NGFmYmFkZGY2NDA2NzIzMjYyNjZjODdiNWZjOGMyZTAwYmNhNDhiNWFkZmZjMzhiY2Y0ZTY4Nzc1ZjBiODQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUwNWU4NTdiMjIxMjE1OTE1YTVhNGEzYTg3OGM1ZTRiZWJkZjRhZDdiNjg1ZDQyNjBjYjlmYTk5ZjZlNjdjNTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZkYTZhZGE4M2QwNjFhMTEyYjE2M2FmOWU0MGM2OWM1OTQ4ZjMwZjNmMDY1NWMwZTVjZDQ5YmFjODQ5MjIwZGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVmMTUwZGMwMDI4NTMxMzUxNjU3MmZjNjA1NGRjMzQ1M2IxODhmOTJmOWMyMDYwODIzYzI0ODYyOWE3YzU0NWMifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-27T11:09:26.836Z"
+    "at": "2026-12-27T11:22:51.993Z"
   }
 }

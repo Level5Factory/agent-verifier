@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:4e80471326d18b4056ecbaeb6c1d623a2572e03e9cc89925a5d4beffa2d693ed",
+  "pageVersion": "sha256:a7ac97df9b6fae9418176abe427b80b8f93c6c3466348f351b014106b79d6d24",
   "claims": [
     {
       "id": "claim_e8f9ae8fd3154b87ab5514e25699b7e3",
@@ -28,7 +28,7 @@
     },
     {
       "id": "claim_dbcbda4fcfd54dcda240acc32f9b8137",
-      "statement": "The probe reports packages that are not V1 to Vn in order, a package without what, done, touches or tests, a size other than S, M or L, a need that names no package, a cycle of needs, and a goal that no package covers.",
+      "statement": "The probe reports packages that are not V1 to Vn in order, a package without what, done, touches or tests, a size other than S, M or L, a need that names no package, a cycle of needs, a goal that no package covers, and a goal that a package names and that is not defined.",
       "evidence": [
         {
           "resource": "repo://docs/roadmap/check_roadmap.py#L18-L19",
@@ -179,6 +179,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-27T11:09:26.836Z"
+    "at": "2026-12-27T11:22:51.993Z"
   }
 }

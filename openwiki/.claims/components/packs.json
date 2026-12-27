@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:670f8c394a229a32f4cb27274db1f992231e37d7be5b619d25351c079e614fc5",
+  "pageVersion": "sha256:8ec18d89c307030769d83ba6c5f39271229ce5c79a3f796115fc0d4f18fd1eab",
   "claims": [
     {
       "id": "claim_16286fc40349469a8148fa9342458886",
@@ -228,15 +228,15 @@
     },
     {
       "id": "claim_cdc3e189950a497f9059fdb9ea0d37b7",
-      "statement": "A note counts for readings only if each line of it says that nothing was found, alone or with names of branches and tags. The check cannot tell who wrote it, and git ties a note to the id of its commit.",
+      "statement": "A note counts for readings only if each line of it says that nothing was found, alone or with names of branches and tags, and in a push the note on what a branch or tag leads to has to name it. The check cannot tell who wrote it, and git ties a note to the id of its commit.",
       "evidence": [
+        {
+          "resource": "repo://packs/readings/agent_verifier_readings/__init__.py#L1-L15",
+          "version": "repo-lines-v1:sha256:dd8e3a00ce2d0e698af97baa71c9af4395cd87951ce88f1a5a8879371f300cea:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJkMDdiOWU3NjA2MzBhMWY4MDQzYmI0Y2M4Njg3NDA4ZTU4NzI1NWQ0MThkOWQxMGVmYjQ0NTQ1OTc4NzJlMzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE4MzAzMzMzMTJjNGM5YzIyMzNiYjAyNzYyYmQ0OTgyMDNiMWMzYmYwNTI3NjE0NzM1NjkzYjRiNzlmNmQxNjciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUyNzAyYTE2MjkwNTY5NDY4ZWM5YzQ4MDFjN2FmYzNlNjY1Y2E2Y2JjNDRjNzUzZDM1ODUxOWIxNWU1ZjE5ZDMifQ"
+        },
         {
           "resource": "repo://packs/readings/agent_verifier_readings/__init__.py#L21-L31",
           "version": "repo-lines-v1:sha256:c0a685dbd7e7e6bdb47279d7300c30c0136358fb58fa949c5769d8d770fa0ced:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE4ZjhiNTBhMmY3MDg4YTY5YWIyZmZlODMwZDA2MWMxMzY1NjM0YzNiOTE4ZTU2N2U0YmNhM2U0OWViMzQyZjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk0ZjkxZWExZmQ5YjQxN2I0Zjc1YmNkM2RhYjg4ZDEzMWE3MWQ4YjhlYTVhNjc4ODI5MWM4ZDdjNWQxNzg3MmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkzZTVkYmFhM2M3YmI3MWJhOThlYjA5MmJiZmYwMGRjODQxOGQ5Y2Y5ZTYzOTFmZjQzNTZiMWJjMzE2NzM2OWUifQ"
-        },
-        {
-          "resource": "repo://packs/readings/agent_verifier_readings/__init__.py#L6-L15",
-          "version": "repo-lines-v1:sha256:f692c9af5501a39e086a7348f42bfd1a35b2cf4a0ced99e736f3275584a35f6d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIzNTRhN2MzYTZhNWY5MjA0MGEyMTBhMjg5ZDNmYTQ1MDY5YTA3NDJkNmJjMDM0M2YzMTMwNTEzMDM5MzE3OWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE4MzAzMzMzMTJjNGM5YzIyMzNiYjAyNzYyYmQ0OTgyMDNiMWMzYmYwNTI3NjE0NzM1NjkzYjRiNzlmNmQxNjciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjljYjAxOGE2MWY3NThjNDBmMGVlYTQ3YWQwYjU2ZDNlZmNhZjJjN2U0OTQ5Mzg3YTFiNzZiNDBiNjdjMWE0M2QiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUyNzAyYTE2MjkwNTY5NDY4ZWM5YzQ4MDFjN2FmYzNlNjY1Y2E2Y2JjNDRjNzUzZDM1ODUxOWIxNWU1ZjE5ZDMifQ"
         }
       ]
     },
@@ -259,10 +259,32 @@
           "version": "repo-lines-v1:sha256:eccd18a53cca189caf6e82f8f7bf2a4db83dfa50ff02830d655611a273e43688:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTcxZDM0ZDAxOTE4MWVkNGRjN2U0MTU5OWVjMWQ5NDZkN2EyMjZmZmVhMmUwNzY0OTA1YWQyNTQ4OTA4MDgwNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYmY4NmIyYzliMTBiNmFmNjVjZjlmYTJhNTY3YjBiZjJhYTIwYjM5ZTg3Mzg2ZGY4MDY4ZjAyYjBkNzQxNWRhMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTgwMjU3NmI2YTMzMzUxMjNjZmM0OGM1YjExMGNiNTExNmIzY2VlOGQyODkzNWJiOWJiNTY0Y2ZjZmQ1Y2U3YyJ9"
         }
       ]
+    },
+    {
+      "id": "claim_5e416897e20446a2b1fc3757eb9db234",
+      "statement": "On a push, disclosure.terms and disclosure.keys look through each file that a commit brings and its name, also in an archive, the messages of commits and tags, who made them, the rest of their headers, and the names of branches and tags. Lines that were there before are left out, and a file that nobody could read is a finding until seen names it.",
+      "evidence": [
+        {
+          "resource": "repo://packs/disclosure/agent_verifier_disclosure/__init__.py#L1-L7",
+          "version": "repo-lines-v1:sha256:39525388aaece01cb56aa1932c546402f949480cee5af1467d63cdec5f040ee1:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTA3Nzc0YTE3OGQ5N2Y3M2U5M2ZhNjdhODQ4NjVmZTJlYTQ5YTM4OTU0ZjFmMmUwYTMxNzQwNmM4ZjZhOGUwZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzg5M2NkNDMxOTdjNDE2ZDY1ZDAzNTliN2QyMjBmMGUwMDI4Y2JiNjdiZTRkZGYzNDU1ZDY1YjljODI2YWViYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDFiMDNhMDU1ZTJkZmYxNzYzZjZkZGM4ODllZDI3YmUyYTExZjJlNTcxZGQxZTE5YTM1NmYzZTllODAwMmEwOSJ9"
+        },
+        {
+          "resource": "repo://packs/disclosure/agent_verifier_disclosure/__init__.py#L142-L190",
+          "version": "repo-lines-v1:sha256:4fce2f72c61ba5e2105746a333c256abe95dc30b898b54fa23a0808c5f0d491c:eyJzZWxlY3RlZExpbmVDb3VudCI6NDksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQzNTgwZGZmZGJhMjFjYmQzY2VlZjM3YmZlMGE4ODgwYTAwMGMxOThlYTYwZTEwMDM3NmQ2N2E3YzU4OWRlMDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI4ZDcwZDllNjAxMDgzYjMxYzc1ZjdjZWI0MGM5NmMwN2M1NTU4ZmE2ZmMxYTczNTkyYWNlMTBmMzg1M2UyZjQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdjNzdhYmJjNjk3NTYxYmEyMzA5MmVmZjI5ZTk5NzU5YTgxYzhlZGMzNDMzNWE4NWZlOTk1NWVmYjM2YjNlZDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVkZWM0ZGZmNTYyMGFkZTMzMzMzN2YyNGQ3NGU3ZTU2OTYzZGU5MmQxM2M3NDlkYTVlNTNmOGYxNDlhZWU3NjcifQ"
+        },
+        {
+          "resource": "repo://packs/disclosure/agent_verifier_disclosure/__init__.py#L20-L26",
+          "version": "repo-lines-v1:sha256:b3fcf0e2a31c0ee5865f7b8d27780cc8ed6fe112f54f82f705eae43677fe413f:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTYwNzVlNWQwZDQ3OGU2NTM3Y2JmZDk5MTZlM2QzMGJjOTljNmQwMmQwYTg3YTRjZDEzZTczZTI1ZTZkZWM5OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzcyN2FkZmY1MjRlMDYxNjAyMmVhZGQ4ZjRhZjIxYTA3NzhiMjlmYzRjNzdiZGZlZmQxYWZjZTJjYmY1ZTRiNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzlhZjcyMWQ2NjEwZjRmYTYwMGJkOTU4ZWU2OGNmYzg5YTY4OTI5MDQ1YzVlYTQ0MDc3YWY2OWM5YzJkMDA0MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2JlMGJmZjY2NjZhM2QxYzI0YzkzYWJjNjUzNjczMmMxN2I4OGJmZDY5NTcyYjc5Mjg3MjQ1ZWNkZjAxZDllMyJ9"
+        },
+        {
+          "resource": "repo://packs/disclosure/agent_verifier_disclosure/__init__.py#L222-L222",
+          "version": "repo-lines-v1:sha256:16c2e01b5dd45ba233aa2ad45b4be82c891ffb66792a0f0ae7327c73faae138d:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTZjMmUwMWI1ZGQ0NWJhMjMzYWEyYWQ0NWI0YmU4MmM4OTFmZmI2Njc5MmEwZjBhZTczMjdjNzNmYWFlMTM4ZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTZjMmUwMWI1ZGQ0NWJhMjMzYWEyYWQ0NWI0YmU4MmM4OTFmZmI2Njc5MmEwZjBhZTczMjdjNzNmYWFlMTM4ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGM2Y2ZhNjg1YjRkMTdjMmY4NTA4MjM1NTM4Mjk5NTQ1NDYxZjhkMzE4NGQzOWY1YzllMWJjYWJhYzhmYTg3YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzFlNWM0ZTY5ODJkNTI0MmY1YWZiNjM4N2MzZjdlNWUyNWIxOTlmMTJmNjRhYjZhZmM2YmI5MThhMzc0NjlhMCJ9"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-27T11:09:26.836Z"
+    "at": "2026-12-27T11:22:51.993Z"
   }
 }

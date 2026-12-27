@@ -6,7 +6,7 @@ description: How goals, work packages and issues fit together, how to change the
 tags: [roadmap, planning, contributing]
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-27T11:09:26.836Z
+    at: 2026-12-27T11:22:51.993Z
 sources:
   - id: openwiki-source-cd9ba4e69e55e460553a85cc
     resource: repo://.github/workflows/checks.yml
@@ -35,7 +35,7 @@ This page describes what is in use today.
 - [`docs/ROADMAP.md`](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ROADMAP.md) holds two tables that are written from that file, and text that is written by hand.
 - Package V*n* is issue #*n* of the repository. Issue #32 is the epic, which lists all the packages.
 
-Each package names the packages it needs first. V1, a review of the design, V2, the skeleton of the product, and V19, a survey of similar tools, need nothing. [Section 3.3 of the roadmap](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ROADMAP.md#33-what-is-built) lists the packages of the product that are built, and what is still to come of those that are built in part. It does not name the review V1, which has taken place, or [the survey](https://github.com/Level5Factory/agent-verifier/blob/main/docs/SURVEY.md), which is there. The first general [packs](../concepts/design.md) are V13, which needs V4, V6, V12 and V14. Some packs can start sooner, such as V7, which checks guidance files and needs only V4.
+Each package names the packages it needs first. V1, a review of the design, V2, the skeleton of the product, and V19, a survey of similar tools, need nothing. [Section 3.3 of the roadmap](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ROADMAP.md#33-what-is-built) lists the packages of the product that are built, and what is still to come of those that are built in part. Its lists leave out the review V1, which has taken place, and [the survey](https://github.com/Level5Factory/agent-verifier/blob/main/docs/SURVEY.md), which is there. The first general [packs](../concepts/design.md) are V13, which needs V4, V6, V12 and V14. Some packs can start sooner, such as V7, which checks guidance files and needs only V4.
 
 ## Pick up a package
 
@@ -77,10 +77,10 @@ Do not edit the two tables in `docs/ROADMAP.md` by hand. The probe fails if they
 - a package with a missing field, or a size other than S, M or L (without some fields, such as the title, it stops with a Python error);
 - packages that are not numbered V1 to V*n* in order;
 - a need that names no package, or a circle of needs;
-- a goal that no package covers;
+- a goal that no package covers, or one that a package names and that is not defined;
 - a table that is out of date;
 - with `--github`, a missing issue, a wrong title or a missing epic.
 
-It ends with status 1 on any failure. Its tests plant faults of most of these kinds and expect the probe to find them. Two have no test: packages that are not numbered in order, and a missing issue of a package.
+It ends with status 1 on any failure. Its tests plant faults of most of these kinds and expect the probe to find them. Three have no test: packages that are not numbered in order, a goal that is not defined, and a missing issue of a package.
 
 The probe also runs on every pull request, but without `--github`, so step 5 is the only comparison with the issues. See [checks and merging](checks-and-merging.md).

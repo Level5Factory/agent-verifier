@@ -9,7 +9,7 @@ links:
     to: components-core
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-27T11:09:26.836Z
+    at: 2026-12-27T11:22:51.993Z
 sources:
   - id: openwiki-source-cd9ba4e69e55e460553a85cc
     resource: repo://.github/workflows/checks.yml
@@ -84,7 +84,9 @@ No pack does all of this for everything it reads. [The guide](https://github.com
 ## What some packs rely on
 
 - **`disclosure`** ships with no private terms. They come from lists outside the repository, which the environment variable `AGENT_VERIFIER_DISCLOSURE` names. Without one, `disclosure.terms` ends as "could not check", unless the setting `required` is off. `disclosure.keys` needs no list, because it knows by their form the keys and tokens of well-known services, private keys, and a password in an address.
-- **`readings`** looks for a note of git from each reader that `by` names, on each commit that goes out. Git ties a note to the id of its commit, so a commit that is changed needs a new one. The note must say that nothing was found, and nothing else but the names of branches and tags. The check cannot tell who wrote it.
+
+  On a push, both look through all that it sends, commit by commit: each file and its name, also in an archive, the messages of commits and tags, who made them, what else their headers say, and the names of branches and tags. They leave out lines that the file held before. A file that nobody could read, such as a picture, is a finding until the setting `seen` names it. The same checks read a change, a message and what an agent gives to a tool.
+- **`readings`** looks for a note of git from each reader that `by` names, on each commit and each tag with a message that goes out, or on a text that is given with `--message`. In a push, the note on what a branch or tag leads to also has to name that branch or tag. Git ties a note to the id of its commit, so a commit that is changed needs a new one. The note must say that nothing was found, and nothing else but the names of branches and tags. The check cannot tell who wrote it.
 - **`licences`** knows only the licences that somebody has read and written down. With `versions`, it also compares the version that they read with the one in a lock file or a pin, so a new version asks for a new reading.
 - **`test-reports`** reads the JUnit XML that a test runner has written, as a message. It allows as many skipped tests as `skipped` says, and wants at least as many that ran as `least` says. A failed test is no finding there, because the runner has already said so.
 
@@ -108,4 +110,4 @@ No pack does all of this for everything it reads. [The guide](https://github.com
 
 ## This repository checks itself
 
-`verifier.toml` takes the packs by their path, from the branch that is checked. Its suite `pre-merge` looks for faults in licences, the roadmap, the guidance for agents and recorded numbers, and `pre-push` looks at a push. A test runs `pre-merge` over the whole repository, so a finding at the level `enforce` fails the tests on GitHub too. No workflow runs `verify` itself yet, and `pre-push` runs only where somebody has set up the hook. The suite `leaks` runs `disclosure`. It is for whoever keeps a list of private terms and sets up a hook for it, and without such a list it does not pass. The suite `going-out` runs `leaks` and then the pack `readings`, which holds the push until two readers have each left a note of git on every commit. The file names `lifecycle-definition` too, but no suite runs it here, and it does not name `test-reports`.
+`verifier.toml` takes the packs by their path, from the branch that is checked. Its suite `pre-merge` looks for faults in licences, the roadmap, the guidance for agents and recorded numbers, and `pre-push` looks at a push. A test runs `pre-merge` over the whole repository, so a finding at the level `enforce` fails the tests on GitHub too. No workflow runs `verify` itself yet, and `pre-push` runs only where somebody has set up the hook. The suite `leaks` runs `disclosure`. It is for whoever keeps a list of private terms and sets up a hook for it, and without such a list it does not pass. The suite `going-out` runs `leaks` and then the pack `readings`, which holds the push until two readers have each said, in a note of git on every commit and every tag with a message, that nothing was found. The file names `lifecycle-definition` too, but no suite runs it here, and it does not name `test-reports`.

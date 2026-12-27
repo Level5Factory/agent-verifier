@@ -10,7 +10,7 @@ links:
     note: The core is the first part of the design that is built.
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-27T11:09:26.836Z
+    at: 2026-12-27T11:22:51.993Z
 sources:
   - id: openwiki-source-c100f9ad337946bf23753331
     resource: repo://docs/PACKS.md
@@ -79,9 +79,11 @@ Much of the care in this code goes into one rule: if nobody could look, it is no
 | --- | --- |
 | A check broke | `unchecked`, or `fail` if any check, the broken one included, found something that fails the run |
 | No check in the suite reads this kind of input | `unchecked` |
-| No configuration, no suite for the event, or nothing to look at: a branch that changes nothing, a repository without a text or without a commit, an empty message, or a push for which git names no ref | `nothing was checked` |
+| No configuration, no suite for the event, or nothing to look at: a branch that changes no file and adds no commit, a repository without a text or without a commit, an empty message, or a push for which git names no ref | `nothing was checked` |
 
 One case of the last row ends with exit code 0 all the same: a pre-push hook in which git names nothing to push, if the destination already has all that the command of the push names. Git takes any other code for a failure. The run still says that nothing was checked, also with `--quiet`. If something is missing there, or nothing shows what the push would send, the code is 4, because another command of the hook may have read git's lines before. If the destination does not answer, it is 2. [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) says how to give the lines to both.
+
+A push that only deletes branches or tags is not such a case, because git names them. The checks run as on any other push, and the run can pass. No commit is sent, so there is nothing that a check of the commits could miss. A check of the surface `push` sees each deletion, and that is where to hold one back. [What a run reads](inputs.md#the-commits-of-a-push) has more on it.
 
 A pass can still leave something out:
 
@@ -110,7 +112,7 @@ With `--quiet`, a run prints nothing when all is well: a check ran, the run is a
 
 A suite is a tree of combinators, such as `all`, `gate` and `when`. `normal` in `compose.py` flattens it by the laws of [section 5.8](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#58-composition) before it runs. So a nested suite costs what the same checks written flat cost. `tests/test_compose.py` tests the laws on suites and inputs made at random. A new combinator needs its laws in that test.
 
-Commits that are too many or too large to hold at once come in pieces. `over` then runs each check that says `alone` on every piece, and only afterwards lets `gate`, `first` and `when` decide which results count. So a gate saves no time there, unless it stands inside an `each`. [What a run reads](inputs.md#the-commits-of-a-push) says what becomes of the other checks.
+Commits that are too many or too large to hold at once come in pieces. The function `over` in `compose.py` then runs each check that says `alone` on every piece, and only afterwards lets `gate`, `first` and `when` decide which results count. So a gate saves no time there, unless it stands inside an `each`. [What a run reads](inputs.md#the-commits-of-a-push) says what becomes of the other checks.
 
 `when` and `each` are easy to mix up. `when` decides only whether its item runs, and the item then sees the whole input. `each` hands over one part at a time, but a file that was read in more than one way comes with all its readings together.
 
