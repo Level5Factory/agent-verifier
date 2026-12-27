@@ -3,6 +3,7 @@ import base64
 import gzip
 import html
 import io
+import itertools
 import json
 import os
 import quopri
@@ -193,6 +194,33 @@ def test_a_project_without_source_files_passes_with_the_usual_names_of_sources()
     assert plan(Input('change', unread=('soup.vue',))).outcome() == 'pass'  # it is there, and the run names it
     plan = compile_plan(next(c for c in ext.checks_of(pack, {'sources': ['*.vue'], 'exclude': ['soup*']}) if c.name == 'licences.notices'))
     assert plan(Input('change', tree=frozenset(['soup.vue']))).outcome() == 'unchecked' and plan(Input('change', tree=frozenset(['soup.vue', 'menu.vue']))).outcome() == 'pass'
+
+
+@pytest.mark.parametrize(('words', 'allowed'), [
+    *((x, []) for x in ('GNU Public Licen' + 'se', 'GNU\n * Public Licen' + 'ce', 'GNU Kitchen Licen' + 'se', 'Lesser General Public Licen' + 'se', 'the General Public Licen' + 'se', 'Elastic Licen' + 'se',
+                        'ELASTIC LICEN' + 'SE AGREEMENT', 'Creative ' + 'Commons license', 'Creative ' + 'Commons Attribution-Kitchen 4.0', 'Creative ' + 'Commons Sampling Plus 1.0 License',
+                        'Creative ' + 'Commons NonCommercial-ShareAlike 1.0', 'Creative ' + 'Commons 4.0 International', 'Creative ' + 'Commons licensed', 'GNU PUBLIC LICEN' + 'CE',
+                        'GNU Gen. Public Licen' + 'se', 'GNU Public Licen' + 'se: see COPYING',
+                        'GNU\n * Public Licen' + 'se: see COPYING', 'Creative ' + 'Commons CC license')),
+    ('GNU Public Licen' + 'se', ['GPL-3.0-only']), ('Elastic Licen' + 'se', ['Elastic-2.0']), ('GNU General Public Licen' + 'se and the Lesser General Public Licen' + 'se', ['GPL-3.0-only']),
+    ('GNU Lesser General Public Licen' + 'se and the General Public Licen' + 'se', ['LGPL-2.1-or-later']), ('Creative ' + 'Commons Attribution 4.0, Creative ' + 'Commons Attribution-Kitchen', ['CC-BY-4.0'])])
+def test_words_that_do_not_tell_which_licence_are_no_pass(words, allowed):
+    pack = ext.find('licences', folder('licences'))
+    plan = compile_plan(next(c for c in ext.checks_of(pack, {'allowed': [*pack.settings['allowed'], *allowed]}) if c.name == 'licences.notices'))
+    report = plan(Input('change', (Part('oven.c', '/* A.\n * Under the %s. */\n' % words), Part('soup.c', '// %s\n' % words))))
+    assert report.outcome() == 'unchecked' and not report.findings and 'oven.c names a licence in line 2' in report.errors[0][1] and '(nor in 1 more)' in report.errors[0][1]
+    report = plan(Input('change', (Part('oven.c', '// %s, and the Eclipse Public Licen' % words + 'se\n'),)))
+    assert [f.line for f in report.findings] == [1 + words.count('\n')] and len(report.errors) == 1         # neither hides the other
+
+
+def test_the_first_half_name_is_told_and_many_of_them_take_no_time():
+    pack = ext.find('licences', folder('licences'))
+    plan = compile_plan(next(c for c in ext.checks_of(pack) if c.name == 'licences.notices'))
+    text = '// Elastic Licen' + 'se\n\n// Creative ' + 'Commons NonCommercial\n'
+    assert 'names a licence in line 1,' in plan(Input('change', (Part('oven.c', text),))).errors[0][1]
+    names = [''.join(x) for x in itertools.product('abcdefghijklmnopqrst', repeat=3)]
+    text, start = ''.join('// PolyForm Q%s Licen%s\n// GNU Q%s Licen%s\n' % (x, 'se', x, 'se') for x in names), time.perf_counter()
+    assert plan(Input('change', (Part('oven.c', text),))).findings and time.perf_counter() - start < 5
 
 
 def test_what_the_last_guide_said_is_named_when_it_is_deleted():
