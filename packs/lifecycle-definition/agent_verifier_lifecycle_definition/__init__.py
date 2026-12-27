@@ -603,17 +603,18 @@ def checks(s):
     if not files:                       # the checks would look at nothing. The core refuses a pattern that matches no file.
         raise ValueError("files: name the life cycle")
 
-    def found(rule, part, problems):
-        """The problems as findings. A file that is not laid out as the format says is one more finding."""
-        whys = []
+    def found(rule, part, problems, state=False):
+        """The problems as findings. A file that is not laid out as the format says is one more finding, and always a new one."""
+        whys, more = [], []
         try:
             for why in islice(problems(), MOST + 1):
                 whys.append(why)
         except SHAPE as e:
-            whys.append(f"not laid out as expected ({type(e).__name__}: {e})")
+            more.append(f"not laid out as expected ({type(e).__name__}: {e})")
         if len(whys) > MOST:
-            whys[MOST] = f"there are more problems than these {MOST}"
-        return [Finding(rule, part.name, why if len(why) <= LONGEST_PROBLEM else why[:LONGEST_PROBLEM] + "...") for why in whys]
+            whys, more = whys[:MOST], [f"there are more problems than these {MOST}"]
+        return [Finding(rule, part.name, why if len(why) <= LONGEST_PROBLEM else why[:LONGEST_PROBLEM] + "...", state=state and n < len(whys))
+                for n, why in enumerate(whys + more)]
 
     def named(i, patterns):
         """The files of these names. A deleted one has no text and is not in the tree."""
@@ -649,11 +650,11 @@ def checks(s):
                 def problems(p=p):
                     doc = read(p.text)
                     return look(doc, all_steps(doc))
-                yield from found(rule, p, problems)
+                yield from found(rule, p, problems, state=True)
             all_there(i, "files")
             if name == "core-rules":
                 all_known(i)
-        return Check(rule, run, frozenset({"change"}), ENFORCE, "structural", files, state=True)
+        return Check(rule, run, frozenset({"change"}), ENFORCE, "structural", files)
 
     def adoption(i):
         rule = "lifecycle-definition.adoption"
@@ -671,7 +672,7 @@ def checks(s):
 
     made = [group(name, look) for name, look in GROUPS.items()]
     if records:                         # a project that only defines a life cycle has no record
-        made.append(Check("lifecycle-definition.adoption", adoption, frozenset({"change"}), ENFORCE, "structural", files + records, state=True))
+        made.append(Check("lifecycle-definition.adoption", adoption, frozenset({"change"}), ENFORCE, "structural", files + records))
     return made
 
 

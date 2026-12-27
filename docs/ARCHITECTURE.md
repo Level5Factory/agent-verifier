@@ -196,7 +196,6 @@ For an input, the planner takes the rules of its kinds and, for each, the probab
   - what it reads (the kinds of input);
   - its cost class (section 5.6);
   - its level;
-  - whether it judges the files as they stand, or what a change does to them;
   - its provenance.
 
   It does no input or output itself.
@@ -210,7 +209,7 @@ For an input, the planner takes the rules of its kinds and, for each, the probab
 | `each(part, a)` | `a` runs on each part: a changed file, a commit message, a text to be sent, a value of a tool call; planned: an item of a message, a dependency |
 | `first(a, b, ...)` | the first in which a check runs is the only one that does (a fallback) |
 | `at(level, a)` | `a` with its findings raised or lowered to a level (shadow, warn, ask, enforce) |
-| `new(a)` | `a`, where no check that judges the files as they stand says what it would also have said before the change |
+| `new(a)` | `a` without what its checks would also have said before the change, as far as a finding is marked as one that can be old |
 
 - **Suites from configuration.** A repository declares its suites in `verifier.toml`, one per event, from named packs and its own checks. Its own are a pack too, a module with the same interface, found by the path that `verifier.toml` gives. For example: `[suite.pre-merge] all = ["licences", "secrets", "plans"]`.
 - **The laws.** Each is a property test over generated checks and inputs:

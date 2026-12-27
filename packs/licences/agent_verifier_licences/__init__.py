@@ -443,7 +443,7 @@ def checks(s):
             for name in sorted(set(names) - own):
                 why = refused(name)
                 if why:
-                    yield Finding('licences.dependencies', p.name, 'the dependency ' + why, FIX, line(name))
+                    yield Finding('licences.dependencies', p.name, 'the dependency ' + why, FIX, line(name), state=True)
 
     def imports(i):
         local = homes(i.tree)
@@ -461,24 +461,25 @@ def checks(s):
                 name = modules.get(module, plain(module))
                 why = None if name in own else refused(name)
                 if why:
-                    yield Finding('licences.imports', p.name, 'the import %s: %s' % (module, why), FIX, line)
+                    yield Finding('licences.imports', p.name, 'the import %s: %s' % (module, why), FIX, line, state=True)
 
     def notices(i):
         for p in i.parts:
             if p.kind != 'file' or not matches(p.name, s['sources']) or matches(p.name, s['exclude']):
                 continue
-            found = [(p.text.count('\n', 0, m.start()) + 1, m.group(0)) for ids, notice in NOTICES
-                     if not any(a.startswith(ids) for a in allowed) for m in [notice.search(p.text)] if m]
+            found = [(p.text.count('\n', 0, m[0].start()) + 1, m[0].group(0), len(m)) for ids, notice in NOTICES
+                     if not any(a.startswith(ids) for a in allowed) for m in [list(notice.finditer(p.text))] if m]
             for n, words in tags(p.text):
                 try:
                     if not allows(words, allowed):
-                        found.append((n, words))
+                        found.append((n, words, 1))
                 except (ValueError, RecursionError):
                     yield Finding('licences.notices', p.name, 'the tag of a licence cannot be read: "%s"' % words[:200],
                                   'let the tag hold one SPDX expression and nothing else', n)
-            for n, words in found:
+            for n, words, times in found:
                 yield Finding('licences.notices', p.name, 'the file carries the notice of a licence that is not allowed: '
-                              '"%s"' % ' '.join(words[:200].split()), 'remove what was copied, or allow its licence', n)
+                              '"%s"%s' % (' '.join(words[:200].split()), ', %d times' % times if times > 1 else ''),
+                              'remove what was copied, or allow its licence', n, state=True)
 
     def aged(name, version):
         """Why the licence of a package has to be read for this version, or None."""
@@ -508,7 +509,7 @@ def checks(s):
                 locked.setdefault(posixpath.dirname(p.name), set()).update((_bare(name), _bare(known)))
                 why = (name or version) and (refused(name) or aged(name, version))
                 if why:
-                    yield Finding('licences.versions', p.name, why, AGAIN, line(name))
+                    yield Finding('licences.versions', p.name, why, AGAIN, line(name), state=True)
         for p in (p for p in files if reader(p.name)):
             try:
                 text = p.text.removeprefix('\ufeff')
@@ -522,16 +523,16 @@ def checks(s):
             for name in sorted((names - own) & set(packages)):          # licences.dependencies asks for the others
                 there = pinned.get(name, {''})
                 for why in filter(None, (aged(name, version) for version in sorted(there - {''}))):
-                    yield Finding('licences.versions', p.name, why, AGAIN, line(name))
+                    yield Finding('licences.versions', p.name, why, AGAIN, line(name), state=True)
                 if '' in there and '*' not in at[name] and not any(_bare(name) in x for x in covered):
-                    yield Finding('licences.versions', p.name, 'no lock file and no pin says which version of %s is in use' % name, PIN_IT if alone else LOCK, line(name))
+                    yield Finding('licences.versions', p.name, 'no lock file and no pin says which version of %s is in use' % name, PIN_IT if alone else LOCK, line(name), state=True)
 
     reads = frozenset({'change'})
-    made = [Check('licences.dependencies', dependencies, reads, ENFORCE, state=True), Check('licences.imports', imports, reads, ENFORCE, state=True)]
+    made = [Check('licences.dependencies', dependencies, reads, ENFORCE), Check('licences.imports', imports, reads, ENFORCE)]
     if s['sources']:
-        made.append(Check('licences.notices', notices, reads, ENFORCE, state=True))
+        made.append(Check('licences.notices', notices, reads, ENFORCE))
     if s['versions']:
-        made.append(Check('licences.versions', versions, reads, ENFORCE, needs=tuple('**/' + x for x in (*MANIFESTS, *LOCKS)), state=True))
+        made.append(Check('licences.versions', versions, reads, ENFORCE, needs=tuple('**/' + x for x in (*MANIFESTS, *LOCKS))))
     return made
 
 

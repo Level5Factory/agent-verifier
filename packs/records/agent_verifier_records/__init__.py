@@ -59,7 +59,7 @@ def checks(s):
                     if sum(parts) != number(m.group('total')):
                         yield Finding('records.totals', p.name, '%s is not the sum of its parts, which is %d: "%s"' % (
                             m.group('total'), sum(parts), m.group(0)), 'count again, and record what was counted',
-                            line)
+                            line, state=True)
 
     def numbering(i):
         yield from unread(i, 'records.numbering')
@@ -71,7 +71,7 @@ def checks(s):
                     if n != last + 1:
                         yield Finding('records.numbering', p.name, '%s comes after %s' % (
                             m.group(0).strip(), last or 'nothing, so the series does not start at 1'),
-                            'number the series without a gap', line)
+                            'number the series without a gap', line, state=True)
                     last = n
 
     def copies(i):
@@ -85,9 +85,9 @@ def checks(s):
                               'change %s, and copy it again' % source)
 
     change = frozenset({'change'})
-    made = [(totals_, Check('records.totals', totals, frozenset({'change', 'message'}), ENFORCE, state=True)),
-            (series, Check('records.numbering', numbering, frozenset({'change', 'message'}), WARN, state=True)),
-            (s['copies'], Check('records.copies', copies, change, ENFORCE, 'textual', tuple(x for pair in s['copies'] for x in pair), state=True))]
+    made = [(totals_, Check('records.totals', totals, frozenset({'change', 'message'}), ENFORCE)),
+            (series, Check('records.numbering', numbering, frozenset({'change', 'message'}), WARN)),
+            (s['copies'], Check('records.copies', copies, change, ENFORCE, 'textual', tuple(x for pair in s['copies'] for x in pair)))]
     return [check for given, check in made if given]    # one that is told nothing to look for would always pass
 
 

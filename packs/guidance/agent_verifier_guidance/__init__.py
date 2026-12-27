@@ -121,7 +121,7 @@ def checks(s):
                     # seen from the top, a path that climbs would always lead out of the repository, and so be excused
                     if not reachable(from_here) and (from_top.startswith('..') or not reachable(from_top)):
                         yield Finding('guidance.references', p.name, '%s leads nowhere' % x,
-                                      'correct the path, or say in the same line that it is gone', n)
+                                      'correct the path, or say in the same line that it is gone', n, state=True)
 
     def losses(i):
         given = documents(i)
@@ -146,20 +146,20 @@ def checks(s):
             for line, words in found:
                 if len(words) > s['sentence']:
                     yield Finding('guidance.prose', p.name, 'a sentence of %d words, more than %d' % (len(words), s['sentence']),
-                                  'split it', line)
+                                  'split it', line, state=True)
             flat = [(w.lower(), line) for line, words in found for w in words]
             for one, two in repeats([w for w, _ in flat], s['passage']):
-                yield Finding('guidance.prose', p.name, 'the passage "%s ..." says again what line %d says' % (
-                    ' '.join(w for w, _ in flat[two:two + 6]), flat[one][1]), 'say it once', flat[two][1])
+                yield Finding('guidance.prose', p.name, 'the passage "%s ..." says again what stands above' % ' '.join(w for w, _ in flat[two:two + 6]),
+                              'say it once: line %d says it too' % flat[one][1], flat[two][1], state=True)
             total = sum(1 for w in p.text.split() if WORD.search(w))
             if s['words'] and total > s['words']:
                 yield Finding('guidance.prose', p.name, '%d words, more than %d' % (total, s['words']),
-                              'move what is seldom needed into a file of its own')
+                              'move what is seldom needed into a file of its own', state=True)
 
     reads, files = frozenset({'change'}), tuple(s['documents'])
-    return [Check('guidance.references', references, reads, WARN, 'textual', files, state=True),
+    return [Check('guidance.references', references, reads, WARN, 'textual', files),
             Check('guidance.losses', losses, reads, WARN, 'textual', files),
-            Check('guidance.prose', prose, reads, WARN, state=True)]
+            Check('guidance.prose', prose, reads, WARN)]
 
 
 RULE = 'Water the tomatoes in the morning, before the sun reaches the greenhouse.'

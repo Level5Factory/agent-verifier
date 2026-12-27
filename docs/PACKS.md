@@ -29,9 +29,8 @@ all = ["my-pack"]
 
 - A line can move. Once it is edited, or its file renamed, its old fault counts again. A finding that names no line counts as soon as the change touches its file.
 - What is about a commit, the branch, a folder or a file that `main` does not have always counts, and a check that could not finish still ends as "could not check". So does one that could not finish on the old files: then all that it finds counts.
-- A check that names only the first fault of a file or a line says nothing of a new one behind an old one.
 - It works on a change alone: with `--all`, on a push and on a message, everything counts.
-- It leaves out what a check says of the files as they stand. A check that judges the change itself, such as `guidance.losses`, or one that asks for a line in a changelog, keeps all of its findings. In `disclosure` each check does that, so `only = "new"` is refused there. A pack says which of its checks judge the files, with `state=True` (section 2).
+- Only what a pack marks with `state=True` can be an old one (section 2). So a finding always counts if it is about what the change does, such as a rule that is gone from a guide, or if a new fault can hide behind it, such as a file that nobody can read. `disclosure`, `git-safety`, `readings` and `test-reports` mark nothing, and neither do `guidance.losses`, `records.copies` and `lifecycle-definition.adoption`.
 
 ```sh
 pip install ./agent-verifier ./agent-verifier/packs/guidance     # until the first release, from a clone
@@ -103,8 +102,13 @@ The output is short, because agents read it, and it says what it leaves out. [`C
    - `needs`, if it must see files that a change leaves alone. The check then gets them as parts whose `before` equals their text, and no other check gets them;
    - `alone=True`, if it judges each part by itself. A push of more than 5,000 commits or 16 MB of files, or with archives that hold very much, comes in pieces, and only such a check gets them. Any other then ends as "could not check", because what it compares could lie in another piece;
    - `notes`, if it looks at notes of git: `leaks/reader` stands for `refs/notes/leaks/reader`. It gets them in `i.notes`;
-   - `hide`, if its rule is about words that no log may show. This function takes a list of texts and gives them back with `(hidden)` in the place of such words. What other packs say goes through it before it is printed;
-   - `state=True`, if it judges the files as they stand, and not what the change does to them. Only then can `only = "new"` leave out what it would have said before the change. For that it runs a second time, so it must judge by its input alone: then it gets the texts as they were, and no commits and no branch. Leave it out for a check that looks at `before`, that asks which files the change touches, or that asks for a line in a changelog.
+   - `hide`, if its rule is about words that no log may show. This function takes a list of texts and gives them back with `(hidden)` in the place of such words. What other packs say goes through it before it is printed.
+
+   Mark a finding with `state=True` if it can be an old one, which `only = "new"` leaves out. Both must hold, and an unmarked one always counts:
+   - it is so of the files as they stand, whatever the change does to them. A check that looks at `before`, that asks which files the change touches, or that wants a new line in a changelog says of an untouched file what it would have said of it before;
+   - no other fault hides behind it. Leave the mark out where the check could not read or understand a file, stops at its first finding, or names one of several. If one finding stands for many, say how many.
+
+   To tell which ones are old, a check that found such a one runs a second time, on the files as they were, without commits and a branch. So it must judge by its input alone.
 
    A file that could not be read is named in the input's `unread`, and not among its parts. A check that is about such a file finds nothing in it, so it should say so, with a finding or an exception.
 4. List every setting with its default. A value must have the type of its default, and an unknown setting is refused.
@@ -115,7 +119,7 @@ The output is short, because agents read it, and it says what it leaves out. [`C
 
 A check that cannot do its work raises an exception. The run then ends as "could not check", which is never a pass.
 
-**Versions.** A pack states the version of the interface it was written for, now `(1, 4)`. `(1, 1)` added the surface `tool`, `(1, 2)` the surface `commits` and the notes of git, `(1, 3)` the types that a pack declares (`Pack.types`, section 2), and `(1, 4)` the mark of a check that judges the files as they stand (`state`). It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
+**Versions.** A pack states the version of the interface it was written for, now `(1, 4)`. `(1, 1)` added the surface `tool`, `(1, 2)` the surface `commits` and the notes of git, `(1, 3)` the types that a pack declares (`Pack.types`, section 2), and `(1, 4)` the mark of a finding that can be an old one (`state`). It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
 
 ## 3. The packs here
 

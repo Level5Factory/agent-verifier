@@ -58,7 +58,7 @@ class At:
 
 @dataclass(frozen=True, slots=True)
 class New:
-    """One check of the files as they stand, of which only new findings count."""
+    """One check of which only new findings count."""
     item: Check
 
 
@@ -99,8 +99,8 @@ def at(level, item):
 
 
 def new(item):
-    if isinstance(item, (Check, New)):                  # what judges the change would say the same of an untouched file before it
-        return New(item) if isinstance(item, Check) and item.state else item
+    if isinstance(item, (Check, New)):
+        return item if isinstance(item, New) else New(item)
     if isinstance(item, (All, Gate, First)):
         return type(item)(tuple(map(new, item.items)))
     return replace(item, item=new(item.item))
@@ -236,17 +236,18 @@ def _lines(text):
 
 
 def _unseen(now, look, i):
-    """The report without the findings that the check, which is `look`, had of the files as they were, and with those as `known`. One
-    was there before if the check said the same of the same file, and of a line with the same text. So a line may move, and where the
-    same line comes twice, only the second one is new. Nobody knows what a finding without a line is about in its file, so it is new
-    where the change touches that. One that hides a word which it did not hide before is new. Whatever else one is about, such as a
-    commit, the branch or a folder, is new with the change."""
-    was, texts, others = i.was, {p.name: p.text for p in i.parts}, {p.name for p in i.parts if p.kind != 'file'}
+    """The report without the findings that the check, which is `look`, had of the files as they were, and with those as `known`. Only
+    one with `state` can be old, and none about a file that nobody could read. It was there before if the check said the same of the
+    same file, and of a line with the same text. So a line may move, and where the same line comes twice, only the second one is new.
+    Nobody knows what a finding without a line is about in its file, so it is new where the change touches that. One that hides a word
+    which it did not hide before is new. Whatever else one is about, such as a commit, the branch or a folder, is new with the
+    change."""
+    was, texts, others = i.was, {p.name: p.text for p in i.parts}, {*i.unread, *i.still_unread, *(p.name for p in i.parts if p.kind != 'file')}
     lines = {}
 
     def key(f, late):
         """What two findings share that say the same, or None for one that is new in any case."""
-        if f.where not in was.files or f.where in others:
+        if not f.state or f.where not in was.files or f.where in others:
             return None
         if f.line > 0 and (late, f.where) not in lines:
             part = was.parts.get(f.where)
@@ -254,8 +255,8 @@ def _unseen(now, look, i):
             lines[late, f.where] = _lines(text) if text else ()
         line = tuple(x[f.line - 1] if f.line <= len(x) else None for x in lines[late, f.where]) if f.line > 0 else ()
         if not any(x is not None for x in line):
-            return None if f.where in was.changed else (replace(f, words=()), ())
-        return replace(f, line=0, words=()), line
+            return None if f.where in was.changed else (replace(f, fix='', words=()), ())
+        return replace(f, fix='', line=0, words=()), line
     found = [(key(f, True), f) for f in sorted(now.findings, key=lambda f: f.key())]
     if all(same is None for same, _ in found):          # nothing can be an old one
         return now

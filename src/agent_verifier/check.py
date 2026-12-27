@@ -16,9 +16,7 @@ class Check:
     them alone. They come to this check alone, as parts whose `before` equals their text. `provenance` says where the rule comes
     from. `alone` says that it judges each part by itself. Only then does it get a push that comes in pieces, because what it
     compares could lie in another piece. `notes` names the notes of git that it looks at, such as `leaks/reader` for
-    refs/notes/leaks/reader. `hide` gives texts back without what may not be printed: what other packs say goes through it. `state`
-    says that it judges the files as they stand, and not what a change does to them. Only of such a check can anybody tell which
-    findings were there before the change, by asking it about the files as they were."""
+    refs/notes/leaks/reader. `hide` gives texts back without what may not be printed: what other packs say goes through it."""
     name: str
     run: Callable[[Input], Iterable[Finding]]
     reads: frozenset[str]
@@ -29,7 +27,6 @@ class Check:
     alone: bool = False
     notes: tuple[str, ...] = ()
     hide: Callable[[Sequence[str]], Sequence[str]] | None = None
-    state: bool = False
 
     def __post_init__(self):
         if self.cost not in COSTS:

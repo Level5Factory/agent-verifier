@@ -15,7 +15,7 @@ from agent_verifier import Check, Finding, Pack
 def checks(s):
     def spice(i):
         return [Finding('kitchen.spice', p.name, 'too much ' + w) for p in i.parts for w in s['words'] if w in p.text]
-    return [Check('kitchen.spice', spice, frozenset({'change'}), state=True), Check('kitchen.calm', lambda i: [], frozenset({'change'}))]
+    return [Check('kitchen.spice', spice, frozenset({'change'})), Check('kitchen.calm', lambda i: [], frozenset({'change'}))]
 pack = Pack('kitchen', (1, 0), checks, {'words': ['chilli'], 'most': 1.5, 'loud': False})
 '''
 SOUP = Input('change', (Part('menu/soup.md', 'chilli'), Part('notes.md', 'chilli')))
@@ -92,7 +92,7 @@ def test_a_configuration_that_cannot_be_read(make, text, why):
     ('all = [{ all = [], run = "kitchen" }]', 'takes no run'),
     ('all = [{ at = "warn" }]', 'needs run'),
     ('all = [{ at = "loud", run = "kitchen" }]', 'is not a level'),
-    ('all = [{ each = "word", run = "kitchen" }]', 'each must be "part"'), ('all = [{ only = "old", run = "kitchen" }]', 'only must be "new"'), ('all = [{ only = "new", run = "kitchen.calm" }]', 'can leave nothing out'),
+    ('all = [{ each = "word", run = "kitchen" }]', 'each must be "part"'), ('all = [{ only = "old", run = "kitchen" }]', 'only must be "new"'),
     ('all = [{ when = {}, run = "kitchen" }]', 'is empty'),
     ('all = [{ when = { day = "Monday" }, run = "kitchen" }]', 'unknown key day'),
     ('all = [{ when = { path = [] }, run = "kitchen" }]', 'must be a string or a list'),
