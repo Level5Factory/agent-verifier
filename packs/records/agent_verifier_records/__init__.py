@@ -8,7 +8,7 @@ The last two exist only where `series` and `copies` say what to look at."""
 import re
 
 from agent_verifier import ENFORCE, WARN, Check, Finding, Fixture, Input, Pack, Part
-from agent_verifier.match import idle, matches
+from agent_verifier.match import idle, matches, there
 
 N = r'(\d[\d,]*)'
 TOTALS = [
@@ -37,8 +37,8 @@ def checks(s):
 
     def documents(i):
         """The messages, and the files named so. LookupError when a repository has none that can be read."""
-        there = ({p.name for p in i.parts if p.kind == 'file'} | i.tree) - set(i.unread)
-        if i.surface == 'change' and not any(matches(x, s['documents']) for x in there):
+        unread = set(i.unread)
+        if i.surface == 'change' and all(x in unread for x in there(i, s['documents'])):
             raise LookupError('no file that can be read is named %s (see [pack.records] settings.documents)' % ' or '.join(s['documents']))
         return [p for p in i.parts if p.kind == 'message' or p.kind == 'file' and matches(p.name, s['documents'])]
 
@@ -109,9 +109,9 @@ FIXTURES = [
     Fixture('records.totals', False, _doc('12 tests: 9 passed, 1 failed, 2 errors\n12 tests: 9 passed, 1 failed, 2 to do\n')),
     *[Fixture('records.totals', False, _doc('12 tests: 9 passed, 1 failed%s2 skipped)\n' % x)) for x in ('; ', ' (', ' and ', ' + ', ' / ', ' — ')],
     *[Fixture('records.totals', True, _doc('12 tests: 9 passed, 1 failed%s\n' % x)) for x in (' (3.2s)', ', 3 s', ' (2026-01-03)', ' in 4 minutes')],
-    Fixture('records.totals', True, _doc('3 loaves, 1 burnt\n4 loaves, 4 burnt\n'), {'totals': [r'(?P<total>\d+) loaves, (\d+) burnt']}),
+    Fixture('records.totals', True, _doc('3 loaves, 1 burnt\n4 loaves, 4 burnt\n'), {'totals': [r'\b(?P<total>\d+) loaves, (\d+) burnt']}),
     Fixture('records.totals', False, Input('change', (Part('log.md', ''), Part('log.txt', WRONG), Part('commit 1a2b3c4d5', WRONG, 'commit')),
-                                           unread=('photo.png',))),
+                                           tree=frozenset(['log.md', 'log.txt']), unread=('photo.png',))),
     Fixture('records.numbering', True, _doc('Loaf 1: rye\nLoaf 3: oat\n'), LOAVES),
     Fixture('records.numbering', True, _doc('Loaf 1: rye\nLoaf 1: oat\n'), LOAVES),
     Fixture('records.numbering', True, _doc('Loaf 2: rye\n'), LOAVES),

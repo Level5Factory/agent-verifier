@@ -4,7 +4,7 @@ The verifier asks others to back what they claim. This page holds its own develo
 
 ## 1. What a review does
 
-There are two sizes. Each goes in this order and stops as soon as there is nothing left to do. What a review finds about the product comes here as an issue, a test or a change.
+There are two sizes. Each goes in this order and stops as soon as there is nothing left to do. What a review finds about the product comes here as an issue or a test.
 
 | | Every week, light | Once a month, wider |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ No single number says that the work is good. A measure that is made a target soo
 
 | Measure | How it is counted | Gate |
 | --- | --- | --- |
-| Silent passes | results that say "pass" although the input was missing, empty, cut or not readable | each one is a fault, as [`REVIEW.md`](../REVIEW.md) says |
+| Silent passes | results that say "pass" although the input was missing, empty, cut or not readable. `verify test --damaged` looks for some of them, as far as the fixtures of a pack lead there | each one is a fault, as [`REVIEW.md`](../REVIEW.md) says |
 | False alarms | findings on input that is right, out of all such input that was tried | none yet |
 | Planted faults caught | small faults put into one module, one at a time: how many does a test notice? | none: look at each one that no test noticed |
 | Speed and memory | `bench/bench.py`, against the bounds of the architecture | yes |
@@ -55,7 +55,7 @@ The rules for facts:
 - Say first what would prove the idea wrong, then run the experiment. A result that was seen before the test was written is marked as such.
 - Run the experiment once with nothing changed, and look at the answer. A test that fails anyway catches every planted fault, and proves nothing.
 - Compare with something. Without a comparison, a number has "changed" and not "improved".
-- Give the number of runs and how far they lie apart. Agents differ from run to run. [One study](https://arxiv.org/html/2602.07150v2) needed about nine runs on each side to show a difference of two percentage points, and about 36 for one point.
+- Give the number of runs and how far they lie apart. Agents differ from run to run. [One study](https://arxiv.org/html/2602.07150v2), a preprint on one benchmark of programming tasks, needed about nine runs on each side to show a difference of two percentage points, and about 36 for one point.
 - Open every source that is cited, and have a second reader open it again. Say whether it is a preprint. What a study found in its own setting is a fact about that setting. That it holds here is an inference.
 - Keep what failed. An idea that was proved wrong is written down with the numbers, so that nobody tries it again without a new reason.
 

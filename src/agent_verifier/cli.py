@@ -7,6 +7,7 @@
                           of a turn) from standard input, and answer allow, warn, ask or deny (docs/PROTOCOL.md)
     verify serve          stay running, and answer events like that, one on each line, without the time that a start takes
     verify test [PACK...] run the fixtures of the packs, those that suites name when none is given
+                          (--damaged: try them damaged as well, to find a check that passes although it could not look)
     verify packs          the packs installed, and the packs configured
 
 Exit codes: 0 pass; 1 a finding at the level enforce (or at --fail-on); 2 wrong use, or a configuration that cannot be
@@ -62,6 +63,9 @@ def _parser():
                       help='the time for one event, after which there is no decision (default: %g)' % serve.LIMIT)
     test = sub.add_parser('test', help='run the fixtures of packs')
     test.add_argument('pack', nargs='*')
+    test.add_argument('--damaged', action='store_true', help='try the fixtures damaged as well: a file that cannot be read, a setting that '
+                      'names no file, and texts that are made to be slow')
+    test.add_argument('--seconds', type=serve.seconds, default=20, help='the time for the slow texts of each pack (default: %(default)g)')
     sub.add_parser('packs', help='list packs')
     return p
 
@@ -172,7 +176,30 @@ def _test(args, conf):
             bad += 1
             _say(line)
     _say('fixtures: %d pack(s), %d fixture(s), %d problem(s)' % (len(names), count, bad))
-    return output.FAILED if bad else output.PASSED
+    code = _damaged(conf, names, args.seconds) if args.damaged else output.PASSED
+    return output.FAILED if bad else code
+
+
+def _damaged(conf, names, seconds):
+    """Try the fixtures of these packs damaged, and give the exit code. A pack that was asked nothing has not passed."""
+    from agent_verifier import damage                   # nobody else pays for the start of it
+    tried = bad = hints = 0
+    whole = True
+    for name in names:
+        out = damage.damaged(config.pack(conf, name), seconds)
+        for line in out.problems:
+            _say(line)
+        for line in out.hints:
+            _say('to look at: %s' % line)
+        for line in out.skipped:
+            _say('not tried, as no fixture leads there: %s' % line)
+        if out.cut:
+            _say('%s: not every check was asked about slow texts, because %s' % (name, out.cut))
+        if out.left:
+            _say('%s: %d of %d slow texts were not tried: a check stops at its first problem, and all of them after %g seconds' % (name, out.left, out.texts, seconds))
+        tried, bad, hints, whole = tried + out.tried, bad + len(out.problems), hints + len(out.hints), whole and out.tried > 0 and not out.cut
+    _say('damaged: %d case(s), %d problem(s), %d to look at' % (tried, bad, hints))
+    return output.FAILED if bad else output.PASSED if whole else output.UNCHECKED
 
 
 def _packs(conf):
