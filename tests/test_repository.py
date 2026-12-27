@@ -892,7 +892,8 @@ def test_an_encoding_cannot_hide_a_message(shop, named, real):
 
 @pytest.mark.parametrize(('said', 'read', 'unread'), [
     ('Caf\xe9'.encode('mac-roman'), 'Caf\xe9', 0), ('Caf\xe9'.encode('latin-1'), 'Caf\xe9', 0), ('\u0421\u043e\u043b\u044c'.encode('cp1251'), None, 1), ('\u5869\u5869'.encode('shift-jis'), None, 1),
-    ('\u0421\u043e\u043b\u044c'.encode('cp1251').decode('latin-1').encode(), None, 1), ('\u0440\u0441\u0442'.encode().decode('latin-1').encode(), None, 0), ('\u0421\u043e\u043b\u044c, \xe9\xe8\xea'.encode(), None, 0)])
+    ('\u0421\u043e\u043b\u044c'.encode('cp1251').decode('latin-1').encode(), None, 1), ('\u0440\u0441\u0442'.encode().decode('latin-1').encode(), None, 0), ('\u0421\u043e\u043b\u044c, \xe9\xe8\xea'.encode(), None, 0),
+    ('\xc4\xd6\xdc\xe4\xf6\xfc\xdf, \xe1\xe9\xed\xf3\xfa'.encode(), None, 0), ('\xe4\xf6\xfc\xdf\xe4'.encode(), None, 1)])
 def test_a_message_or_a_name_whose_encoding_nothing_says(shop, said, read, unread):
     """In one of a few codes for Latin letters it is read in each. Else nobody can be sure of it, also where git took it for Latin-1."""
     before = shop.git('rev-parse', 'main')

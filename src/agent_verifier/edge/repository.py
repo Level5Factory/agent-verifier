@@ -37,6 +37,7 @@ FAR = 60                                # signs that can stand between two words
 ALIKE = re.compile(rb'(?<![\0-\t\v-\x7f])[\0-\t\v-\x7f]{700,}+')        # signs that each code reads alike, in one line
 OTHER = re.compile('[\x80-\xff]{4}|[^\0-\xa0\xab\xbb\u0100-\U0010ffff]{3}')                  # a word in another script than Latin, in one of too many codes
 TAKEN = re.compile('[\x80-\x9f\xc0-\xff]{4,}')          # the same in UTF-8, as git writes each byte of a message for Latin-1 where it is none
+ROWS = re.compile('(?i:äöüß?|åäö|æøå|áéíóú|àèìòù|âêîôû|äëïöü|éèàùç?)+')         # but these are lists of letters, as a test has them
 MARKS = ((b'\xff\xfe\0\0', 'utf-32'), (b'\0\0\xfe\xff', 'utf-32'), (b'\xff\xfe', 'utf-16'), (b'\xfe\xff', 'utf-16'))    # at a text's start
 KINDS = ('commit', 'tag', 'tree', 'blob')   # of the objects that git keeps
 PERSON = re.compile(r'(.*?)(?: -?\d+ ([+-]\d+))?', re.S)                  # who, when and the time zone
@@ -410,7 +411,7 @@ def _spelled(name, data, commit):
     """(a part for each way to read a name or a message that is no UTF-8 and does not say what it is, whether it is in one of too many codes)."""
     with contextlib.suppress(UnicodeDecodeError):
         words = TAKEN.findall(data.decode())            # but some are UTF-8 themselves, which a check can see
-        return [], any('\ufffd' in x.encode('latin-1').decode('utf-8', 'replace') for x in words)
+        return [], any('\ufffd' in x.encode('latin-1').decode('utf-8', 'replace') for x in words if not ROWS.fullmatch(x))
     near = _nearly(data)
     return [Part(name, text.strip('\n'), 'header', commit=commit) for text in near[1]] if near else [], near is None
 

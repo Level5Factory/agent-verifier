@@ -848,7 +848,7 @@ def _rules(text, terms=(), before=None, surface='message', **settings):
 
 
 @pytest.mark.parametrize(('host', 'real'), [('db.kitchen.dev', True), ('db.prod.internal:5432', True), ('10.0.0.5', True), ('db', False), ('localhost', False), ('menu.localhost', False), ('127.0.0.1', False),
-                                            ('0.0.0.0', False), ('db.kitchen.example', False), ('example.com', False), ('host.docker.internal', False), ('menu.svc.cluster.local', False)])
+                                            ('0.0.0.0:5432', False), ('db.kitchen.example', False), ('example.com', False), ('host.docker.internal', False), ('menu.svc.cluster.local', False)])
 def test_a_usual_password_is_a_real_one_at_a_real_server(host, real):
     for word in ('postgres', 'rootpassword', 'admin' + '123', 'soupandbread'):
         assert _rules('postgres://cook:%s@%s/menu' % (word, host)) == [('keys', 1)] * real, word
