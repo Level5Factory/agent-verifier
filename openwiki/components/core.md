@@ -10,8 +10,10 @@ links:
     note: The core is the first part of the design that is built.
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T18:19:55.898Z
+    at: 2026-12-27T11:09:26.836Z
 sources:
+  - id: openwiki-source-c100f9ad337946bf23753331
+    resource: repo://docs/PACKS.md
   - id: openwiki-source-166c0c6fda4d3d72d7054613
     resource: repo://src/agent_verifier/cli.py
   - id: openwiki-source-3c04fd321ce99cf048b700ef
@@ -22,12 +24,18 @@ sources:
     resource: repo://src/agent_verifier/edge/repository.py
   - id: openwiki-source-e674cbf2419a04f0caffb441
     resource: repo://src/agent_verifier/ext.py
+  - id: openwiki-source-d939d4ef1deed6743d7b6146
+    resource: repo://src/agent_verifier/kinds.py
   - id: openwiki-source-7508933af98b2b65274cda5c
     resource: repo://src/agent_verifier/model.py
   - id: openwiki-source-d5c6576593ec5a43db7899ac
     resource: repo://src/agent_verifier/output.py
+  - id: openwiki-source-91d7b5945f15585ce6d91d6b
+    resource: repo://src/agent_verifier/read/diff.py
   - id: openwiki-source-6a5cb87a525ecb4a66a5b357
     resource: repo://src/agent_verifier/serve.py
+  - id: openwiki-source-70fb33c8a7cfc807d5fccb73
+    resource: repo://src/agent_verifier/types.py
   - id: openwiki-source-5f897a01c1c2937cc7c64acb
     resource: repo://tests/test_compose.py
   - id: openwiki-source-81af13fa7982f0b3becf1286
@@ -73,6 +81,8 @@ Much of the care in this code goes into one rule: if nobody could look, it is no
 | No check in the suite reads this kind of input | `unchecked` |
 | No configuration, no suite for the event, or nothing to look at: a branch that changes nothing, a repository without a text or without a commit, an empty message, or a push for which git names no ref | `nothing was checked` |
 
+One case of the last row ends with exit code 0 all the same: a pre-push hook in which git names nothing to push, if the destination already has all that the command of the push names. Git takes any other code for a failure. The run still says that nothing was checked, also with `--quiet`. If something is missing there, or nothing shows what the push would send, the code is 4, because another command of the hook may have read git's lines before. If the destination does not answer, it is 2. [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) says how to give the lines to both.
+
 A pass can still leave something out:
 
 - Checks that a `when` or a `gate` kept from the input. The output counts them as skipped. Even a run in which every check was skipped is a pass, because the configuration asked for that.
@@ -86,7 +96,7 @@ A change to the core has to keep this rule. Most of the tests about it are in `t
 
 ## A short answer
 
-An agent pays for each line that it reads. So the text of a run stays under 10,000 characters, and it counts what it leaves out. `--full` prints every finding above the level `shadow`, every error, and the name of every file that could not be read, however long that is. But a name that a finding `hides`, such as that of a branch with a private term in it, stands in neither the text nor the JSON. [The guide on cost](https://github.com/Level5Factory/agent-verifier/blob/main/docs/COST.md) says what the text holds and how to call the command from a hook.
+An agent pays for each line that it reads. So the text of a run stays under 10,000 characters, and it counts what it leaves out. `--full` prints every finding above the level `shadow`, every error, and the name of every file that could not be read, however long that is. But some things stand in neither the text nor the JSON. One is a name that a finding `hides`, such as that of a branch with a private term in it. Others are the `words` of a finding and what the `hide` of a check takes out, wherever another pack would quote them: the output then shows `(hidden)`. [The guide on cost](https://github.com/Level5Factory/agent-verifier/blob/main/docs/COST.md) says what the text holds and how to call the command from a hook.
 
 `tests/test_cost.py` holds a change of the output to three rules:
 
@@ -102,14 +112,22 @@ A suite is a tree of combinators, such as `all`, `gate` and `when`. `normal` in 
 
 Commits that are too many or too large to hold at once come in pieces. `over` then runs each check that says `alone` on every piece, and only afterwards lets `gate`, `first` and `when` decide which results count. So a gate saves no time there, unless it stands inside an `each`. [What a run reads](inputs.md#the-commits-of-a-push) says what becomes of the other checks.
 
-`when` and `each` are easy to mix up. `when` decides only whether its item runs, and the item then sees the whole input. `each` hands over one part at a time.
+`when` and `each` are easy to mix up. `when` decides only whether its item runs, and the item then sees the whole input. `each` hands over one part at a time, but a file that was read in more than one way comes with all its readings together.
+
+## Built, but not used by a run yet
+
+No run uses yet what these three parts do. But every run imports `kinds.py` and `types.py`, and packs can use what is in them:
+
+- `read/diff.py` reads a unified diff into the parts of a change.
+- `kinds.py` cuts a message into items at its headings, and gives each the kind that its tag declares.
+- `types.py` says what an item of each kind must hold. The core declares no type. A pack declares its own in `types`.
 
 ## What a change to the core must keep
 
 `tests/test_layers.py` tests these rules:
 
 - Each module has a place in the test's table of layers, and imports only from the layers below its own.
-- `model`, `match`, `check` and `compose` do no input or output.
+- `model`, `match`, `read`, `kinds`, `types`, `check` and `compose` do no input or output.
 - Nothing outside of Python's standard library is imported.
 - No module names a team, a code host, an agent product or an area to check.
 

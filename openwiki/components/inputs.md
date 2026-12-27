@@ -9,7 +9,7 @@ links:
     to: components-core
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T18:19:55.898Z
+    at: 2026-12-27T11:09:26.836Z
 sources:
   - id: openwiki-source-c100f9ad337946bf23753331
     resource: repo://docs/PACKS.md
@@ -38,7 +38,7 @@ generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T17:22:03.048Z" 
 
 # What a run reads
 
-This page describes what is in use today. A check never reads a file or runs git. `src/agent_verifier/edge/repository.py` does that, and gives [the core](core.md) a record, the `Input`, which `model.py` describes. For a push, and for all the commits of the clone, it can be several. Read this page before you change that module, or if a run looked at something that you did not expect.
+This page describes what is in use today. A check never reads a file or runs git. `src/agent_verifier/edge/repository.py` does that, and gives [the core](core.md) a record, the `Input`, which `model.py` describes. For a push, and for all the commits of the clone, it can be several. Beside that module, `archives.py` opens archives, and `command.py` reads the `git push` that a hook runs under. Read this page before you change one of them, or if a run looked at something that you did not expect.
 
 ## The ways in
 
@@ -79,9 +79,11 @@ A branch brings its own `.gitattributes` and `.gitmodules`, and git obeys them. 
 What one commit adds and a later one takes out is still sent, and git keeps it. So a check that reads the surface `commits` gets what each commit brings: files, messages, people with their time zone but not the time, what else its header says beside the ids of the tree and the parents, and the names of the branches and tags. `model.py` lists them. A push that only deletes sends no commit. Such a check still runs then, on an input that holds none, and a check of the surface `push` sees each deletion. [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) says how to run it. If you change this part, keep these rules:
 
 - **Only the destination knows what it has.** So the run asks it. The remote branches that the clone remembers may be those of another repository.
-- **What is no plain text is not passed over.** It comes as the kind `data`, once for each way to read it. What cannot be read at all is named.
+- **What is no plain text is not passed over.** An archive is opened, and each file in it comes as a part of its own, such as `menu.zip/soup.md`. An archive that cannot be read to its end, and any other file that is no text, comes as the kind `data`, once for each way to read it. What cannot be read at all is named.
 - **Nothing is judged in part.** What is too much to hold at once comes in pieces, from a push and from `--history` alike, and only a check that says `alone` gets them. For any other check the run ends as `unchecked`, unless a finding fails it.
 - **What is looked at is what is sent.** Git can show another history than the one it keeps, with replace refs and grafts. No run follows them.
+
+A check can also ask for notes of git, by naming them in `notes`, such as `leaks/reader`. With the commits of a push or of `--history`, it then gets what they say of each commit and tag, and with `--message` of each text. A run on a change gives it none, and `verify decide` and `verify serve` do not either. Any pack can use this, and here `readings` does.
 
 ## What cannot be read
 
