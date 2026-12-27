@@ -176,9 +176,9 @@ def checks(s):
                                   'give each package its own', line(x['id']))
 
     reads, files = frozenset({'change'}), tuple(s['files'])
-    return [Check('plans.needs', needs, reads, ENFORCE, 'structural', files),
-            Check('plans.goals', goals, reads, ENFORCE, 'structural', files + tuple(s['documents'])),
-            Check('plans.issues', issues, reads, ENFORCE, 'structural', files)]
+    return [Check('plans.needs', needs, reads, ENFORCE, 'structural', files, state=True),
+            Check('plans.goals', goals, reads, ENFORCE, 'structural', files + tuple(s['documents']), state=True),
+            Check('plans.issues', issues, reads, ENFORCE, 'structural', files, state=True)]
 
 
 def _plan(packages, *more, **tables):
@@ -228,7 +228,7 @@ FIXTURES = [
     ('plans.issues', True, _plan([{**BED, 'issue': 4}, {**SEED, 'issue': 4}])),
 )]]
 
-pack = Pack('plans', (1, 0), checks, {
+pack = Pack('plans', (1, 4), checks, {
     'files': [],                        # the plans
     'documents': [],                    # Markdown documents whose tables hold goals
     'goal': r'[A-Z]\d+',                # what a goal's id looks like in a document

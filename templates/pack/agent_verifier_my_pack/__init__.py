@@ -13,7 +13,7 @@ def checks(settings):
                         yield Finding('my-pack.placeholders', part.name, 'the placeholder %s is still here' % word,
                                       'fill it in', line)
 
-    return [Check('my-pack.placeholders', placeholders, frozenset({'change', 'message', 'tool'}), WARN)]
+    return [Check('my-pack.placeholders', placeholders, frozenset({'change', 'message', 'tool'}), WARN, state=True)]
 
 
 def _message(text):
@@ -31,4 +31,4 @@ FIXTURES = [
     Fixture('my-pack.placeholders', False, _tool_call('Dear Ana,')),
 ]
 
-pack = Pack('my-pack', (1, 1), checks, {'words': ['NAME', 'DATE']}, FIXTURES)
+pack = Pack('my-pack', (1, 4), checks, {'words': ['NAME', 'DATE']}, FIXTURES)

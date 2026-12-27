@@ -85,9 +85,9 @@ def checks(s):
                               'change %s, and copy it again' % source)
 
     change = frozenset({'change'})
-    made = [(totals_, Check('records.totals', totals, frozenset({'change', 'message'}), ENFORCE)),
-            (series, Check('records.numbering', numbering, frozenset({'change', 'message'}), WARN)),
-            (s['copies'], Check('records.copies', copies, change, ENFORCE, 'textual', tuple(x for pair in s['copies'] for x in pair)))]
+    made = [(totals_, Check('records.totals', totals, frozenset({'change', 'message'}), ENFORCE, state=True)),
+            (series, Check('records.numbering', numbering, frozenset({'change', 'message'}), WARN, state=True)),
+            (s['copies'], Check('records.copies', copies, change, ENFORCE, 'textual', tuple(x for pair in s['copies'] for x in pair), state=True))]
     return [check for given, check in made if given]    # one that is told nothing to look for would always pass
 
 
@@ -122,7 +122,7 @@ FIXTURES = [
     Fixture('records.copies', False, _doc('# Bread\n\nFlour, water, salt.\n\nBake.\n', BREAD), PAIR),
 ]
 
-pack = Pack('records', (1, 0), checks, {
+pack = Pack('records', (1, 4), checks, {
     'documents': ['**/*.md'],           # where totals and series are looked for
     'totals': TOTALS,                   # patterns with a group named total, and a group for each part
     'series': [],                       # patterns whose one group is the number: '^### Decision (\d+)'

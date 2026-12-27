@@ -18,6 +18,7 @@ import tomllib
 import unicodedata
 import urllib.parse
 import zlib
+from dataclasses import replace
 
 import pytest
 
@@ -49,6 +50,19 @@ def test_fixtures(name):
     for f in pack.fixtures:                             # an agent pays for each word, and the text cuts what is longer
         check = next(c for c in ext.checks_of(pack, f.settings) if c.name == f.check)
         assert [x for x in compile_plan(check)(f.input).findings if max(len(x.why), len(x.fix)) > output.LONGEST] == []
+
+
+@pytest.mark.parametrize('name', PACKS)
+def test_a_check_says_whether_it_judges_the_files_as_they_stand(name):
+    """Those are the ones that say the same whatever text a file had before. `only = "new"` relies on it."""
+    pack, state, compares = ext.find(name, folder(name)), {}, set()
+    for f in (f for f in pack.fixtures if f.input.surface == 'change'):
+        for c in (c for c in ext.checks_of(pack, f.settings) if 'change' in c.reads):
+            state[c.name], look = c.state, compile_plan(c)
+            for was in (lambda p: None, lambda p: '', lambda p: p.text, lambda p: p.text + '\nSoup and bread are on the menu.\n'):
+                then = look(replace(f.input, parts=tuple(replace(p, before=was(p)) for p in f.input.parts)))
+                compares |= {c.name} if then.findings != look(f.input).findings else set()
+    assert compares == {x for x, of_state in state.items() if not of_state}
 
 
 @pytest.mark.parametrize('name', PACKS)

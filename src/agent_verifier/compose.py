@@ -58,7 +58,7 @@ class At:
 
 @dataclass(frozen=True, slots=True)
 class New:
-    """One check of which only new findings count."""
+    """One check of the files as they stand, of which only new findings count."""
     item: Check
 
 
@@ -99,8 +99,8 @@ def at(level, item):
 
 
 def new(item):
-    if isinstance(item, (Check, New)):
-        return item if isinstance(item, New) else New(item)
+    if isinstance(item, (Check, New)):                  # what judges the change would say the same of an untouched file before it
+        return New(item) if isinstance(item, Check) and item.state else item
     if isinstance(item, (All, Gate, First)):
         return type(item)(tuple(map(new, item.items)))
     return replace(item, item=new(item.item))

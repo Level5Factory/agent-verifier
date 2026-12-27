@@ -375,8 +375,8 @@ def test_a_push(repo):
 CHANGE = frozenset({'change'})
 
 
-def look(name, run, **more):
-    return Check('t.' + name, run, CHANGE, **more)
+def look(name, run, state=True, **more):
+    return Check('t.' + name, run, CHANGE, state=state, **more)
 
 
 def _lead_nowhere(i):
@@ -393,6 +393,9 @@ UNREAD = look('unread', lambda i: [Finding('t.unread', x, 'is no text') for x in
 GROWN = look('grown', lambda i: [Finding('t.grown', p.name, 'grew') for p in i.parts if p.kind == 'file' and len(p.text) > len(p.before or '')])
 PAGES = look('pages', lambda i: [Finding('t.pages', p.name, 'has salt', '', n) for p in i.parts for n, x in enumerate(p.text.splitlines(), 1) if 'salt' in x])
 ISSUE = look('issue', lambda i: [Finding('t.issue', p.name, 'names no issue') for p in i.parts if p.kind == 'commit'])
+# they judge the change, and say of an untouched file what they would have said of it before the change too
+FORGOTTEN = look('forgotten', lambda i: [Finding('t.forgotten', p.name, 'has no new line') for p in i.parts if p.name == 'log' and p.text == p.before], state=False, needs=('log',))
+MISSING = look('missing', lambda i: [Finding('t.missing', 'log', 'was not touched')] if 'log' in i.tree and not any(p.name == 'log' for p in i.parts) else [], state=False)
 WHOLE = look('whole', lambda i: [Finding('t.whole', 'change', 'names no issue')])
 
 
@@ -421,6 +424,8 @@ WHOLE = look('whole', lambda i: [Finding('t.whole', 'change', 'names no issue')]
     (each(config._parts, UNREAD), {'p': b'\0', 'q': 'x'}, {'p': b'\0\0', 'q': b'\0'}, [('p', 0), ('q', 0)], 0),
     # what is about the change is new with it
     (GROWN, {'a': 'x'}, {'a': 'xx'}, [('a', 0)], 0), (each(config._parts, GROWN), {'a': 'x', 'b': 'y'}, {'a': 'xx', 'b': 'z'}, [('a', 0)], 0),
+    (FORGOTTEN, {'a': 'x', 'log': 'x'}, {'a': 'y'}, [('log', 0)], 0), (FORGOTTEN, {'a': 'x', 'log': 'x'}, {'a': 'y', 'log': 'y'}, [], 0),
+    (MISSING, {'a': 'x', 'log': 'x'}, {'a': 'y'}, [('log', 0)], 0), (all_(SALTS, MISSING), {'a': 'salt', 'log': 'x'}, {'a': 'x\nsalt'}, [('log', 0)], 1),
     # the other ways to count lines
     (PAGES, {'a': 'x\x0c\n\nsalt\n\ny\n\n'}, {'a': 'x\x0c\n\ny\n\nmore salt\n\n'}, [('a', 6)], 0), (PAGES, {'a': 'x\rsalt\ry'}, {'a': 'x\rmore salt\ry'}, [('a', 2)], 0), (PAGES, {'a': 'x\rsalt'}, {'a': 'x\ry\rsalt'}, [], 1),
     (SALTS, {'a': 'x\nsalt\n'}, {'a': 'x\r\nsalt\r\n'}, [], 1),
@@ -437,7 +442,7 @@ def test_only_what_a_change_brings_is_new(tmp_path, suite, before, after, found,
         repo.write(name, data) if data is not None else (repo.path / name).unlink()
     repo.commit('Change')
     only = new(suite)
-    assert compose.looks_back(only) and not compose.looks_back(suite)
+    assert compose.looks_back(only) == any(c.state for c in compose.checks_in(suite)) and not compose.looks_back(suite)
     needs = [x for c in compose.checks_in(suite) for x in c.needs]
     i = repository.change(str(repo.path), needs=needs, back=True)
     now, plain = compose.over(only, [i]), compose.over(suite, [i])
@@ -460,7 +465,7 @@ def checks(s):
         if any('BREAK' in p.text for p in i.parts):
             raise RuntimeError('broken')
         return [Finding('kitchen.salt', p.name, 'has salt', 'use less', 2) for p in i.parts if 'Salt' in p.text]
-    return [Check('kitchen.salt', salt, frozenset({'change', 'message'}))]
+    return [Check('kitchen.salt', salt, frozenset({'change', 'message'}), state=True)]
 def change(text):
     return Input('change', (Part('f', text),))
 pack = Pack('kitchen', (1, 0), checks, fixtures=[
@@ -546,7 +551,7 @@ def test_a_new_secret_beside_an_old_one_is_no_old_finding(run, repo):
     pack = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'packs', 'disclosure', 'agent_verifier_disclosure')
     conf = repo.path.parent / 'verifier.toml'           # apart, as it holds the term
     conf.write_text('[pack.disclosure]\npath = %s\nsettings = { terms = ["Wren"], required = false }\n[pack.kitchen]\npath = "kitchen/checks.py"\nlevel = "enforce"\n'
-                    '[suite.x]\nall = [{ only = "new", run = "disclosure" }, { only = "new", run = "kitchen" }]\n' % json.dumps(pack))
+                    '[suite.x]\nall = [{ only = "new", run = { all = ["disclosure", "kitchen"] } }]\n' % json.dumps(pack))
     repo.git('checkout', '-q', 'main')
     repo.commit('Old', server_pem=old, wren_md='Leek\nSalt\n')
     repo.git('checkout', '-q', '-B', 'lunch')
@@ -686,7 +691,7 @@ def test_a_change_cannot_loosen_its_own_check(run, repo, tmp_path):
 
 
 def test_a_check_that_a_setting_brings_needs_fixtures_too(run, repo):
-    repo.write('checks.py', (PACK % 'True').replace("frozenset({'change', 'message'}))]", "frozenset({'change', 'message'}))] + s['more'] * [\n"
+    repo.write('checks.py', (PACK % 'True').replace(", state=True)]", ", state=True)] + s['more'] * [\n"
                "        Check('kitchen.more', lambda i: [], frozenset({'change'}))]").replace('checks, fix', "checks, {'more': 0}, fix"))
     assert run('test')[0] == 0
     with open(repo.path / 'verifier.toml', 'a') as f:

@@ -157,9 +157,9 @@ def checks(s):
                               'move what is seldom needed into a file of its own')
 
     reads, files = frozenset({'change'}), tuple(s['documents'])
-    return [Check('guidance.references', references, reads, WARN, 'textual', files),
+    return [Check('guidance.references', references, reads, WARN, 'textual', files, state=True),
             Check('guidance.losses', losses, reads, WARN, 'textual', files),
-            Check('guidance.prose', prose, reads, WARN)]
+            Check('guidance.prose', prose, reads, WARN, state=True)]
 
 
 RULE = 'Water the tomatoes in the morning, before the sun reaches the greenhouse.'
@@ -214,7 +214,7 @@ FIXTURES = [
     Fixture('guidance.prose', False, _guide('| %s |\n\n%s\n' % (LONG, RULE))),
 ]
 
-pack = Pack('guidance', (1, 0), checks, {
+pack = Pack('guidance', (1, 4), checks, {
     'documents': ['**/AGENTS.md', '**/CLAUDE.md', '**/SKILL.md'],
     'past': ['removed', 'renamed', 'retired', 'deleted', 'formerly', 'no longer'],     # words that excuse a dead path
     'shortest': 55,                     # the shortest statement, in characters, that losses looks for

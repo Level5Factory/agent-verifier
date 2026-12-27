@@ -31,6 +31,7 @@ all = ["my-pack"]
 - What is about a commit, the branch, a folder or a file that `main` does not have always counts, and a check that could not finish still ends as "could not check". So does one that could not finish on the old files: then all that it finds counts.
 - A check that names only the first fault of a file or a line says nothing of a new one behind an old one.
 - It works on a change alone: with `--all`, on a push and on a message, everything counts.
+- It leaves out what a check says of the files as they stand. A check that judges the change itself, such as `guidance.losses`, or one that asks for a line in a changelog, keeps all of its findings. In `disclosure` each check does that, so `only = "new"` is refused there. A pack says which of its checks judge the files, with `state=True` (section 2).
 
 ```sh
 pip install ./agent-verifier ./agent-verifier/packs/guidance     # until the first release, from a clone
@@ -102,9 +103,8 @@ The output is short, because agents read it, and it says what it leaves out. [`C
    - `needs`, if it must see files that a change leaves alone. The check then gets them as parts whose `before` equals their text, and no other check gets them;
    - `alone=True`, if it judges each part by itself. A push of more than 5,000 commits or 16 MB of files, or with archives that hold very much, comes in pieces, and only such a check gets them. Any other then ends as "could not check", because what it compares could lie in another piece;
    - `notes`, if it looks at notes of git: `leaks/reader` stands for `refs/notes/leaks/reader`. It gets them in `i.notes`;
-   - `hide`, if its rule is about words that no log may show. This function takes a list of texts and gives them back with `(hidden)` in the place of such words. What other packs say goes through it before it is printed.
-
-   With `only = "new"`, a check runs twice, so it must judge by its input alone. The second time, each text equals its own `before`, and there are no commits and no branch. A check that judges the change itself, as one that asks for a line in a changelog does, has to compare the two, or its finding counts as an old one.
+   - `hide`, if its rule is about words that no log may show. This function takes a list of texts and gives them back with `(hidden)` in the place of such words. What other packs say goes through it before it is printed;
+   - `state=True`, if it judges the files as they stand, and not what the change does to them. Only then can `only = "new"` leave out what it would have said before the change. For that it runs a second time, so it must judge by its input alone: then it gets the texts as they were, and no commits and no branch. Leave it out for a check that looks at `before`, that asks which files the change touches, or that asks for a line in a changelog.
 
    A file that could not be read is named in the input's `unread`, and not among its parts. A check that is about such a file finds nothing in it, so it should say so, with a finding or an exception.
 4. List every setting with its default. A value must have the type of its default, and an unknown setting is refused.
@@ -115,7 +115,7 @@ The output is short, because agents read it, and it says what it leaves out. [`C
 
 A check that cannot do its work raises an exception. The run then ends as "could not check", which is never a pass.
 
-**Versions.** A pack states the version of the interface it was written for, now `(1, 3)`. `(1, 1)` added the surface `tool`, `(1, 2)` the surface `commits` and the notes of git, and `(1, 3)` the types that a pack declares (`Pack.types`, section 2). It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
+**Versions.** A pack states the version of the interface it was written for, now `(1, 4)`. `(1, 1)` added the surface `tool`, `(1, 2)` the surface `commits` and the notes of git, `(1, 3)` the types that a pack declares (`Pack.types`, section 2), and `(1, 4)` the mark of a check that judges the files as they stand (`state`). It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
 
 ## 3. The packs here
 

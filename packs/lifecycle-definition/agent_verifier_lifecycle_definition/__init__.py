@@ -653,7 +653,7 @@ def checks(s):
             all_there(i, "files")
             if name == "core-rules":
                 all_known(i)
-        return Check(rule, run, frozenset({"change"}), ENFORCE, "structural", files)
+        return Check(rule, run, frozenset({"change"}), ENFORCE, "structural", files, state=True)
 
     def adoption(i):
         rule = "lifecycle-definition.adoption"
@@ -671,7 +671,7 @@ def checks(s):
 
     made = [group(name, look) for name, look in GROUPS.items()]
     if records:                         # a project that only defines a life cycle has no record
-        made.append(Check("lifecycle-definition.adoption", adoption, frozenset({"change"}), ENFORCE, "structural", files + records))
+        made.append(Check("lifecycle-definition.adoption", adoption, frozenset({"change"}), ENFORCE, "structural", files + records, state=True))
     return made
 
 
@@ -787,7 +787,7 @@ FIXTURES = [
     Fixture("lifecycle-definition.steps", True, Input("change", (), unread=("lifecycle.yaml",))),
 ]
 
-pack = Pack("lifecycle-definition", (1, 0), checks, {
+pack = Pack("lifecycle-definition", (1, 4), checks, {
     "files": ["lifecycle.yaml"],
     "adoption": [],
 }, FIXTURES)

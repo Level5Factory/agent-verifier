@@ -194,6 +194,8 @@ def _item(config, item, where, inside):
     if kind == 'only':
         if item['only'] != 'new':
             raise ConfigError('%s: only must be "new"' % where)
+        if not compose.looks_back(compose.new(inner)):
+            raise ConfigError('%s: no check there judges the files as they stand, so only = "new" can leave nothing out' % where)
         return compose.new(inner)
     if item['each'] != 'part':
         raise ConfigError('%s: each must be "part"' % where)

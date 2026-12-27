@@ -527,11 +527,11 @@ def checks(s):
                     yield Finding('licences.versions', p.name, 'no lock file and no pin says which version of %s is in use' % name, PIN_IT if alone else LOCK, line(name))
 
     reads = frozenset({'change'})
-    made = [Check('licences.dependencies', dependencies, reads, ENFORCE), Check('licences.imports', imports, reads, ENFORCE)]
+    made = [Check('licences.dependencies', dependencies, reads, ENFORCE, state=True), Check('licences.imports', imports, reads, ENFORCE, state=True)]
     if s['sources']:
-        made.append(Check('licences.notices', notices, reads, ENFORCE))
+        made.append(Check('licences.notices', notices, reads, ENFORCE, state=True))
     if s['versions']:
-        made.append(Check('licences.versions', versions, reads, ENFORCE, needs=tuple('**/' + x for x in (*MANIFESTS, *LOCKS))))
+        made.append(Check('licences.versions', versions, reads, ENFORCE, needs=tuple('**/' + x for x in (*MANIFESTS, *LOCKS)), state=True))
     return made
 
 
@@ -718,7 +718,7 @@ FIXTURES = [
       for bad, x in ((False, '3'), (True, '4'))],
 ]
 
-pack = Pack('licences', (1, 0), checks, {
+pack = Pack('licences', (1, 4), checks, {
     'allowed': PERMISSIVE,              # the SPDX identifiers a project may borrow under
     'packages': {},                     # each package it depends on, with its SPDX expression, or that and the version it was read at
     'versions': False,                  # ask for the version of each licence, and for the packages that only a lock file names
