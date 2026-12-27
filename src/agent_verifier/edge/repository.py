@@ -30,11 +30,13 @@ CODES = ('cp1250 cp1252 cp1254 cp1257 cp1258 iso8859-2 iso8859-3 iso8859-4 iso88
          'cp860 cp861 cp863 cp865 hp-roman8 mac-roman mac-latin2 mac-croatian mac-romanian mac-turkish mac-iceland '
          'cp1251 cp866 koi8-r cp1253 cp1255 cp1256 shift-jis euc-jp gb18030 big5 euc-kr').split()
 ODD = '\x01-\x08\x0b\x0e-\x1a\x1c-\x1f\x7f-\x9f\ufffd'              # what no text has, but for a zero between two names
+PLAIN_ODD = ''.join(x for x in map(chr, range(128)) if re.fullmatch('[%s]' % ODD, x)).encode()             # those of them that are one byte
 MUCH = re.compile('\0{3}|(?:[%s][^%s]{0,6}){6}' % (ODD, ODD))           # and where too much of that is in one place: a picture in it, for one
 SPARSE = 100_000                        # bytes of the lines with other letters in a text whose code nothing says, each of which is read in all of these
 FAR = 60                                # signs that can stand between two words of a term, and so lines too
 ALIKE = re.compile(rb'(?<![\0-\t\v-\x7f])[\0-\t\v-\x7f]{700,}+')        # signs that each code reads alike, in one line
 OTHER = re.compile('[\x80-\xff]{4}|[^\0-\xa0\xab\xbb\u0100-\U0010ffff]{3}')                  # a word in another script than Latin, in one of too many codes
+TAKEN = re.compile('[\x80-\x9f\xc0-\xff]{4,}')          # the same in UTF-8, as git writes each byte of a message for Latin-1 where it is none
 MARKS = ((b'\xff\xfe\0\0', 'utf-32'), (b'\0\0\xfe\xff', 'utf-32'), (b'\xff\xfe', 'utf-16'), (b'\xfe\xff', 'utf-16'))    # at a text's start
 KINDS = ('commit', 'tag', 'tree', 'blob')   # of the objects that git keeps
 PERSON = re.compile(r'(.*?)(?: -?\d+ ([+-]\d+))?', re.S)                  # who, when and the time zone
@@ -390,6 +392,7 @@ def _told(name, head, said, commit):
 
 def _head(name, data, commit):
     """The same from what git keeps, read as UTF-8 and also as the encoding that it names itself, which can be a wrong one.
+    Where it names none and is no UTF-8, what its lines with other letters say in each code comes as a part of the kind `header`.
     With it, whether that is an encoding that nobody here can read: it can write any word in signs that look like others."""
     both, odd = data.partition(b'\n\n')[::2], False
     texts = [[x.decode('utf-8', LOOSE) for x in both]]
@@ -399,12 +402,22 @@ def _head(name, data, commit):
             texts.append([x.decode(coding.group(1), 'replace') for x in both])
         except (LookupError, ValueError):
             odd = True
-    return list(dict.fromkeys(part for text in texts for part in _told(name, *text, commit))), odd
+    more, unknown = ([], False) if coding else _spelled(name, data, commit)
+    return [*dict.fromkeys(part for text in texts for part in _told(name, *text, commit)), *more], odd or unknown
 
 
-def _changed(root, commits):
+def _spelled(name, data, commit):
+    """(a part for each way to read a name or a message that is no UTF-8 and does not say what it is, whether it is in one of too many codes)."""
+    with contextlib.suppress(UnicodeDecodeError):
+        words = TAKEN.findall(data.decode())            # but some are UTF-8 themselves, which a check can see
+        return [], any('\ufffd' in x.encode('latin-1').decode('utf-8', 'replace') for x in words)
+    near = _nearly(data)
+    return [Part(name, text.strip('\n'), 'header', commit=commit) for text in near[1]] if near else [], near is None
+
+
+def _changed(root, commits, strange):
     """(commit, path, id, ids before) for each file that a commit leaves as none of its parents had it. The id is empty for a
-    submodule. Where the path is new there is None in the place of the ids before."""
+    submodule. Where the path is new there is None in the place of the ids before. `strange` takes each path that is no UTF-8."""
     out = _git(root, 'diff-tree', '--stdin', '-r', '-c', '--always', '--root', '--raw', '-z', '--no-renames', '--ignore-submodules=none',
                text=False, stdin=_lines(commits)) if commits else b''
     rows, commit, seen = iter(out.split(b'\0')), '', {''}
@@ -414,7 +427,9 @@ def _changed(root, commits):
             seen.add(commit)
             continue
         fields, parents = row.lstrip(b':').decode().split(' '), len(row) - len(row.lstrip(b':'))
-        path, modes, ids = next(rows).decode('utf-8', LOOSE), fields[:parents + 1], fields[parents + 1:-1]
+        name, modes, ids = next(rows), fields[:parents + 1], fields[parents + 1:-1]
+        path = name.decode('utf-8', LOOSE)
+        strange.update({path: name} if path.encode() != name else {})
         if modes[-1].strip('0'):                        # not deleted
             old = tuple(x for x, mode in zip(ids[:-1], modes[:-1], strict=True) if mode.strip('0') and mode != SUBMODULE)
             yield commit, path, '' if modes[-1] == SUBMODULE else ids[-1], None if set(fields[-1]) == {'A'} else old
@@ -426,6 +441,8 @@ def _nearly(data):
     """(the text that data is but for a few signs, such as a zero between two names, what its lines with other letters say in each code
     that it can be in, where it is no UTF-8). None where it is something else."""
     if data.count(0) * 4 > len(data) or data.startswith(b'%PDF') or any(data.startswith(sign, at) for at, sign, _ in archives.KINDS):
+        return None
+    if (len(data) - len(data.translate(None, PLAIN_ODD)) - 1) * 20 > len(data):          # the same as below, without a text of a large picture
         return None
     text = data.decode('utf-8', LOOSE)
     if (len(re.findall('[%s]' % ODD, text)) - 1) * 20 > len(text) or MUCH.search(text):
@@ -548,7 +565,8 @@ def _sent(root, refs, there, to, event, options=()):
     batches, seen, cut, new_there = [commits[n:n + COMMITS] for n in range(0, len(commits) or 1, COMMITS)], set(), False, None
     for some in batches:
         heads('commit', _objects(root, some))
-        changed = list(_changed(root, some))
+        strange = {}
+        changed = list(_changed(root, some, strange))
         if there and new_there is None and any(old is None for *_, old in changed):         # git leaves out what the commits there hold
             new_there = set(_git(root, 'rev-list', '--objects', '--no-object-names', '--stdin', stdin=_lines([*starts, *('^' + at for at in there)])).split())
         sizes = _sizes(root, {x for _, _, new, old in changed for x in (new, *(old or ())) if x})
@@ -561,6 +579,8 @@ def _sent(root, refs, there, to, event, options=()):
                     cut, held = True, 0
                     yield made(tree, True)
                     parts, unread = [], []
+                more, unknown = _spelled(path, strange.get(path) or path.encode(), commit) if old is None else ([], False)
+                parts, unread = parts + more, unread + [path] * unknown
                 if old is None and new and new_there and new not in new_there:             # it was moved: only its name is new
                     parts.append(Part(path, '', 'file', None, commit))
                     continue

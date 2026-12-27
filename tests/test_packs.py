@@ -62,11 +62,11 @@ def test_a_finding_that_can_be_old_is_the_same_whatever_a_file_was_before(name):
     pack, marked = ext.find(name, folder(name)), set()
     for f in (f for f in pack.fixtures if f.input.surface == 'change'):
         for look in (compile_plan(c) for c in ext.checks_of(pack, f.settings) if 'change' in c.reads):
-            found = [x for x in look(f.input).findings if x.about]
-            marked |= {x.rule for x in found}
+            found = [(x, x.about) for x in look(f.input).findings if x.about]
+            marked |= {x.rule for x, _ in found}
             for was in (lambda p: None, lambda p: '', lambda p: p.text, lambda p: p.text + '\nSoup and bread are on the menu.\n'):
                 then = look(replace(f.input, parts=tuple(replace(p, before=was(p)) for p in f.input.parts)))
-                assert [x for x in then.findings if x.about] == found
+                assert [(x, x.about) for x in then.findings if x.about] == found
     assert marked == {name + '.' + x for x in OLD.get(name, [])}
 
 
@@ -105,6 +105,17 @@ def test_no_new_fault_hides_behind_an_old_one(name, settings, before, after, fou
     suite = all_(*ext.checks_of(pack, {**pack.settings, **settings}))
     report = compile_plan(compose.new(suite))(Input('change', parts, tree=tree, unread=unread, still=still, still_unread=still_unread, was=was))
     assert not report.errors and [f.rule for f in report.findings] == [name + '.' + x for x in found] and len(report.known) == known
+
+
+def test_two_findings_that_print_the_same_are_one():
+    """Such as those on two long sentences of one line. And what they are about is not handed on to be printed."""
+    prose = next(c for c in ext.checks_of(ext.find('guidance', folder('guidance'))) if c.name == 'guidance.prose')
+    now = Input('change', (Part('AGENTS.md', '%s one. %s two.' % (WORDY, WORDY[::-1])),))
+    [found] = compile_plan(prose)(now).findings
+    was = Before(Input('change', ()), {'AGENTS.md': now.parts[0]}, frozenset({'AGENTS.md'}), frozenset({'AGENTS.md'}))
+    assert found.line == 1 and compile_plan(compose.new(prose))(replace(now, was=was)).known == [found]
+    said = output.without_hidden(Report(findings=[replace(found, words=('one',))]))[0].findings
+    assert [(f.words, f.about) for f in said] == [((), '')]
 
 
 @pytest.mark.parametrize('name', PACKS)
@@ -184,7 +195,7 @@ UNITS = ['1,', '(', '[a', '](<', '](a(', '[a]: ', '9', '[', '](', '](x', '```a\n
 LONG = [(before, sign, after) for before, after in (
             (TAG + ' MIT', 'x'), (TAG + ' (', ')'), ('from ', ''), ('from a.', 'x'), ('import a', ''), ('print "x"\nimport ', '('),
             ('12 tests: 9 passed', 'x'), ('[a](', 'x'), ('[a](<', 'x'), ('[a]: ', 'x'), ('`', ''), ('```', '`'), ('- ', 'x'), ('-r ', 'x'), ('soup', 'x'), ('soup==1', ' x'))
-        for sign in (' ', 'a', '1', '(', '*', '-', '`', '\\')]
+        for sign in (' ', 'a', '1', '(', '*', '-', '`', '\\')] + [('"blue".', '\n', '..\n"heron"')]
 
 
 @pytest.mark.parametrize('name', ['AGENTS.md', 'a.py', 'requirements.txt', 'lifecycle.yaml'])
@@ -435,7 +446,7 @@ SHAPES = [
     ('an address with a password', 'https://:', (WORD, 16), '@[::1]/'),
     ('a JSON Web Key', '{"kty": "RSA", "d": "', (SAFE, 86), '"}'), ('an AWS key', 'ABIA', (UPPER, 16)), ('an AWS key', 'ABSK', (WORD, 128)),
     ('an Azure secret', (WORD, 3), '8Q~', (WORD, 34)), ('a GitHub token', 'github_pat_', (WORD, 82)), ('a GitLab token', 'glagent-', (SAFE, 50)), ('a GitLab token', 'GR1348941', (SAFE, 20)),
-    ('an OpenAI key', 'sk-', (WORD, 48)), ('an OpenRouter key', 'sk-or-v1-', (HEX, 64)), ('an xAI key', 'xai-', (WORD, 80)), ('a Groq key', 'gsk_', (WORD, 52)),
+    ('an OpenAI key', 'sk-', (WORD, 48)), ('an OpenRouter key', 'sk-or-v1-', (HEX, 64)), ('an API key', 'sk-', (HEX, 32)), ('an API key', 'sk-lf-', (HEX, 8), *['-', (HEX, 4)] * 3, '-', (HEX, 12)), ('an xAI key', 'xai-', (WORD, 80)), ('a Groq key', 'gsk_', (WORD, 52)),
     ('a Perplexity key', 'pplx-', (WORD, 48)), ('a Cursor key', 'key_', (HEX, 64)), ('a Replicate token', 'r8_', (WORD, 37)), ('a LangSmith key', 'lsv2_pt_', (HEX, 32), '_', (HEX, 10)),
     ('a Tavily key', 'tvly-dev-', (WORD, 32)), ('a Docker token', 'dckr_oat_', (SAFE, 32)), ('a Mailgun key', 'key-', (HEX, 32)), ('a Mailchimp key', (HEX, 32), '-us21'),
     ('a Brevo key', 'xkeysib-', (HEX, 64), '-', (WORD, 16)), ('a Vault token', 'hvb.', (SAFE, 138)), ('a Doppler token', 'dp.pt.', (WORD, 43)), ('a 1Password token', 'ops_eyJ', (WORD, 250)),
@@ -467,7 +478,7 @@ def test_digits_for_letters_are_found_beside_the_word_itself(text):
 
 
 @pytest.mark.parametrize(('term', 'text', 'data'), [
-    ('Robin', 'getRobinId', None), ('Wren', None, 'getWrenId'), ('Wren', 'w-r-e-n', None), ('Jay', None, 'j-a-y'), ('Starling', '5tar ling', None),
+    ('Robin', 'getRobinId', None), ('Wren', 'getWrenId', None), ('Wren', None, 'xwRenx, xWrenx'), ('Jay', None, 'getJayId'), ('Wren', 'w-r-e-n', None), ('Jay', None, 'j-a-y'), ('Starling', '5tar ling', None),
     ('Sparrow', '5parrow, spar row', None), ('Sparrow', None, 'x5parrow, spar row'), ('Starling', 'getStarling2', None)])
 def test_a_term_needs_so_many_letters_for_each_other_spelling(term, text, data):
     pack = ext.find('disclosure', folder('disclosure')).checks.__globals__
@@ -663,6 +674,14 @@ def test_what_is_too_much_to_read_is_no_pass(text, cut):
     assert time.perf_counter() - start < 8
 
 
+def test_what_is_packed_too_often_is_no_pass():
+    pack, text = ext.find('disclosure', folder('disclosure')).checks.__globals__, 'Soup for Blue Heron'
+    for deep in range(1, 13):
+        text = base64.b64encode(text.encode()).decode()
+        read = pack['read_as'](text)
+        assert (bool(list(pack['hits'](read, [pack['read']('a list', ['Blue Heron'])]))), any(t.sealed for t in read)) == (deep < 10, deep > 9), deep
+
+
 def test_a_picture_or_a_broken_file_after_the_name_of_a_folder_is_named():
     pack, junk = ext.find('disclosure', folder('disclosure')).checks.__globals__, bytes(range(128, 256))
     for data, sealed in ((b'\x89PNG' + junk, True), (b'\x1f\x8b\x08' + junk, True), (b'x\x9c' + junk, False), (b'\x89PNG' + junk[:90], False)):
@@ -828,6 +847,15 @@ def _rules(text, terms=(), before=None, surface='message', **settings):
     return [(f.rule.split('.')[1], f.line) for f in compile_plan(all_(*checks))(Input(surface, (Part('a.txt', text, before=before),))).findings]
 
 
+@pytest.mark.parametrize(('host', 'real'), [('db.kitchen.dev', True), ('db.prod.internal:5432', True), ('10.0.0.5', True), ('db', False), ('localhost', False), ('menu.localhost', False), ('127.0.0.1', False),
+                                            ('0.0.0.0', False), ('db.kitchen.example', False), ('example.com', False), ('host.docker.internal', False), ('menu.svc.cluster.local', False)])
+def test_a_usual_password_is_a_real_one_at_a_real_server(host, real):
+    for word in ('postgres', 'rootpassword', 'admin' + '123', 'soupandbread'):
+        assert _rules('postgres://cook:%s@%s/menu' % (word, host)) == [('keys', 1)] * real, word
+    for word in ('password', 'my-secret-password', 'GITLAB_TOKEN', 'accesskey', 'yourpassword', 'token1234', '[password]', 'x-oauth-basic', 'testtest'):
+        assert _rules('postgres://cook:%s@%s/menu' % (word, host)) == [], word
+
+
 def _openssh(seed):
     """One as `ssh-keygen -t ed25519` writes it without a passphrase: all of them begin with the same line."""
     lines = textwrap.wrap(base64.b64encode(b'openssh-key-v1\0\0\0\0\4none\0\0\0\4none\0\0\0\0\0\0\0\1\0\0\0\x33\0\0\0\x0bssh-ed25519\0\0\0 ' + random.Random(seed).randbytes(200)).decode(), 70)
@@ -861,7 +889,7 @@ PASSED = 's0up4nd' + '7bre8d'
 
 @pytest.mark.parametrize(('text', 'found'), [
     ('postgresql://cook:%s@/menu?host=/cloudsql/kitchen:eu:soup', True), ('postgres://cook:%s@${DB_HOST}:5432/menu', True), ('f"postgres://cook:%s@{host}:5432/menu"', True), ('"mongodb://cook:%s@" + host', True),
-    ('smtp://cook@kitchen.example:%s@smtp.kitchen.example:587', True), ('https://aws:' + 'k9Lm2Pq7Xw' * 90 + '%s@git.example/pypi/', True), ('postgres://cook:S0up@%s@db.example/menu', True),
+    ('smtp://cook@kitchen.example:%s@smtp.kitchen.example:587', True), ('https://aws:' + 'k9Lm2Pq7Xw' * 90 + '%s@git.example/pypi/', True), ('postgres://cook:S0up@%s@db.example/menu', True), ("postgres://cook:S0up'%s@db.example/menu", True), ("'postgres://cook:'%s'@db.example/menu'", False),
     ('{"x":"postgres:\\/\\/cook:%s@db.example\\/menu"}', True), ('"postgres://cook:%s@#{host}/menu"', True), ('uses: docker://node:22.11.0-%s@sha256:' + '0f1e2d3c' * 8, False)])
 def test_a_password_is_found_in_each_kind_of_address(text, found):
     assert _rules(text % PASSED) == [('keys', 1)] * found
@@ -869,7 +897,7 @@ def test_a_password_is_found_in_each_kind_of_address(text, found):
 
 @pytest.mark.parametrize(('text', 'found'), [
     ('AWS_SECRET_ACCESS_KEY=%s', True), ('  - name: AWS_SECRET_ACCESS_KEY\n    value: %s\n', True), ('{"name": "AWS_SECRET_ACCESS_KEY", "value": "%s"}', True), ('variable "aws_secret_access_key" {\n  default = "%s"\n}', True),
-    ('variable "aws_secret_access_key" {\n  type        = string\n  description = "for the kitchen"\n  sensitive   = true\n  default     = "%s"\n}', True), ('secret_access_key: str = "%s"', True), ('  AwsSecretAccessKey:\n    Type: String\n    Default: %s\n', True),
+    ('variable "aws_secret_access_key" {\n  type        = string\n  description = "for the kitchen"\n  sensitive   = true\n  default     = "%s"\n}', True), ('secret_access_key: str = "%s"', True), ('SecretAccessKey: aws.String("%s"),', True), ('  AwsSecretAccessKey:\n    Type: String\n    Default: %s\n', True),
     ("process.env.AWS_SECRET_ACCESS_KEY || '%s'", True), ('const secretAccessKey: string = "%s"', True), ('config.setSecretKey("%s");', True), ('  - name: AWS_SECRET_ACCESS_KEY\n    valueFrom: %s\n', False)])
 def test_a_secret_is_found_where_its_name_is_a_field_of_its_own(text, found):
     assert _rules(text % FORTY) == [('keys', 1)] * found
@@ -892,6 +920,12 @@ def test_a_private_key_beside_a_sample_counts():
     for made_up, real in ((1, 2), (2, 1)):
         both = json.dumps({'guide': _openssh(made_up), 'kitchen': _openssh(real)})
         assert _rules(both, samples=[_openssh(made_up)]) == [('keys', 1)] and not _rules(both, samples=[_openssh(1), _openssh(2)])
+
+
+def test_a_private_key_that_is_no_sample_takes_no_long_time():
+    start = time.perf_counter()
+    assert _rules(_openssh(1).replace('\n-----END', '\\' * 15_000 + '\n-----END'), samples=[_openssh(2)]) == [('keys', 1)]
+    assert time.perf_counter() - start < 0.5
 
 
 def test_a_token_ends_before_the_dots_that_follow_it():

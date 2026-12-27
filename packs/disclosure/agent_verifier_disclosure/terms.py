@@ -14,11 +14,13 @@ CASES = '(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])'
 SMALL, LARGE = 'a-zα-ωа-џ', 'A-ZΑ-ΩЀ-Я'
 OWN_CASES = '(?<=[%s])(?=[%s])|(?<=[%s])(?=[%s][%s])' % (SMALL, LARGE, LARGE, LARGE, SMALL)
 TURN, OWN_TURN = ('|(?-i:%s)|(?<=[0-9])(?=[%s])|(?<=[%s])(?=[0-9])' % x for x in ((CASES, 'a-z', 'a-z'), (OWN_CASES, SMALL, SMALL)))
+# the same for a word of four letters, which come together by accident in a long key: its own capital alone counts, or a short number behind it
+NARROW = '|(?-i:(?<=[a-z][a-z])(?=[A-Z][a-z]))|(?<=[a-z])(?=[0-9]{1,3}(?![A-Za-z0-9]))'
 # a letter or a digit that goes on with a word. A script without capitals can stand right beside it, as in a Japanese text
 WORD = r'(?-i:[^\W_\u0590-\u109f\u1100-\u139f\u1400-\u1bff\u2e80-\ua63f\ua800-\uaaff\uabc0-\ufaff\ufb1d-\ufefe\uff66-\uffdc\U00020000-\U0003ffff])'         # not in any case: that would be slow to make
 # what can stand between two words of a term, but not the end of a sentence
-GAP = r'(?:[^\w.!?;]|_|[.!?;](?!["\')\]]{0,3}\s)|(?<=["\'`]\s)\.{1,2}(?=\s{1,40}["\'`])|(?<=["\'`])\.{1,2}(?=\s*\n\s*["\'`])){0,60}?'
-ANY = r'[\W_]{0,60}?'
+GAP = r'(?:[ \t]++|[^\w.!?; \t]|_|[.!?;](?!["\')\]]{0,3}\s)|(?<=["\'`]\s)\.{1,2}(?=\s{1,40}["\'`])|(?<=["\'`])\.{1,2}(?=[^\S\n]*+\n\s*+["\'`])){0,60}?'
+ANY = r'(?:[ \t]++|[^\w \t]|_){0,60}?'
 WIDE = re.compile('[^\0-\u2dff\ufb00-\uffef]')            # what no alphabet with capitals has, and no digit: most of what other data gives in UTF-16
 NEAR = re.compile('[\0-\t\x0b-\u2dff\ufb00-\uffef]{2,}')
 PAIRS = re.compile('(?:[^\0]\0){3,}|(?:\0[^\0]){3,}')      # text in UTF-16, read as something else
@@ -147,7 +149,12 @@ class Term:
     @cached_property
     def made(self):
         first, last = (self.ends[0] + self.words[0])[0], (self.words[-1] + self.ends[1])[-1]
-        return re.compile(_whole(first + last, '|'.join(self.forms), TURN if self.size >= TURNS else '', _like(first)), re.I)
+        return re.compile(_whole(first + last, '|'.join(self.forms), TURN if self.size >= TURNS else self.narrow, _like(first)), re.I)
+
+    @property
+    def narrow(self):
+        # one that is a number on the base 16 has another one behind it in a color, for instance
+        return NARROW if self.size == SPELLED and len(self.words) == 1 and self.letters.isascii() and not re.fullmatch('[a-f0-9]+', self.letters) else ''
 
     @cached_property
     def forms(self):

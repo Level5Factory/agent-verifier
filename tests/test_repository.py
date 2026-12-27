@@ -886,7 +886,28 @@ def test_no_line_of_a_header_is_left_out_by_its_name_alone(shop):
 @pytest.mark.parametrize(('named', 'real'), [*((x, 'latin-1') for x in ('utf-16', 'cp500', 'latin-1', 'no-such', 'rot13', 'zlib')), ('cp500', 'cp500')])
 def test_an_encoding_cannot_hide_a_message(shop, named, real):
     write_commit(shop, b'\nencoding ' + named.encode(), 'With salt, caf\xe9'.encode(real))
-    assert 'With salt, caf\xe9' in texts(sent(shop, MAIN), 'commit')
+    [i] = sent(shop, MAIN)
+    assert 'With salt, caf\xe9' in texts([i], 'commit') and not any('With salt' in x for x in texts([i], 'header'))
+
+
+@pytest.mark.parametrize(('said', 'read', 'unread'), [
+    ('Caf\xe9'.encode('mac-roman'), 'Caf\xe9', 0), ('Caf\xe9'.encode('latin-1'), 'Caf\xe9', 0), ('\u0421\u043e\u043b\u044c'.encode('cp1251'), None, 1), ('\u5869\u5869'.encode('shift-jis'), None, 1),
+    ('\u0421\u043e\u043b\u044c'.encode('cp1251').decode('latin-1').encode(), None, 1), ('\u0440\u0441\u0442'.encode().decode('latin-1').encode(), None, 0), ('\u0421\u043e\u043b\u044c, \xe9\xe8\xea'.encode(), None, 0)])
+def test_a_message_or_a_name_whose_encoding_nothing_says(shop, said, read, unread):
+    """In one of a few codes for Latin letters it is read in each. Else nobody can be sure of it, also where git took it for Latin-1."""
+    before = shop.git('rev-parse', 'main')
+    write_commit(shop, b'', b'Add rice\n\n' + said)
+    [i] = sent(shop, MAIN)
+    assert len(i.unread) == unread and (read is None or any(read in x for x in [*texts([i], 'header'), *texts([i], 'commit')]))
+    shop.git('reset', '-q', '--hard', before)
+    name = os.fsdecode(said + b'.md')
+    shop.commit('Add rice', **{name: 'Rice\n'})
+    [i] = sent(shop, MAIN)
+    assert len(i.unread) == unread and (read is None or read + '.md' in [*texts([i], 'header'), *(p.name for p in i.parts)])
+    shop.git('push', '-q', '--no-verify', 'shop', 'main')
+    shop.commit('Add leek', **{name: 'Leek\n'})
+    [i] = sent(shop, MAIN)
+    assert not i.unread and not texts([i], 'header')    # the name is there already
 
 
 def test_the_names_and_the_messages_of_tags(shop):
@@ -1541,7 +1562,7 @@ ROWS = 'Leek soup for a cook and for each guest\n' * 9
 
 
 @pytest.mark.parametrize(('data', 'words'), [
-    ('Gr\xfc\xdfe, caf\xe9 \xab \xe0 la carte \xbb\n'.encode('latin-1'), ['Gr\xfc\xdfe, caf\xe9']), (b'menu.md\0soup.md\0salt.md', ['soup.md']), (ROWS.encode() + b'\x1a', ['guest']),
+    ('Gr\xfc\xdfe, caf\xe9 \xab \xe0 la carte \xbb\n'.encode('latin-1'), ['Gr\xfc\xdfe, caf\xe9']), (b'Leek and salt\nsoup\1 ' * 99 + b'cr\xe8me', ['cr\xe8me']), (b'menu.md\0soup.md\0salt.md', ['soup.md']), (ROWS.encode() + b'\x1a', ['guest']),
     ((ROWS + 'Gr\xfcnfink').encode('cp850'), ['Gr\xfcnfink']), ((ROWS + 'a Gr\xfcner\n\n  Apfel\nand soup\n' + ROWS).encode('cp850'), ['a Gr\xfcner\n\n  Apfel\nand']), ((ROWS + 'Leek\nand\ncr\xe8me\n').encode('mac-roman'), ['Leek\nand\ncr\xe8me']), ((ROWS + '\u0141\xf3d\u017a').encode('cp1250'), ['\u0141\xf3d\u017a']), ((ROWS + '\u0141\xf3d\u017a').encode('iso8859-2'), ['\u0141\xf3d\u017a']),
     ((ROWS + 'Kuru \u0131spanak').encode('cp1254'), ['Kuru \u0131spanak']), ((ROWS + 'Cr\xe8me').encode('mac-roman'), ['Cr\xe8me']), ((ROWS + 'a \u9752 b').encode('shift-jis'), ['a \u9752 b']),
     ((ROWS + 'a \u0421\u043e b').encode('koi8-r'), ['a \u0421\u043e b']), ((ROWS + '\u30b9\u30fc\u30d7').encode('shift-jis'), ['\u30b9\u30fc\u30d7']), (ROWS.encode() + 'caf\xe9 \u0421\u043e\u043b\u044c '.encode() + b'caf\xe9', ['caf\xe9 \u0421\u043e\u043b\u044c'])])

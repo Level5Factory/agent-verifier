@@ -25,6 +25,7 @@ the name disclosure.unread, so it is also there where only one of them runs.
 
 A public log would publish what the check protects, so a finding gives the place of the term in the list and not its text, unless
 `show` is set. A term that was there before the change is left to a run over everything (`--all`, `--history`)."""
+import json
 import os
 import re
 from binascii import b2a_base64
@@ -349,7 +350,7 @@ FIXTURES = [
     *[Fixture('disclosure.terms', True, _said(text), {'terms': [term], 'required': False}) for term, ways in (('Blue Heron', WAYS), ('Osprey', DIVIDED)) for text in ways],
     *[Fixture('disclosure.terms', found, _said(text), {'terms': ['Wren', 'Osprey', 'Gr\xfcne \xc4pfel', '\u9752\u9dfa', '\u0447\u0430\u0439\u043a\u0430'], 'required': False}) for text, found in (
         ('w-r-e-n', True), ('RsO8ciBHcsO8bmUgw4RwZmVs', True), ('U291cCBhbmQgYnJlYWQgZm9yIHRoZSBP\n  c3ByZXk=', True), ('Wr-\n  en', True), ('"Wr" "en"', True), ('Wr**en**', True), ('getOspreyId', True), ('gr%C3%BCne+%C3%84pfel', True), ('grune apfel', True), ('\u6211\u7684\u9752\u9dfa\u8a08', True),
-        ('w, r\ne n', False), ('he saw\nrent', False), ('getWrenId', False), ('wrench', False), ('Ospreys', False),
+        ('w, r\ne n', False), ('he saw\nrent', False), ('getWrenId', True), ('src/theWren/k3YzQ81mXa', True), ('soup/wren12.md', True), ('aWrenId', False), ('wren1234', False), ('wrenId', True), ('kZWren4x9Q', False), ('wrench', False), ('Ospreys', False),
         ('<w:t>Osp</w:t></w:r><w:r><w:t>rey</w:t></w:r></w:p><w:p><w:r><w:t>is</w:t>', True), ('\u6211\u4eec\u7684Osprey\u9879\u76ee', True), ('Osprey\ub294', True),
         ('"\\bosprey\\b"', True), ('"\\bWren\\b"', True), ('U291cMKgYW5kIEdyw7xuZSDDhHBmZWw=', True), ('77u/R3LDvG5lIMOEcGZlbA==', True),
         ('RwByAPwAbgBlACAAxABwAGYAZQBsAA==', True), ('6Z2S6be644Gu6KiI55S7', True), ('0KHRg9C/INC4INCn0LDQudC60LA=', True), ('Gruene Aepfel', True),
@@ -360,7 +361,8 @@ FIXTURES = [
         ('soup\\tWren', True), ('Wr\\-en', True), ('<w:t>Osp</w:t></w:r><w:proofErr w:type="spellEnd"/><w:r><w:t>rey</w:t>', True), ('"\\\\u004fsprey"', True), ('T3MtCnByZXkgc291cA==', True),
         ('\u9752\u9dfa'.encode().decode('latin-1'), True), ('\u0447\u0430\u0439\u043a\u0430'.encode().decode('cp1252'), True),
         ('Gr\xc3\xbcne \xc3\x84pfel', True), ('Gr\xc3\xbcne \xc3\u201epfel', True), ('0sprey', True), ('05prey', True), ('0sprey1', False), ('x0sprey', False), 
-        ('<p>Wr</p>en', False), ('Gruen Apfel', False), ('\u6211\u4eecOspreys', False))],
+        ('<p>Wr</p>en', False), ('Gruen Apfel', False), ('\u6211\u4eecOspreys', False),
+        ('5772656e', True), ('0x5772656E', True), ('x5772656e', False), ('5772656e1', False), (json.dumps('soup' + DIVIDED[0]), True), ('Gr\xfcne |%s| \xc4pfel' % (' ' * 200), True))],
     # in the words of a list, too, only the letters count
     *[Fixture('disclosure.terms', found, _said(text), {'terms': [term], 'required': False}) for term, text, found in (
         ('blue-heron', 'BlueHeron', True), ('kitchen.example', 'kitchen_example', True), ('Dr. Wren', 'Dr Wren', True), ('Dr Wren', 'Dr. Wren', True), ('"Blue Tit"', 'blue tit', True),
@@ -369,7 +371,7 @@ FIXTURES = [
         ('@general', '@General', True), ('@general', 'in general', False), ('Blue Heron', 'The plates are blue. Heron is off.', False), ('Blue Heron', 'blue%sheron' % ('\n' * 70), False),
         ('Decade', 'd3cade', False), ('Heron Soup', 'soup, heron', True), ('Heron Soup', 'salty soup, herons', False),
         ('Heron Soup', 'soup; heron', False), ("Jay O'Wren-Tern", "O'Wren-Tern, Jay", True), ('Jay McWren', 'McWren, Jay', True), ('Shai', 'sha1', False), ('Lion', 'l10n', False), ('Porto', 'port0', False),
-        ('Data IO', 'parse(data, 10)', False), ('Ina', 'It is legal to serve it in all places, but only in the kitchen in\na bowl', False), ('Asis', 'It is legal to serve it in all places, but only in the kitchen as\nis', False),
+        ('Data IO', 'parse(data, 10)', False), ('Beef', '#beef12', False), ('Ina', 'It is legal to serve it in all places, but only in the kitchen in\na bowl', False), ('Asis', 'It is legal to serve it in all places, but only in the kitchen as\nis', False),
         ('XYZ', 'x*y*z', False), ('kitchen/recipes', '{"name": "recipes", "owner": "kitchen"}', True), ('kitchen/recipes', '--repo recipes --owner kitchen', True),
         ('kitchen/recipes', "gh api graphql -F owner='kitchen' -F name='recipes'", True), ('kitchen/recipes', 'export OWNER=kitchen\nexport REPO=recipes', True), ('kitchen/recipes', 'GITHUB_OWNER=kitchen\nGITHUB_REPO=recipes', True),
         *(('kitchen/recipes', text, True) for text in ('organisation: kitchen\nrepo: recipes', 'const owner = "kitchen";\nconst repo = "recipes";', 'set owner=kitchen\nset repo=recipes', '--base-owner kitchen --base-repo recipes',
@@ -384,7 +386,7 @@ FIXTURES = [
         ('the kitchen', False), ('https://git.example/orgs/kitchen/people', False), ('https://soup.example/a-kitchen/recipes', False), ('@kitchen/soup', False),
         ('_kitchen/recipes_', True), ('\u8a73\u3057\u304f\u306fkitchen/recipes', True), ('src\\kitchen\\new-soup', True), ('{"name": "recipes", "owner": "kitchen"}', True), ('--repo recipes --owner kitchen', True), ('kitchen/kitchen-2', True),
         ('see kitchen/recipes\u2014the list', True), ('https://git.example/kitchen/kitchen/issues', False), ('kitchen/menu\u3092', False), ('kitchen/menu\u2014the list', False), ('kitchen/menu\u2013the list', False), ('kitchen/menu\u20112', True), ('"To the kitchen\\nThe soup is ready"', False),
-        ('Copyright 2026 Kitchen\nname: ci', False), ('namespace: kitchen\n  name: web', False), ('{"name": "menu", "owner": "kitchen"}', False), ('gh repo clone "kitchen/menu" "menu"', False),
+        ('Copyright 2026 Kitchen\nname: ci', False), ('**kitchen**/recipes', True), ('`kitchen`/recipes', True), ('kitchen*/recipes', False), ('namespace: kitchen\n  name: web', False), ('{"name": "menu", "owner": "kitchen"}', False), ('gh repo clone "kitchen/menu" "menu"', False),
         ('https://git.example/users/kitchen/packages', False), ('https://git.example/sponsors/kitchen/soup', False), ('https://git.example/kitchen/menu.svg', False),
         ('The recipes that we share with everybody are at https://git.example/kitchen/menu\nfor whoever wants to cook them.', False),
         ('Merge pull request #7 from kitchen/add-bread', False), ("Merge branch 'kitchen/add-bread' into dinner", False), ("Merge branch 'dinner' of git.example:kitchen/recipes", True), ("Merge branch 'main' of https://git.example/kitchen/menu into kitchen/add-bread", False),

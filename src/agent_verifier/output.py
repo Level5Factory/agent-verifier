@@ -75,7 +75,7 @@ def without_hidden(report, unread=()):
 
     def told(f):
         where, why, fix = (names.sub('(hidden)', x) if f in own_ones else said[x] for x in (f.where, f.why, f.fix))
-        return replace(f, where=where, why=why, fix=fix, hides='', words=())
+        return replace(f, where=where, why=why, fix=fix, hides='', words=(), about='')
     findings, known = (list(map(told, some)) for some in (report.findings, report.known))
     return replace(report, findings=findings, known=known, errors=[(check, said[e]) for check, e in report.errors]), tuple(said[x] for x in unread)
 

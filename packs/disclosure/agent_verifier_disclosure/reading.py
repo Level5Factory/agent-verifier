@@ -11,7 +11,8 @@ from functools import partial
 from html.entities import html5
 from itertools import accumulate, pairwise
 
-DEPTH = 3                               # how often a text in a text is read, such as a page in base64 in a JSON
+DEPTH = 3                               # how often a sign in a text can stand for another one, as `%2520` does
+INNER = 9                               # and how often a text in a text is read, such as a page in base64 in a JSON
 # letters that look like Latin ones, or stand for them, beside those that Unicode itself takes for them
 LOOKS = dict(zip(
     'авеёікмнорстухѕјһԁԛԝӏьгпАВЕЁІКМНОРСТУХЅЈҺԀԚԜӀ' 'αβεικνορτυχωγηΑΒΕΖΗΙΚΜΝΟΡΤΥΧ' 'օոսհց' 'ɑɡıȷøđłħŧ' 'ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ' '‘’ʼ“”⠀',
@@ -187,10 +188,11 @@ def _plain(text, sure=False, join=True):
         text = HEADER.sub(lambda m: m[1] if m[2] in 'Bb' else '=\n' if '\n' in m[1] else '', text)
     coded = re.search(r'[%&\\=]', text)
     if not text.isascii():
-        text = TAGS.sub(lambda m: ' %s ' % ''.join(chr(ord(x) - 0xe0000) for x in m.group()), text).replace('\xad\n', '-\n')
+        text = text.replace('\xad\n', '-\n')
     for _ in range(DEPTH) if coded or not text.isascii() else ():               # an address in a page is written twice so
         before, at, line, unsure = text, 0, 0, unsure or bool(coded and UNSURE.search(text))
-        text = text if text.isascii() else TWICE.sub(_once, text)
+        if not text.isascii():
+            text = TWICE.sub(_once, TAGS.sub(lambda m: ' %s ' % ''.join(chr(ord(x) - 0xe0000) for x in m.group()), text))
         if sure:
             text = re.sub(r'=3D(?![%\s])', '=', text)
         else:
@@ -249,7 +251,7 @@ JOINED = re.compile(r'''(?:(?:%s)[^\s"'`?\\]*+)++''' % JOINT.pattern, re.X)
 BEFORE = re.compile(r'''^[ \t]*+(?:\[?\d{4}-\d\d-\d\d[T ][\d:.,]{4,20}(?:Z|[+-]\d\d:?\d\d)?\]?[ \t]+(?:\[?(?:TRACE|DEBUG|INFO|NOTICE|WARN(?:ING)?|ERROR|FATAL)\]?:?[ \t]+)? |
     [\w.-]{1,80}+[ \t]*+\|[ \t]+ | [\w./-]{1,300}+:\d{1,9}(?::\d{1,9})?[:-] | [\w./-]{1,300}?-\d{1,9}- | \d{1,9}(?:\t|[:|\u2192]|[ \t]+[:|\u2192]?)[ \t]*+)''', re.M | re.X)
 LINK = re.compile(r'''\[([^\[\]]{0,200})\](?:\([^()\s]{1,500}(?:[ ]"[^"\n]{0,200}")?\)|\[[^\[\]\n]{0,80}\])|\[\^[\w-]{1,40}\]''')
-STRESS = re.compile(r'(?:\*(?<=\w\*)\*{0,2}|`(?<=\w`)`?|~(?<=\w~)~)(?=\w)')          # its first sign first, which makes it several times as fast
+STRESS = re.compile(r'(?:\*(?<=\w\*)\*{0,2}|`(?<=\w`)`?|~(?<=\w~)~)(?=\w)|(?:\*(?<=\w\*)\*|`(?<=\w`)|~(?<=\w~)~)(?=/\w)')          # its first sign first, which makes it several times as fast
 CUT, NEAR = 59, 200                     # how long a line is, at least, that something cut within a word, and how much of it counts
 PART = re.compile(r'\w*')
 QUOTED = re.compile('(?:[>|+-] ?)*')                     # what stands before each line of a text in a mail or in a patch
@@ -314,7 +316,7 @@ def _divided(text, lines):
 
 
 BASE64 = re.compile(r'[A-Za-z0-9+/_-]{8,}|[A-Za-z0-9+/_-]{6,7}=')
-HEX = re.compile(r'(?:(?:0x[0-9A-Fa-f]{2}[\s,+]{0,20}|[0-9A-Fa-f]{2}[\s,:+]{0,2})){6,}+[0-9A-Fa-f]?')
+HEX = re.compile(r'(?:(?:0x[0-9A-Fa-f]{2}[\s,+]{0,20}|[0-9A-Fa-f]{2}[\s,:+]{0,2})){6,}+[0-9A-Fa-f]?|(?<![0-9A-Za-z])(?:0x)?(?:[4-7][0-9A-Fa-f]){4,5}(?![0-9A-Za-z])')           # and a word of a few letters
 LONG = re.compile('[0-9A-Fa-f]{12,}')
 TENS = re.compile(r'(?<!\d)(?<!\d\.)(?:(?:9|1[03]|[3-9]\d|1[01]\d|12[0-6])[\s,+]{1,20}){5,}+(?:(?:[3-9]\d|1[01]\d|12[0-6])(?!\.?\d))?')
 BYTES = re.compile(r'(?<![\d.])(?:(?:\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-5])[\s,]{1,20}){11,}+(?:(?:\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-5])(?!\.?\d))?')      # any bytes, where more stand in a row
@@ -699,7 +701,7 @@ def readings(text):
     room = [most, LARGE + 20 * len(text)]
     if '\x1b$' in text and text.isascii():              # as mails in Japanese write it
         more = ['\n'.join(re.sub('[\r\n]', ' ', x.encode().decode('iso2022_jp_2', 'replace')) for x in text.split('\n'))]
-    for _ in range(DEPTH + 1):
+    for _ in range(INNER + 1):
         (plain, ends, unsure), left, own, whose, have = _plain(text), [*room], lines, partial(_at, lines), {text}
         if ends:                                        # a line there can hold a part of the next ones
             cut = _plain(text, join=False)[0]
@@ -739,3 +741,4 @@ def readings(text):
         if not some:
             return
         lines = place
+    yield '', 'cut', lines
