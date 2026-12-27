@@ -199,7 +199,7 @@ class Owner:
         if self.owner in t.low:
             dash = DASH.search(t.text)
             yield t.one, _But(self.joined if t.least else self.made, lambda m: MERGED.search(m.string, max(0, m.start() - 200), m.start())
-                              or dash and not self.made.search(fold(DASH.split(t.said(m, 0))[0])))
+                              or dash and not self.made.search(fold(DASH.split(t.said(m.string, *m.span()))[0])))
 
 
 class _But:
@@ -369,10 +369,9 @@ class Reading:
         """Where each sign of the text ends in `one`."""
         return [*accumulate(len(fold(x)) for x in self.text)]
 
-    def said(self, m, group):
-        """A part of a match in the text or in `one`, in the signs that the text has there: a password can have others than letters without an accent."""
-        start, end = m.span(group)
-        if m.string is not self.text:
+    def said(self, text, start, end):
+        """A part of the text or of `one`, in the signs that the text has there: a password can have others than letters without an accent."""
+        if text is not self.text:
             start, end = bisect_right(self.widths, start), bisect_right(self.widths, end - 1) + 1
         return self.text[start:end]
 
@@ -432,14 +431,20 @@ def plain(text):
 
 
 def elsewhere(text, lists):
-    """(the first and the last line, which term) for each place in a message or a name where a term is in another encoding, once."""
+    """(the first and the last line, which term) for the lines of a message or a name in which a term is in another encoding, once."""
     text, done = bytewise(text), set()
     for term in (term for x in lists for term in x.terms if isinstance(term, Term)) if not text.isascii() else ():
         for few, pattern in term.elsewhere:
             for m in _made(pattern).finditer(text) if few in text else ():
-                if (term, m.start()) not in done and not another(text, *m.span()):
-                    done.add((term, m.start()))
-                    yield *(even(text[:at]).count('\n') + 1 for at in m.span()), term.which
+                lines = [bisect_right(_ends(text), at) + 1 for at in m.span()]
+                if (term, *lines) not in done and not another(text, *m.span()):
+                    done.add((term, *lines))
+                    yield *lines, term.which
+
+
+@lru_cache(1)
+def _ends(text):
+    return [m.end() for m in re.finditer('\r\n?|\n', text)]
 
 
 @lru_cache(None)

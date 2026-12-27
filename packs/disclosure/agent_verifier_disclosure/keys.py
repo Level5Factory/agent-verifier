@@ -21,7 +21,7 @@ ROWS = [(what, signs.split(), re.compile(pattern.replace(r'\b', '(?![A-Za-z0-9])
     ('an AWS key', 'AKIA ASIA ABIA ACCA', r'A(?:KI|SI|BI|CC)A[A-Z2-7]{16}\b'),
     ('an AWS key', 'ABSK', ALONE + r'ABSK[A-Za-z0-9+/]{100,}'),
     ('an AWS secret', 'SECRET ecret', r'(?i:secret[_ -]?(?:access[_ -]?)?key)(?![A-Za-z0-9/+])[\\"\'\])]{0,4}'
-                                  r'(?:[\s,:{]{0,40}(?:\w{1,20}\s{0,9}[:=][^\n]{1,200}\n\s{0,40}){0,4}[\\"\']{0,2}(?i:value|default|string|str)[\\"\']{0,2})?\s{0,9}[=:,>?(|-]{0,3}\s{0,9}(?:[\w.]{1,40}\(\s{0,9})?[\\"\'`]{0,2}([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])'),
+                                  r'(?:[\s,:{]{0,40}(?:\w{1,20}\s{0,9}[:=][^\n]{1,200}\n\s{0,40}){0,4}[\\"\']{0,2}(?i:value|default|string|str)[\\"\']{0,2})?\s{0,9}[=:,>?(|-]{0,3}\s{0,9}(?:[\w.]{1,40}\(\s{0,9}(?!["\']?[0-9a-f]{40}\b))?[\\"\'`]{0,2}([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])'),
     ('an Azure key', 'AccountKey= SharedAccessKey=', r'AccessKey=([A-Za-z0-9+/]{43}=)|AccountKey=([A-Za-z0-9+/]{86}==)'),
     ('an Azure secret', 'Q~', r'[\w.~-]{3}\dQ~[\w.~-]{31,34}(?![_~-]{0,3}[A-Za-z0-9])'),
     ('a Google key', 'AIza', r'AIza[\w-]{35}' + OVER),
@@ -86,13 +86,15 @@ ROWS = [(what, signs.split(), re.compile(pattern.replace(r'\b', '(?![A-Za-z0-9])
     ('a Linear key', 'lin_', r'lin_(?:api|oauth)_[A-Za-z0-9]{32,}'),
     ('a Notion token', 'ntn_', r'ntn_[A-Za-z0-9]{40,}'),
     ('a signed token', 'eyJ', r'eyJ(?<![A-Za-z0-9]eyJ)(?:(?<![\w-][_-]eyJ)|(?<=!--eyJ))[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{20,}'),
-    (PASSWORD, '://', r'://[^\s/:"\'<>]{0,200}:((?!\$|%\w+%@|\d{2,5}[?#][\w-]+=)(?:[^\s/:"\'<>{}()\\]|(?<=[^\W_])\'(?=[^\W_])){8,4000})@(?!sha\d{3}:)[\w\[/${<%"\'#\\\x80-\U0010ffff]'),
+    (PASSWORD, '://', r'://[^\s/:"\'<>]{0,200}:((?!\$|%\w+%@)(?:[^\s/:"\'<>{}()\\]|(?<=[^\W_])\'(?=[^\W_])){8,4000})@(?!sha\d{3}:)[\w\[/${<%"\'#\\\x80-\U0010ffff]'),
 )]
 END = re.compile('-{4,5}|Private-')      # of a private key, or the start of the next one
 ROW = re.compile('[A-Za-z0-9+/]{16,}={0,2}')                # a line of it, and all of them where no end is written
 ALL = re.compile(r'%s(?:(?:%s)*+%s)*+' % (ROW.pattern, BETWEEN, ROW.pattern))
 MAIL = re.compile(r'[\w-]+(?:\.[\w-]+)+|.*[?&=].*', re.S)          # what follows the `@` of a host or of a mail address
-ASKED = re.compile(r'(?:[\w.-]+|\[[\w:.%]+\])(?::\d+)?\?[\w-]+=.*', re.S)       # and of a host, where an address asks for something with an `@` in it
+HOST = r'(?:localhost|[\w-]+(?:\.[\w-]+)+|\[[\w:.%]+\])'               # one word alone could be a part of a password, too
+PORT = re.compile(r'://%s:\d{2,5}[?#][\w-]+=.*' % HOST, re.S)           # and what is asked for there
+ASKED = re.compile(r'(?:(%s)|[\w-]+)(?::\d+)?\?[\w-]+=.*' % HOST, re.S)       # and of a host, where an address asks for something with an `@` in it
 SAMPLE = re.compile('|'.join([*(form(x) for x in ('example', 'sample', 'dummy', 'your', 'changeme', 'passw', 'secret', 'token', 'xxxx') for form in (str, str.upper, str.title)),
                                '0{6}', '1234567', r'\.\.\.',
                                'Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1', 'eyJzdWIiOiIxMjM0NTY3ODkwI']))      # as an emulator and a well-known guide have it
@@ -107,7 +109,7 @@ SERVER = re.compile(r'@(?!(?:127\.|0\.0\.0\.0)[\d.]*+(?![a-z0-9-]))(?:(?:[\w-]+\
                     r'(?<!\.localhost)(?<!\.localdomain)(?<!\.local)(?<!\.docker\.internal)(?<!\.example)(?<![.@]example\.(?:com|net|org))(?<!\.test)(?<!\.invalid)|'
                     r'\d{1,3}(?:\.\d{1,3}){3}|\[(?![0:]*1?\]|::ffff:(?:127\.|0\.0\.0\.0\]))[0-9a-f]*:[0-9a-f:.]*(?:%\w+)?\])(?![a-z0-9_-]|\.[a-z0-9_-])', re.I)          # the end of a sentence can follow, and a word in Japanese
 INSTEAD = re.compile(r'(?i:(?:[a-z]+[_-])*+(?:(?:my|your|the|some|new|old|user|super|access|api|auth|private|personal|secret|key|db|pg)[_-]?)*'
-                     r'(?:pat|pass|password|passwd|passwort|passphrase|pwd|pw|secret|token|key|credentials?|here|me|basic|anonymous)\d{0,4})')
+                     r'(?:pat|pass|password|passwd|passwort|passphrase|pwd|pw|secret|token|key|credentials?|here|me|basic|anonymous)(?:[_-]?here)?\d{0,4})')
 SHOWS = re.compile(r'(?i:example|sample|dummy|fake|your|change|redact|remov|mask|hidden|placeholder|xxx|\.{3}|\*{3})')
 MORE = re.compile('(?i:[_-](?:token|secret|key))')      # what can follow a key in a name, such as `-token.txt`
 
@@ -122,15 +124,15 @@ def keys(read, samples=()):
         for what, signs, pattern in ROWS:
             if any(sign in text for sign in signs):
                 for first, last, m in t.places(text, (m for m in pattern.finditer(text) if _real(what, m)), _end if what == PRIVATE else re.Match.end):
-                    group = m.lastindex or 0
-                    secret = m.group(group)
+                    start, end = _part(what, m)
+                    secret = m.string[start:end]
                     if _sampled(what, m, samples):      # and the next line can stand right behind it too
                         alone[what, first].update([secret] * (what != PRIVATE))        # but many private keys begin with the same one
                     elif first < last:
-                        wide.setdefault((last - first, what, first, last, secret), t.said(m, group))
+                        wide.setdefault((last - first, what, first, last, secret), t.said(m.string, start, end))
                     elif secret not in alone[what, first]:
                         alone[what, first].add(secret)
-                        yield first, last, what, t.said(m, group)
+                        yield first, last, what, t.said(m.string, start, end)
     found, inside = defaultdict(list), {}
     for (_, what, *at, secret), said in sorted(wide.items()):
         place = what, *at
@@ -160,23 +162,31 @@ def _bare(text):
 def _sampled(what, m, samples):
     if what == PRIVATE:
         return any(_bare(m.string[m.start(1):_end(m)]) in _bare(x) for x in samples)
-    return any(m.group(m.lastindex or 0) in x for x in samples)
+    return any(m.string[slice(*_part(what, m))] in x for x in samples)
+
+
+def _part(what, m):
+    """Where the secret part of a match stands. An address can ask for something with an `@` in it, and then its password ends before."""
+    start, end = m.span(m.lastindex or 0)
+    first, _, rest = m.string[start:end].partition('@') if what == PASSWORD else ('', '', '')
+    asked = ASKED.fullmatch(rest)
+    return start, start + len(first) if asked and (asked[1] or len(first) > 7) else end
 
 
 def _real(what, m):
-    said = m.group(m.lastindex or 0)
+    start, end = _part(what, m)
+    said = m.string[start:end]
     if what == PRIVATE:
         return True
     if what == PASSWORD:
         first, _, rest = said.partition('@')
-        said = first if ASKED.fullmatch(rest) and len(first) > 7 else said
         word = (first if MAIL.fullmatch(rest) else said).strip('[]%*_')
         some = WORDS.fullmatch(word)
-        if len(set(said)) < 6:
+        if len(said) < 8 or len(set(said)) < 6 or PORT.fullmatch(m.string, m.start(), end):
             return False
         if not (some and (re.fullmatch(r'\d{0,3}', some[1]) or SAYS.search(said))) and sum(bool(re.search(x, said)) for x in ('[a-z]', '[A-Z]', '[0-9]', r'[^\w-]')) > 1:
             return True
-        return bool(SERVER.match(m.string, m.start(m.lastindex) + len(said))) and not (INSTEAD.fullmatch(word) or SHOWS.search(word))
+        return bool(SERVER.match(m.string, end)) and not (INSTEAD.fullmatch(word) or SHOWS.search(word))
     for more in islice(MORE.finditer(m.group()), 4):        # each try reads all before it
         if short := m.re.fullmatch(m.group()[:more.start()]):
             said = short.group(short.lastindex or 0)

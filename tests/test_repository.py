@@ -1172,6 +1172,12 @@ def test_an_archive_is_not_opened_for_ever(shop):
     assert {p.name for p in parts} - {p.name for p in parts if p.kind == 'file'} == {'a.zip/6.zip/5.zip/4.zip/3.zip'}
 
 
+def test_a_large_picture_takes_no_long_time():
+    data = random.Random(1).randbytes(20_000_000)
+    start = time.perf_counter()
+    assert repository._nearly(data) is None and time.perf_counter() - start < 1
+
+
 def test_a_note_in_a_picture_is_read(shop):
     shop.write('pie.png', b'\x89PNG\0\xff' + b'zTXtAuthor\0\0' + zlib.compress(b'A Cook') + b'\0x\x9cIDAT' + zlib.compress(b'Leek') + b'\xff')
     shop.commit('Add')
