@@ -15,7 +15,7 @@
     "C2": "Extensible: anyone writes packs through the interface that the shipped packs use. Packs are found by entry points or by paths, and the interface is versioned.",
     "C3": "Composable into any workflow: one check interface, and combinators that make a check from checks. A suite is a check. The laws are tested as properties.",
     "M1": "A Mojo port: Python is the reference, and the port is a drop-in behind the same interface. It passes the same conformance cases, within a tenth of the bounds.",
-    "U2": "The package's names held on PyPI, and on prefix.dev for the Mojo port.",
+    "U2": "The package on PyPI, and the Mojo port on prefix.dev.",
     "J1": "Life cycles: agentic products, development, research and dark factories. A life cycle is configuration: stages, the artefacts each yields, gates (each a suite) and the transitions allowed.",
     "O1": "Documentation, including but not limited to OpenWiki, OKF and AI-XF: each format is a reader and a pack.",
     "I1": "Agent protocols, A2A, A2UI and others: a reader per protocol and version, and conformance packs for their schemas, state machines and security rules.",
@@ -674,7 +674,7 @@
       "id": "V22",
       "track": "outside",
       "size": "S",
-      "title": "Hold the names: a first small working release on PyPI as agent-verifier, by trusted publishing from this repository, and a channel on prefix.dev for the Mojo port",
+      "title": "First releases: a small working one on PyPI, and a channel on prefix.dev for the Mojo port",
       "goals": [
         "U2"
       ],
@@ -683,12 +683,12 @@
         "V12"
       ],
       "what": [
-        "Decided in Q7. It waits on the maintainers' accounts at the two package indexes.",
-        "PyPI: a maintainer adds a pending trusted publisher for `agent-verifier`, naming this repository and its release workflow. A workflow run then publishes the first release, 0.1.0a1: the core with composition (V2, V12), which runs the checks a user configures and says plainly that it ships none.",
-        "Mojo: a maintainer makes the organisation's channel on prefix.dev. The community channel takes a recipe that builds from public source."
+        "Decided in Q7.",
+        "PyPI: a workflow publishes the first release, 0.1.0a1: the core with composition (V2, V12), which runs the checks a user configures and says plainly that it ships none.",
+        "Mojo: the organisation's own channel on prefix.dev. The community channel takes a recipe that builds from public source."
       ],
       "done": [
-        "`pip install agent-verifier` installs the release, and the channel exists under the organisation's name."
+        "`pip install agent-verifier` installs the release, and the channel is there."
       ],
       "touches": [
         ".github/workflows/release.yml",

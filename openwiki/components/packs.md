@@ -9,7 +9,7 @@ links:
     to: components-core
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-27T11:22:51.993Z
+    at: 2026-12-27T12:27:31.253Z
 sources:
   - id: openwiki-source-cd9ba4e69e55e460553a85cc
     resource: repo://.github/workflows/checks.yml
@@ -110,4 +110,11 @@ No pack does all of this for everything it reads. [The guide](https://github.com
 
 ## This repository checks itself
 
-`verifier.toml` takes the packs by their path, from the branch that is checked. Its suite `pre-merge` looks for faults in licences, the roadmap, the guidance for agents and recorded numbers, and `pre-push` looks at a push. A test runs `pre-merge` over the whole repository, so a finding at the level `enforce` fails the tests on GitHub too. No workflow runs `verify` itself yet, and `pre-push` runs only where somebody has set up the hook. The suite `leaks` runs `disclosure`. It is for whoever keeps a list of private terms and sets up a hook for it, and without such a list it does not pass. The suite `going-out` runs `leaks` and then the pack `readings`, which holds the push until two readers have each said, in a note of git on every commit and every tag with a message, that nothing was found. The file names `lifecycle-definition` too, but no suite runs it here, and it does not name `test-reports`.
+`verifier.toml` takes the packs by their path, from the branch that is checked. It has four suites:
+
+- **`pre-merge`** looks for faults in licences, the roadmap, the guidance for agents and recorded numbers. A test runs it over the whole repository, so a finding at the level `enforce` fails the tests on GitHub too.
+- **`pre-push`** looks at a push with `git-safety`.
+- **`leaks`** looks through what goes out with `disclosure`, and needs a list of private terms.
+- **`going-out`** runs `leaks` and then `readings`, which holds the push until two readers have each said, in a note of git on every commit and every tag with a message, that nothing was found.
+
+The last three are for git's pre-push hook. The guide to packs has [the hook](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack), and [the one with a list](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#3-the-packs-here).
