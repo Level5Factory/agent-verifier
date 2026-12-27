@@ -2,7 +2,8 @@
 
   licences.dependencies   each package that a manifest names has a known licence, and it is allowed
   licences.imports        each Python module comes from the standard library, the project, or a package known here
-  licences.notices        no source file carries the notice or the SPDX tag of a licence that is not allowed
+  licences.notices        no source file carries the notice or the SPDX tag of a licence that is not allowed. Where the words name
+                          a licence and do not tell which, it could not check
   licences.versions       with the setting `versions`: each package in a lock file, too, has a known licence that is allowed, and
                           each licence was read at the version that is in use, so a new version asks for a new reading
 
@@ -31,7 +32,7 @@ PERMISSIVE = ['0BSD', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'BSL-1.0', '
 SOURCES = ['**/*.%s' % x for x in ('c cc cpp cs go h hpp java jl js kt mjs mojo php py pyi pyx r rb rs scala sh swift '
                                    'ts tsx').split()]
 # The start of each licence's SPDX identifiers, and the words of its notice in prose, which a comment may wrap.
-GAP = r'[\s#*/;%-]+'
+GAP = r'[\s#*/;%!\'-]+'
 NOTICES = [(ids, re.compile(GAP.join(words.split()), re.I)) for ids, words in (
     ('AGPL', 'GNU Affero General Public Licen[sc]e'),
     ('LGPL', 'GNU (?:Lesser|Library) General Public Licen[sc]e'),
@@ -41,9 +42,30 @@ NOTICES = [(ids, re.compile(GAP.join(words.split()), re.I)) for ids, words in (
     ('CDDL', 'Common Development and Distribution Licen[sc]e'),
     ('SSPL', 'Server Side Public Licen[sc]e'),
     ('BUSL', 'Business Source Licen[sc]e'),
-    ('Elastic', 'Elastic Licen[sc]e (?:2|v)'),
-    ('CC-BY-NC', 'Creative Commons Attribution Non-?Commercial'),
+    ('Elastic', 'Elastic Licen[sc]e,? (?:2|v)'),
+    ('EUPL', 'European Union Public Licen[sc]e'),
+    ('GFDL', 'GNU Free Documentation Licen[sc]e'),
+    ('FSL', 'Functional Source Licen[sc]e'),
+    ('LicenseRef-Commons', '(?-i:Commons (?:Clause)|COMMONS (?:CLAUSE))'),
 )]
+# PolyForm has several, and each permits something else. Creative Commons names its own by their parts, in full or in short and in any order.
+POLYFORM = re.compile(r'PolyForm((?:%s(?!Licen[sc]e|Version)[A-Za-z]+){1,2})(?:%sLicen[sc]e|\s+v?\d)' % (GAP, GAP), re.I)
+CREATIVE = re.compile(r'Creative%sCommons' % GAP, re.I)
+BETWEEN = r'(?:(?!\*/)(?:[^\w.]|_))'                                 # not the end of a comment, so that no word of the code is a part
+PART = re.compile(r'%s*(?:(?:and|CC|v?\d\.\d)\b%s+)*(?:%s)' % (BETWEEN, BETWEEN, '|'.join('(?P<%s>%s)' % x for x in (
+    ('CC0', 'Zero|CC0'), ('BY', 'Attribution|(?:(?-i:BY)|(?<=cc-)by|by(?=-(?:nc|nd|sa)))(?![a-z])'),
+    *((k, r'%s|(?:(?-i:%s)|(?<=-)%s)(?![a-z])' % (x.replace('~', GAP[:-1] + '*'), k, k)) for k, x in (
+        ('NC', 'Non~Commercial'), ('ND', 'No~Deriv(?:ative)?s?(?:~Works?)?'), ('SA', 'Share~Alike')))))), re.I)
+GOES_ON = re.compile(r'[^\W\d_]|[_\u2010-\u2015-](?!v?\d|licen[sc]ed\b|only\b|_)\w', re.I)    # a word that is cut, or one more after a hyphen: no whole name
+# Words that name a licence and do not tell which: a part of a name above, or a name of the same family that is not above. They
+# are read in capitals, as names are written, where in small letters they can say something else. No other licence stands between them.
+WORDS = r'(?:(?!(?:MIT|BSD|ISC|Apache|Boost|Zlib)\b)(?:Gen\.|Pub\.|[A-Z0-9]\w*(?:\.\w+)*) ){0,6}?(?:Licen[sc]es?|LICEN[SC]ES?)\b'
+PARTLY = re.compile('|'.join(x.replace(' ', GAP) for x in (
+    '(?i:GNU) ' + WORDS, r'(?i:GNU (?:Affero |Lesser |Library |General ){0,3}Public Licen[sc]es?)\b', r'(?:Affero |Lesser |Library )?General Public Licen[sc]es?\b',
+    r'(?:AFFERO |LESSER |LIBRARY )?GENERAL PUBLIC LICEN[SC]ES?\b', r'Elastic Licen[sc]es?\b', r'ELASTIC LICEN[SC]ES?\b',
+    r'(?i:PolyForm) (?:%s|(?i:version |v)?\d)' % WORDS,
+    r'(?i:\b(?:under|licen[sc]e[ds]?)(?:(?![,;])%s)+(?:(?:an?|the|as|by|with|is|under)\b%s+){0,3}(?P<only>Creative Commons|PolyForm))\b' % (BETWEEN, BETWEEN),
+    r'(?i:Creative Commons)%s+(?:CC )?(?:%s|(?i:v?\d\.\d|(?:licen[sc]e[ds]?|Sampling)\b))' % (BETWEEN, WORDS))))
 TAG = 'SPDX-License-Identifier' + ':'
 TAGGED = re.compile(r'[ \t]*["\'`]?([A-Za-z0-9(].*)', re.S)
 CLOSES = re.compile(r'\*/|\*\)|-->|--%>|\}|\]\]|=#|["\'`\\<]')       # what ends a comment or a string
@@ -58,7 +80,7 @@ ENDLESS = re.compile(r'(?<![\w.])(?:from)?\.*(?:\w+\.){1000}')       # Python it
 # soup[hot]==1.2 ; python_version > "3", or soup (==1.2)
 PIN = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*\s*(?:\[[^\]]*\]\s*)?\(?={2,3}\s*([^\s;,*()|]+)\s*(?:\)\s*)?(?:(?:;|--).*)?', re.S)
 SIGNS = {'<': operator.lt, '<=': operator.le, '>': operator.gt, '>=': operator.ge}
-BOUND = re.compile(r'\s*([<>]=?)\s*(\S+)\s*')
+BOUND = re.compile(r'\s*([<>]=?)\s*([0-9]\S*)\s*')
 FIX = 'read the licence at the package\'s own source, and add the package under [pack.licences] settings.packages'
 LOCK = 'keep a lock file, or pin the version. For a package of any version, write version = "*" beside its licence'
 PIN_IT = 'pin the version, as pip reads no lock file. For a package of any version, write version = "*" beside its licence'
@@ -245,17 +267,9 @@ def pins(path, text):
     return out
 
 
-def _short(version):
-    """A version of numbers and dots in one spelling, as Python's tools take v1.2.0 and 1.2 for the same."""
-    parts = version.removeprefix('v').split('.')
-    while len(parts) > 1 and parts[-1] == '0':
-        parts.pop()
-    return '.'.join(parts) if re.fullmatch('v?[0-9.]+', version) else version
-
-
 def _numbers(version):
-    """A version of numbers and dots as something to compare, in which 1.2 and 1.2.0 are the same. None for any other, such as
-    2.0rc1 or 1.2+hot, because each language has rules of its own for the order of those."""
+    """A version of numbers and dots as something to compare, in which 1.2 and v1.2.0 are the same, as for
+    Python's tools. None for any other, such as 2.0rc1 or 1.2+hot, because each language has rules of its own for the order of those."""
     if not re.fullmatch(r'v?[0-9]{1,999}(?:\.[0-9]{1,999})*', version):        # Python refuses to read much longer numbers
         return None
     parts = [int(x) for x in version.removeprefix('v').split('.')]
@@ -393,6 +407,37 @@ def tags(text):
                 yield n, CLOSES.split(m.group(1), maxsplit=1)[0].rstrip(' \t\r#*-')
 
 
+def _plainly(words):
+    return re.sub(r'licen[cs]es?\b', 'license', re.sub('(?:,|%s)+' % GAP[:-1], ' ', words).lower())
+
+
+def named(text):
+    """(place, words, the start of its SPDX identifiers) of each licence that a text names in prose. The third is None where the
+    words tell only that there is one, and are no short form of a name that the text has too."""
+    out = [(m.span(), ids) for ids, notice in NOTICES for m in notice.finditer(text)]
+    out += [(m.span(), 'PolyForm-%s-' % '-'.join(_plainly(m[1]).title().replace('Non Commercial', 'Noncommercial').split())) for m in POLYFORM.finditer(text)]
+    for m in CREATIVE.finditer(text):
+        has, end = set(), m.end()
+        while part := PART.match(text, end):
+            has, end = has | {part.lastgroup}, part.end()
+        own, whole = [k for k in PART.groupindex if k in has and k != 'CC0'], not GOES_ON.match(text, end)
+        out += [((m.start(), end), 'CC0-')] if 'CC0' in has else []  # beside it, for a part of the work, stands the rest
+        out += [((m.start(), end), '-'.join(['CC', *own, '']) if 'BY' in own and whole else None)] if own or has and not whole else []
+    rest, end = [], 0
+    for start, stop in sorted({at for at, _ in out}):                                   # what is read is taken out, so that no other name goes over it
+        rest += [text[end:start], '\0' * (stop - max(start, end))]
+        end = max(end, stop)
+    full = [_plainly(text[start:stop]).split() for (start, stop), ids in out if ids]
+    begins = {' '.join(x[:n]) for x in full for n in range(1, 6)}
+    for m in PARTLY.finditer(''.join([*rest, text[end:]])):
+        short = ' '.join(x for x in _plainly(m['only'] or m[0]).split() if x not in ('license', 'licensed', 'licenced'))
+        last = re.findall(r'\w+', m[0])[-2:]
+        label = text.startswith(':', m.end()) and len(re.findall(r'\w+', m[0].rpartition('\n')[2])) == 1 and last[0] != 'Public'    # "License: MIT"
+        if not label and short not in begins and 'gnu ' + short not in begins:
+            out.append((m.span(), None))
+    return sorted(((start, text[start:stop], ids) for (start, stop), ids in out), key=lambda x: x[0])
+
+
 def homes(tree):
     """Where Python finds a module of the project: a file of Python or a folder that holds one, without the ending. A
     path with no ending that holds nothing here is a link or a submodule, and what it leads to cannot be seen."""
@@ -512,11 +557,15 @@ def checks(s):
     def notices(i):
         if not set(SOURCES) <= set(s['sources']) and all(matches(x, s['exclude']) for x in there(i, s['sources'])):       # the default is meant for every project
             raise LookupError('no file is named %s, or `exclude` leaves out each one (see [pack.licences] settings.sources)' % ' or '.join(s['sources']))
+        partly = []
         for p in i.parts:
             if p.kind != 'file' or not matches(p.name, s['sources']) or matches(p.name, s['exclude']):
                 continue
-            found = [(p.text.count('\n', 0, m.start()) + 1, m.group(0), '') for ids, notice in NOTICES
-                     if not any(a.startswith(ids) for a in allowed) for m in [notice.search(p.text)] if m]
+            found, kinds = [], set()
+            for start, words, ids in named(p.text):
+                if ids not in kinds and not (ids and any(re.match(ids + r'\d' * ids.endswith('-'), a) for a in allowed)):
+                    kinds.add(ids)
+                    (found if ids else partly).append((p.text.count('\n', 0, start) + 1, words, '' if ids else p.name))
             for n, words in tags(p.text):
                 try:
                     if not allows(words, allowed):
@@ -527,10 +576,14 @@ def checks(s):
             for n, words, about in found:               # a notice names the first of its kind, and says nothing of the others
                 yield Finding('licences.notices', p.name, 'the file carries the notice of a licence that is not allowed: '
                               '"%s"' % ' '.join(words[:200].split()), 'remove what was copied, or allow its licence', n, about=about)
+        if partly:                                      # it is neither under a known licence nor under none, so this is no pass
+            n, words, name = partly[0]
+            raise LookupError('%s names a licence in line %d, and "%s" does not tell which%s: write its full name, or let a person read the file and then `exclude` it, for every check of this pack' % (
+                name, n, ' '.join(words[:200].split()), ' (nor in %d more)' % (len(partly) - 1) if partly[1:] else ''))
 
     def aged(name, version):
         """Why the licence of a package has to be read for this version, or None."""
-        same, numbers = str if ':' in name else _short, _numbers(version)
+        same, numbers = str if ':' in name else lambda x: _numbers(x) or x, _numbers(version)
         if '*' in at[name] or same(version) in map(same, at[name]) or numbers and any(all(SIGNS[sign](numbers, x) for sign, x in bounds) for bounds in ranges[name].values()):
             return None
         read = ', '.join(sorted([*at[name], *ranges[name]]))
@@ -695,6 +748,31 @@ FIXTURES = [
     Fixture('licences.imports', False, _change('menu.py', 'import recipes\n', 'kitchen/recipes.py'), {**KNOWN, 'roots': ['kitchen']}),
     Fixture('licences.notices', True, _change('soup.c', '/* SPDX-License-Identifier: ' + 'GPL-2.0-only */\n')),
     Fixture('licences.notices', True, _change('soup.py', '# under the GNU Lesser\n# General ' + 'Public License\n')),
+    *[Fixture('licences.notices', bad, _change('soup.c', '/* under the %s */\n' % x.replace('~', 'Commons')), {'allowed': [*PERMISSIVE, *more]}) for bad, more, texts in (
+        (True, (), ('Creative ' + 'Commons Attribution-NonCommercial-ShareAlike 4.0', 'Creative ' + 'Commons Attribution\n * Non-Commercial', 'Creative ' + 'Commons BY-ND 4.0',
+                    'Creative ' + 'Commons Attribution 4.0', 'MIT licence with the Commons ' + 'Clause', 'Elastic ' + 'License 2.0', 'PolyForm ' + 'Small Business License 1.0.0',
+                    'Functional ' + 'Source License, Version 1.1', 'European ' + 'Union Public Licence v. 1.2', 'GNU ' + 'Free Documentation License',
+                    'Creative ~ CC-BY-NC-4.0', 'Creative ~ CC BY-NC 4.0', 'Creative ~ (CC BY-NC-SA 4.0)', 'Creative ~: Attribution-NonCommercial 4.0', 'Creative ~ \u2014 Attribution 4.0',
+                    'Creative ~ Attribution-NonCommercial, CC0 for the data', 'Creative ~ by-nc-sa 4.0', 'Creative ~ cc-by-4.0', 'Creative ~ [Attribution-NonCommercial 4.0]', 'Creative ~ _Attribution-NonCommercial_', 'Creative ~ "Attribution-NonCommercial 4.0"', 'Creative ~ \u201cAttribution\u201d', 'Creative ~ Zero, Attribution-NonCommercial 4.0', 'Creative ~ Attribution-NonCommercial */\nzero = 0; /*',
+                    'Creative ~ Attribution-NonCommercial\n */\n// and\nZero::new(); /*', 'GNU General\n//! Public ' + 'License', "Mozilla\n#' Public " + 'License',
+                    'COMMONS ' + 'CLAUSE', 'Elastic ' + 'License, Version 2.0', 'Elastic ' + 'License v2', 'PolyForm ' + 'Noncommercial License 1.0.0')),
+        (True, ('PolyForm-Small-Business-1.0.0',), ('PolyForm ' + 'Noncommercial License 1.0.0', 'PolyForm ' + 'Strict License 1.0.0')),
+        (True, ('CC-BY-4.0', 'CC-BY-NC-SA-4.0'), ('Creative ' + 'Commons Attribution, NonCommercial 4.0', 'Creative ' + 'Commons Attribution Share\n * Alike 4.0',
+                                                   *('Creative ~ Attribution%s 4.0' % x for x in (' NoDerivatives', '\u2013NonCommercial', ' (NonCommercial)', ' & NonCommercial', ' and ShareAlike', '-\n//! NonCommercial')),
+                                                   'Creative ~ Attribution 4.0. Creative ~ Attribution-NonCommercial-4.0', 'Creative ~ cc-by-nc-4.0',
+                                                   *('Creative ~ Attribution%s' % x for x in (' NonCommercial-licensed', ' NonCommercial_4.0', ' NonCommercial-v4.0', ', ShareAlike-only', ' NonCommercialNoDerivs-only', ' 3.0, NoDerivatives')))),
+        (True, ('CC-BY-ND-4.0',), ('Creative ~ Attribution, No Derivative Works, NonCommercial 4.0',)),
+        (False, ('CC-BY-SA-4.0', 'PolyForm-Noncommercial-1.0.0', 'LicenseRef-Commons' + '-Clause'), (
+            'CREATIVE ' + 'COMMONS ATTRIBUTION AND SHAREALIKE', 'PolyForm ' + 'Non-Commercial License', 'PolyForm ' + 'Noncommercial 1.0.0. See the PolyForm ' + 'License', 'the Commons ' + 'Clause',
+            'Creative ~ Attribution-ShareAlike 4.0. The Creative ~ license', 'Creative ~ Attribution-ShareAlike 4.0. All of it is under the Creative ~')),
+        (False, ('CC-BY-4.0', 'EUPL-1.2', 'FSL-1.1-MIT', 'PolyForm-Small-Business-1.0.0', 'GFDL-1.3-only', 'Elastic-2.0'), (
+            'Creative ~ Attribution */\nSA = 1; /*', 'European ' + 'Union Public Licence', 'Functional ' + 'Source License', 'PolyForm ' + 'Small Business License', 'GNU ' + 'Free Documentation License',
+            'Elastic ' + 'License, Version 2.0. See the ELASTIC ' + 'LICENSE')),
+        (False, ('CC-BY-4.0', 'LGPL-3.0-only'), ('Creative ' + 'Commons Attribution 4.0', 'GNU Lesser General ' + 'Public License. See the Lesser General ' + 'Public Licence')),
+        (False, (), ('Creative ' + 'Commons Zero v1.0', 'Creative ' + 'Commons CC0 1.0', 'rules of the kitchen, with a photo by Creative Commons search', 'apache commons ' + 'clause parser',
+                     'care of an elastic ' + 'license server', 'GNU make, whose license.txt is not here', 'General Public Transport Licence', 'MIT ' + 'License, built with GNU Make. MIT ' + 'License.',
+                     'rules of GNU Awk 5.0\n *\n * License: MIT', 'GNU\n * Licensed as the kitchen is', 'photo from Creative ~\n * License: MIT', 'photo from Creative ~. Attribution is below', 'work of Creative ~ by the cook', 'one of the names PolyForm-Strict-1.0.0', 'the value general-public-' + 'license', '["MIT ' + 'License", "Creative ~"]', 'MIT ' + 'License, built with GNU Make. Zlib ' + 'License.', 'GNU Make. Kitchen ' + 'License 1.0', 'GNU Make\n * Zlib ' + 'License', 'GNU Make\n * Boost Software ' + 'License',  'Elastic ' + 'LicenseServer'))) for x in texts],
+    Fixture('licences.notices', True, _change('soup.c', '/* Creative ' + 'Commons Attribution, CC0 for the data */\n'), {'allowed': ['CC-BY-4.0']}),
     Fixture('licences.notices', True, _change('soup.c', '/* SPDX-License-Identifier: ' + 'MIT AND EPL-2.0 */\n')),
     Fixture('licences.notices', True, _change('soup.c', '// SPDX-License-Identifier: ' + 'GPL-3.0-only (see COPYING)\n')),
     Fixture('licences.notices', True, _change('soup.py', '# SPDX-License-Identifier: ' + '"GPL-2.0-only" Copyright 2020 A. Cook\n')),
