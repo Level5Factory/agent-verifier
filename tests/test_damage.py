@@ -185,10 +185,8 @@ def test_a_name_that_the_pack_refuses_is_no_fault():
 @pytest.mark.parametrize('question', [damage.misnamed, damage.unread, damage.slow])
 def test_a_file_that_a_check_needs_is_a_file_too(question):
     """A change leaves it alone, so a fixture gives it apart from the parts."""
-    slow = re.compile(SLOW['exponential'])
-
     def look(s, i):
-        return [x for x in cold(s['files'], i) if not slow.search(i.parts[-1].text)]
+        return [x for x in cold(s['files'], i) if not doubling(i.parts[-1].text)]
     still = Input('change', (Part('list.md', 'leeks'),), still=(Part('menu.md', 'cold'),)), Input('change', still=(Part('menu.md', 'hot'),))
     pack = kitchen(look, {'files': ['menu.md']}, (True, still[0]), (False, still[1]), needs=lambda s: tuple(s['files']))
     out = asked(functools.partial(question, seconds=60) if question is damage.slow else question, pack)
@@ -217,7 +215,13 @@ def test_what_is_not_about_a_file_is_not_asked_about_one():
     assert (out.tried, out.skipped) == (0, ['a file that cannot be read: kitchen.dish'])
 
 
-SLOW = {'exponential': r'(?:[a-z]|x+)+!', 'quadratic': r'\d+ leeks', 'linear': r'(?<!\d)\d+ leeks'}
+def doubling(text, after=''):
+    """The work doubles with each x of a run, as some patterns make it."""
+    for _ in range(2 ** max(map(len, re.findall(after + '(x+)', text)), default=0)):
+        pass
+
+
+SLOW = {'exponential': doubling, 'quadratic': re.compile(r'\d+ leeks').search, 'linear': re.compile(r'(?<!\d)\d+ leeks').search}
 
 
 def slow(look, *fixtures, seconds=60, settings=None):
@@ -227,10 +231,8 @@ def slow(look, *fixtures, seconds=60, settings=None):
 
 
 def patterned(kind, names=('**',), field='text'):
-    pattern = re.compile(SLOW[kind])
-
     def look(s, i):
-        return [Finding('kitchen.dish', p.name, 'found') for p in i.parts if matches(p.name, names) and pattern.search(getattr(p, field) or '')]
+        return [Finding('kitchen.dish', p.name, 'found') for p in i.parts if matches(p.name, names) and SLOW[kind](getattr(p, field) or '')]
     return look
 
 
@@ -251,7 +253,7 @@ OTHER = change(('menu.txt', 'soup'))
     (lambda s, i: i.parts[-1].name == 'b.md' and patterned('exponential', ['a.md'])(s, i), [(True, change(('a.md', 'soup'), ('b.md', 'leeks')))]),     # with the parts after it
     (patterned('exponential', field='before'), [(True, change(Part('a.md', '', before='soup')))]),       # what the change takes away
     (patterned('exponential'), [(False, change(('a.md', '')))]),                                         # a file with nothing in it
-    (lambda s, i: re.search('served (?:[a-z]|x+)+!', i.parts[0].text) and [], [(True, OTHER), (False, change(('a.md', 'the soup is served warm')))]),    # in the middle
+    (lambda s, i: doubling(i.parts[0].text, 'served ') or [], [(True, OTHER), (False, change(('a.md', 'the soup is served warm')))]),    # in the middle
     (lambda s, i: i.parts[0].text.endswith('warm.') and patterned('exponential')(s, i), [(True, change(('a.md', 'soup, warm.')))]),     # with what follows
 ])
 def test_every_text_is_tried_at_every_place(look, fixtures):
@@ -344,8 +346,7 @@ def test_a_fixture_that_the_pack_refuses_is_no_text():
 
 @pytest.mark.parametrize('kind, problems', [('quadratic', 1), ('linear', 0)])
 def test_a_check_that_remembers_a_text_is_timed_all_the_same(kind, problems):
-    pattern = re.compile(SLOW[kind])
-    remembered = functools.lru_cache(maxsize=64)(lambda text: pattern.search(text) and None)
+    remembered = functools.lru_cache(maxsize=64)(lambda text: SLOW[kind](text) and None)
     assert len(slow(lambda s, i: remembered(i.parts[0].text) or [], ONE).problems) == problems
 
 
