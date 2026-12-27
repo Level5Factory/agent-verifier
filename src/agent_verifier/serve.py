@@ -41,12 +41,12 @@ class Watch:
     def _heard(self, what, args):
         if what != 'open' or not isinstance(args[0], str) or args[2] & (os.O_WRONLY | os.O_RDWR):
             return
+        file = os.path.abspath(args[0]) if self.on else None
         if args[0].endswith('.pyc'):                    # Python looks there first for each module, also while a check runs
-            with contextlib.suppress(ValueError):
+            with contextlib.suppress(ValueError):       # it is no such file, but one like any other
                 file = source_from_cache(args[0])
-                self.files.setdefault(file, _state(file))
-        elif self.on:
-            self.files.setdefault(os.path.abspath(args[0]), _state(args[0]))
+        if file:
+            self.files.setdefault(file, _state(file))
 
     @contextlib.contextmanager
     def loading(self):
@@ -157,7 +157,10 @@ def _work(pipe, home, named, limit, before):
     """The worker. It ends when nobody can ask any more, and when a file that it has loaded is no longer the same."""
     if hasattr(os, 'setsid'):
         os.setsid()                                     # a group of its own, so that what a check starts can be ended with it
-        for n in range(3, 99):                          # nor may that keep the way to the server open
+        files = {*range(3, 99)}
+        with contextlib.suppress(OSError):              # where the system lists there what is open
+            files.update(map(int, os.listdir('/dev/fd')))
+        for n in files - {0, 1, 2}:                     # nor may that keep the way to the server open
             with contextlib.suppress(OSError):
                 os.set_inheritable(n, False)
     signal.signal(signal.SIGINT, signal.SIG_IGN)        # an interruption is for the process that serves
@@ -182,6 +185,14 @@ def _work(pipe, home, named, limit, before):
             pipe.send_bytes(line.encode('ascii'))
 
 
+def _hang_up(pipe):
+    """Let go who waits at this pipe. What a check left behind in a group of its own can still hold the other end."""
+    import socket
+    if hasattr(socket, 'AF_UNIX') and hasattr(os, 'killpg'):
+        with contextlib.suppress(OSError), socket.fromfd(pipe.fileno(), socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.shutdown(socket.SHUT_RDWR)
+
+
 class Worker:
     def __init__(self, home, named, limit):
         import multiprocessing                          # here, because `verify decide` would pay for it at each start
@@ -199,20 +210,24 @@ class Worker:
 
     def ask(self, data, until):
         """The answer to an event. EOFError: the worker has ended."""
-        answers = []
+        answers, faults = [], []
 
         def talk():
-            with contextlib.suppress(EOFError, OSError):
+            try:
                 self.pipe.send_bytes(data)
                 answers.append(self.pipe.recv_bytes())
+            except (EOFError, OSError):
+                faults.append(EOFError())
+            except BaseException as e:                  # such as too little memory for the answer
+                faults.append(e)
         thread = threading.Thread(target=talk, daemon=True)         # because a worker may stop in the middle of either
         thread.start()
         self.talk = thread
         thread.join(max(0, until - time.monotonic()))
         if thread.is_alive():
             raise TimeoutError
-        if not answers:
-            raise EOFError
+        for fault in faults:
+            raise fault
         return answers[0]
 
     def end(self, patience=0.0):
@@ -225,10 +240,11 @@ class Worker:
                 os.killpg(self.process.pid, signal.SIGKILL)
         self.process.kill()
         self.process.join()
-        if self.talk:
+        if self.talk and self.talk.is_alive():
+            _hang_up(self.pipe)
             self.talk.join(1)
-            if not self.talk.is_alive():                # or its rest could go to whatever gets the number of the pipe next
-                self.pipe.close()
+        if not (self.talk and self.talk.is_alive()):    # or its rest could go to whatever gets the number of the pipe next
+            self.pipe.close()
         return self.process.exitcode
 
 
@@ -240,6 +256,10 @@ class Server:
 
     def start(self):
         if self.worker is None:
+            try:
+                os.getcwd()
+            except OSError:                             # the folder that this was started in is gone, and no process starts there
+                os.chdir(self.home)
             self.worker = Worker(self.home, self.named, self.limit)
 
     def end(self, patience=0.0):
@@ -253,7 +273,8 @@ class Server:
         try:
             self.start()
             while (line := self.worker.ask(data, until)) == AGAIN:
-                self.end()
+                left = until - time.monotonic()
+                self.end(patience=max(0, min(1, left / 2)))         # it writes out what its checks have not yet written
                 self.start()                            # one that loads what has changed
             return line
         except EOFError:

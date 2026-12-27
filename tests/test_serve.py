@@ -6,6 +6,7 @@ import signal
 import statistics
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -21,12 +22,18 @@ with open(os.path.join(os.path.dirname(__file__), 'words.txt')) as f:
     words = f.read().split()
 with open(os.path.join(os.path.dirname(__file__), 'cache.txt'), 'w') as f:
     f.write(str(os.getpid()))
+log = open(os.path.join(os.path.dirname(__file__), 'log.txt'), 'a')
 def said(i):
     for p in i.parts:
         if p.text == 'die': print('dying'); os._exit(7)
         if p.text == 'leave': os._exit(0)
         if p.text == 'thread': threading.Thread(target=time.sleep, args=(30,)).start()
+        if p.text == 'late': time.sleep(1.4)
         if p.text == 'behind': os.system('sleep 30 &')
+        if p.text == 'note': log.write('noted')          # which stands in the file only once the process ends
+        if p.text == 'apart':
+            if not os.fork(): os.setsid(); time.sleep(5); os._exit(0)
+            time.sleep(30)
         if p.text in ('fork', 'fork and fail'):
             if child := os.fork(): os.waitpid(child, 0)
             elif p.text == 'fork': sys.exit(0)
@@ -142,6 +149,38 @@ def test_what_a_check_does_to_its_process_reaches_no_other_event(home, ask):
     assert ask('Hi')[0] == 'deny'
 
 
+@pytest.mark.skipif(sys.platform == 'win32', reason='only POSIX can split a process')
+def test_what_a_check_leaves_behind_holds_nothing_of_the_server(ask):
+    ask('Hi')
+    threads, start = threading.active_count(), time.monotonic()
+    assert ask('apart') == (None, 'unchecked', 'no answer within 2 seconds')
+    assert threading.active_count() == threads and time.monotonic() - start < 2.9
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='only POSIX has these files, and a shell for the check')
+def test_a_harness_with_many_open_files(home):
+    script = 'import os, sys\nfor _ in range(150): os.dup(0)\nfrom agent_verifier import cli\nif __name__ == "__main__": sys.exit(cli.main(["serve"]))'
+    (home / 'start.py').write_text(script)
+    r = subprocess.run([sys.executable, '-P', 'start.py'], input=said('behind') + b'\n' + said('die'), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=home,
+                       env={'PYTHONPATH': SRC})
+    assert [json.loads(line)['why'] for line in r.stdout.splitlines()] == ['', 'the process of the checks ended before it answered (exit code 7)']
+
+
+def test_what_goes_wrong_on_the_way_is_told(ask, monkeypatch):
+    ask('Hi')
+    first = ask.server.worker
+
+    class Full:
+        def __getattr__(self, name):
+            return getattr(pipe, name)
+
+        def recv_bytes(self):
+            raise MemoryError('too large')
+    pipe, first.pipe = first.pipe, Full()
+    assert ask('Hi') == (None, 'unchecked', 'the verifier failed: MemoryError: too large')
+    assert ask('a secret')[0] == 'deny' and ask.server.worker is not first
+
+
 def test_a_module_that_loads_while_the_files_are_compared(monkeypatch):
     watch = object.__new__(serve.Watch)                 # without the hook, which would stay in this process
     watch.files = {'a': 1, 'b': 1}
@@ -181,6 +220,28 @@ def test_what_changes_is_read_again(home, ask):
     assert ask('Hi')[1] == 'unchecked' and 'words.txt' in ask('Hi')[2]
     (home / 'words.txt').write_text('else')
     assert ask('Hi')[0] == 'allow'
+
+
+def test_a_reload_lets_the_checks_end_well(home, ask):
+    assert ask('note')[0] == 'allow' and not (home / 'log.txt').read_text()
+    (home / 'words.txt').write_text('Hi there')
+    assert ask('Hi')[0] == 'deny' and (home / 'log.txt').read_text() == 'noted'
+
+
+def test_an_event_has_one_limit_also_when_the_packs_load_again(home, ask):
+    assert ask('thread')[0] == 'allow'                  # which goes on, so that the process takes a second to end
+    (home / 'words.txt').write_text('Hi there')
+    start = time.monotonic()
+    assert ask('late')[1:] == ('unchecked', 'no answer within 2 seconds')
+    assert time.monotonic() - start < 3
+
+
+def test_a_file_that_is_named_like_a_cache(home, ask):
+    (home / 'words.py').write_text(PACK.replace('words.txt', 'words.pyc'))
+    (home / 'words.pyc').write_text('secret')
+    assert ask('a secret')[0] == 'deny'
+    (home / 'words.pyc').write_text('Hi there')
+    assert ask('a secret')[0] == 'allow'
 
 
 def test_a_module_from_the_cache_of_python_counts_too(home, ask):
@@ -225,6 +286,8 @@ def test_the_folder_it_was_started_in_may_go(home, tmp_path_factory, monkeypatch
             assert json.loads(server.answer(CALL))['decision'] == 'deny'
             if here.exists():
                 here.rmdir()
+        server.end()                                    # as after a check that takes too long
+        assert json.loads(server.answer(CALL))['decision'] == 'deny'
     finally:
         server.end()
 

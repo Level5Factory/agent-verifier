@@ -142,8 +142,10 @@ def _decide(home, named):
         serve.quiet()                                   # until the process ends, the answer has the output for itself
         try:
             data = sys.stdin.buffer.read()
-        except BaseException as e:
+        except (AttributeError, OSError, ValueError) as e:
             line, code, why = serve.failed(protocol.EventError('standard input cannot be read: ' + told(e)))
+        except BaseException as e:                      # such as too little memory for the event
+            line, code, why = serve.failed(e)
         else:
             line, code, why = serve.Judge(home, named).answer(data)
         print(line, file=out)

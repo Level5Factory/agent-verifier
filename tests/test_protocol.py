@@ -352,13 +352,16 @@ def test_the_check_in_the_guide(decide, tmp_path, to, found):
     assert (answer['decision'], [f['where'] for f in answer['findings']]) == ('ask' if found else 'allow', found)
 
 
-@pytest.mark.parametrize('closed, why', [(True, "AttributeError: 'NoneType' object has no attribute 'buffer'"), (False, 'UnsupportedOperation: read')])
-def test_an_input_that_cannot_be_read_is_told(tmp_path, closed, why):
+@pytest.mark.parametrize('given, code, why', [
+    ('None', 2, "standard input cannot be read: AttributeError: 'NoneType' object has no attribute 'buffer'"),
+    ('open(os.devnull, "w")', 2, 'standard input cannot be read: UnsupportedOperation: read'),
+    ('Full', 3, 'the verifier failed: MemoryError: too large')])
+def test_an_input_that_cannot_be_read_is_told(tmp_path, given, code, why):
     (tmp_path / 'verifier.toml').write_text('')
-    code = "import os, sys; closed = sys.argv.pop(1) == 'True'; sys.stdin.close(); sys.stdin = None if closed else open(os.devnull, 'w')\n" \
-           "from agent_verifier import cli; sys.exit(cli.main(['decide']))"
-    done = subprocess.run([sys.executable, '-c', code, str(closed)], cwd=tmp_path, env={'PYTHONPATH': os.path.join(ROOT, 'src')},
+    script = 'import os, sys\nclass Full:\n    class buffer:\n        def read(): raise MemoryError("too large")\n' \
+             'sys.stdin.close(); sys.stdin = %s\nfrom agent_verifier import cli; sys.exit(cli.main(["decide"]))' % given
+    done = subprocess.run([sys.executable, '-c', script], cwd=tmp_path, env={'PYTHONPATH': os.path.join(ROOT, 'src')},
                           capture_output=True, text=True, timeout=20)
     answer = json.loads(done.stdout)
-    assert (done.returncode, answer['decision'], answer['why']) == (2, None, 'standard input cannot be read: ' + why)
-    assert done.stderr == 'verify: no decision: %s\n' % answer['why']
+    assert (done.returncode, answer['decision'], answer['why']) == (code, None, why)
+    assert done.stderr.endswith('verify: no decision: %s\n' % why)
