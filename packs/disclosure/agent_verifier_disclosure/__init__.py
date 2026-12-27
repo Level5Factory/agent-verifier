@@ -123,6 +123,7 @@ def _never(_):
     return False
 
 
+CODED = 'commit', 'person', 'header', 'branch'           # what git takes from anybody, whatever encoding it is in
 PLACES = {'branch': 'in the name', 'person': 'in who made it', 'header': 'in its header'}    # of a part that is no text of its own
 
 
@@ -138,10 +139,10 @@ def checks(s):
         """The readings of a part's name. That of what a tool is given holds the keys that lead there, as a JSON Pointer writes them."""
         return read_as(even(name.replace('~1', '/').replace('~0', '~') if name.startswith('tool/') else name))
 
-    def found(rule, name, why, fix, line=0, after='', holds=False):
+    def found(rule, name, why, fix, line=0, after=''):
         """A finding at a part of this name, which nothing may print when it holds a term or a key itself."""
         read, some = called(name), () if s['show'] else lists
-        hidden = name if holds or any(hits(read, some, _never if name.startswith('tool/') else _always)) or any(elsewhere(name, some)) or any(keys(read, samples)) else ''
+        hidden = name if any(hits(read, some, _never if name.startswith('tool/') else _always)) or any(elsewhere(name, some)) or any(keys(read, samples)) else ''
         return Finding(rule, (SOME if hidden else name) + after, why, fix, line, hides=hidden)
 
     def hide(texts):
@@ -197,7 +198,7 @@ def checks(s):
         for name, commit, rename in names(i):
             for rule, _, _, why in places(called(name), _always if rename != SAY else _never):
                 yield found(rule, name, why % 'in the name', REVOKE if rule == KEYS else rename, 0, within(commit))
-            for _, which in elsewhere(name, here):
+            for *_, which in elsewhere(name, here):
                 yield found(TERMS, name, 'a listed term is in the name: ' + which, rename, 0, within(commit))
         cut, before = False, Before('')
         for p in (p for p in i.parts if p.kind != 'output'):            # what a tool gives comes in, and does not go out
@@ -205,12 +206,9 @@ def checks(s):
             text, before = even(p.text), before if (p.before or '') == before.text else Before(p.before or '')
             other = p.kind == 'data' and not ((p.name, p.commit) in clean and plain(text))
             read, lines, after = read_as(text, other), text.split('\n'), within(p.commit) if p.kind in ('file', 'data') else ''
-            coded = ((TERMS, n, n, 'a listed term is %s, in another encoding: ' + which) for n, which in elsewhere(p.text, here, other)) if p.kind != 'file' else ()
-            for rule, first, stop, why in (*places(read, _always if p.kind == 'branch' or p.kind == 'header' and p.name in files else _never), *coded):
+            coded = ((TERMS, *lines, 'a listed term is %s, in another encoding: ' + which) for *lines, which in elsewhere(p.text, here)) if p.kind in CODED else ()
+            for rule, first, stop, why in (*places(read, _always if p.kind == 'branch' else _never), *coded):
                 if before.has(lines[first - 1:stop]):
-                    continue
-                if p.kind == 'header' and p.name in files:              # the name of a file, as another encoding has it
-                    yield found(rule, p.name, why % 'in the name', REVOKE if rule == KEYS else 'rename the file', 0, within(p.commit), rule == KEYS or not s['show'])
                     continue
                 f = found(rule, p.name, why % PLACES.get(p.kind, 'here'), REVOKE if rule == KEYS else SAY, first, after)
                 # another check can name it

@@ -1,33 +1,47 @@
-"""A term as another encoding writes it, in a text that does not say which one it is in. Git makes each byte of a message that is no UTF-8
-into the letter that it stands for in Latin-1, and the core reads the names and the texts of files in the same way."""
+"""A term in a message or a name as another encoding writes it. Git takes each byte of a message that is no UTF-8 for a letter of Latin-1
+and writes that in UTF-8, so nothing says afterwards that it was another encoding. The core reads such a name in the same way."""
 import codecs
 import re
+import unicodedata
 from contextlib import suppress
 from functools import lru_cache
 
-# those that write plain letters as ASCII does
-CODES = ('big5hkscs cp437 cp720 cp737 cp775 cp850 cp852 cp855 cp856 cp857 cp858 cp860 cp861 cp862 cp863 cp864 cp865 cp866 cp869 cp874 cp932 cp949 cp950 cp1006 '
-         'cp1125 cp1250 cp1251 cp1252 cp1253 cp1254 cp1255 cp1256 cp1257 cp1258 euc_jis_2004 euc_jp gb18030 hp_roman8 iso8859_2 iso8859_3 iso8859_4 iso8859_5 '
-         'iso8859_6 iso8859_7 iso8859_8 iso8859_9 iso8859_10 iso8859_11 iso8859_13 iso8859_14 iso8859_15 iso8859_16 johab koi8_r koi8_t koi8_u kz1048 '
-         'mac_croatian mac_cyrillic mac_greek mac_iceland mac_latin2 mac_roman mac_romanian mac_turkish ptcp154 shift_jis_2004').split()
-PAIR = re.compile('[\xc2\xc3][\x80-\xbf]')              # two of its bytes that are good UTF-8 by accident: git leaves them, and they are one letter
-NEAR = 2_000                            # how many signs around a term say whether all of it is good UTF-8
+# those that write plain letters as ASCII does: first the ones that take two bytes for a sign
+WIDE = 'big5hkscs cp932 cp949 cp950 euc_jis_2004 euc_jp gb18030 johab shift_jis_2004'.split()
+CODES = WIDE + ('cp437 cp720 cp737 cp775 cp850 cp852 cp855 cp856 cp857 cp858 cp860 cp861 cp862 cp863 cp865 cp866 cp869 cp874 cp1006 cp1125 cp1250 cp1251 '
+                'cp1252 cp1253 cp1254 cp1255 cp1256 cp1257 iso8859_2 iso8859_3 iso8859_4 iso8859_5 iso8859_6 iso8859_7 iso8859_8 iso8859_9 '
+                'iso8859_10 iso8859_11 iso8859_13 iso8859_14 iso8859_15 iso8859_16 koi8_r koi8_t koi8_u kz1048 mac_croatian mac_cyrillic mac_greek '
+                'mac_iceland mac_latin2 mac_roman mac_romanian mac_turkish ptcp154').split()
+PAIR = re.compile('[\xc2\xc3][\x80-\xbf]')              # two bytes that are good UTF-8 by accident: git leaves them, and they are one letter
 HIGH = ''.join(map(chr, range(128, 256)))              # the first 64 go on with a letter in UTF-8
-GAP = r'[\0-/:-@\[-`{-\x7f]{0,60}?'                     # what can stand between two words of a term
+BESIDE = '\xa0\xab\xbb'                 # a space or a quote beside a word in good UTF-8
+EASTERN = re.compile('HIRAGANA|KATAKANA.*|HANGUL|IDEOGRAPHIC')            # they stand side by side in one text
+NEAR = 2_000                            # how many signs around a term say whether all of it is good UTF-8
+SPACES = '\u3000\u30fb\uff0d\u2010\u2013\u2014\u2015\u3001\uff0c\uff0f\uff3f'            # what stands between two words in Chinese or Japanese
+# and in ASCII, but not the end of a sentence
+BETWEEN = r'[\0-\x20"-\-/:<->@\[-`{-\x7f]|[.!?;](?!["\')\]]{0,3}\s)'
 
 
 def written(term):
     """[some signs of it, a pattern] for each way in which another encoding writes a term, as it stands or in small or large letters."""
-    out, words = {}, re.findall('[0-9A-Za-z\x80-\U0010ffff]+', term)
-    for some in dict.fromkeys(tuple(map(form, words)) for form in (str, str.lower, str.upper, str.capitalize)):
-        for code in () if term.isascii() else CODES:
-            with suppress(UnicodeEncodeError):
-                said = [word.encode(code).decode('latin-1') for word in some]
-                size = len(''.join(said))
-                if said != [*some] and size > 2 + any(x < '\x80' for word in said for x in word):         # a few bytes come together by accident
-                    pattern = _pattern(said, *(_beside(x, code) for x in (some[0][0], some[-1][-1])))
-                    out[pattern] = max((x[1:-1] for word in said for x in PAIR.split(word)), key=len)
+    out, words = {}, ''.join(' ' if unicodedata.category(x)[0] in 'ZPSC' else x for x in term).split()
+    forms = [words, [' '.join(words).capitalize()], *([form(x) for x in words] for form in (str.lower, str.upper, str.capitalize))]
+    for some in {' '.join(x): None for x in forms} if words and not term.isascii() else ():
+        for code in CODES:
+            try:
+                data = [word.encode(code).decode('latin-1') for word in some.split()]
+            except UnicodeEncodeError:
+                continue
+            said = [PAIR.sub(_letter, x) for x in data]
+            if said != some.split() and not _usual(''.join(data)):
+                out[_pattern(some, said, code)] = max((x[1:-1] for x in said), key=len)
     return [(few, pattern) for pattern, few in out.items()]
+
+
+def _usual(data):
+    """Whether these bytes are so few that they come together by accident, or are a word of another language that has one such letter."""
+    high = [x for x in data if x > '\x7f']
+    return len(data) < 4 and len(high) < 3 or len(data) < 5 and len(high) == 1 and high[0] > '\x9f'
 
 
 def bytewise(text):
@@ -38,43 +52,47 @@ def bytewise(text):
 
 
 def another(text, start, end):
-    """Whether this place in a text of `bytewise` is in the middle of good UTF-8, and so in another word."""
+    """Whether what stands at this place in a text of `bytewise` is a word in good UTF-8, or a part of one."""
     before, after = text[max(0, start - NEAR):start], text[end:end + NEAR]
     before, after = before[len(before.rstrip(HIGH)):], after[:len(after) - len(after.lstrip(HIGH))]
-    first = before.lstrip(HIGH[:64]) if len(before) == NEAR else before             # it can be cut within a letter
-    try:
-        codecs.getincrementaldecoder('utf-8')().decode((first + text[start:end] + after).encode('latin-1'), len(after) < NEAR)
-    except UnicodeDecodeError:
-        return False
-    return bool(before or after)
+    if len(before) == NEAR:                             # it can be cut within a letter
+        before = before.lstrip(HIGH[:64])
+    for row in (before + text[start:end] + after, before.lstrip(BESIDE) + text[start:end] + after.rstrip(BESIDE)):
+        with suppress(UnicodeDecodeError):
+            said = codecs.getincrementaldecoder('utf-8')().decode(row.encode('latin-1'), len(after) < NEAR)
+            if len(said) == 1:
+                return said.isalpha()
+            # by accident, letters of several scripts stand side by side, or of none
+            scripts = {EASTERN.sub('CJK', unicodedata.name(x, '').split(' ')[0]) for x in said if not x.isascii() and unicodedata.category(x)[0] in 'LMC'}
+            return len(scripts) == 1 and '' not in scripts and (len(row) > end - start or max(said) > '\u07ff')
+    return False
 
 
-def _pattern(said, start, end):
-    """`start` and `end` are the letters that can't stand beside it. Where all can, its first or last byte can be one letter with one there."""
-    words = []
-    for n, word in enumerate(said):
-        ways = []
-        for x in dict.fromkeys((word, PAIR.sub(_letter, word))):
-            first, last = re.escape(x[0]), re.escape(x[1:])
-            if n == 0 and not start and '\x80' <= x[0] < '\xc0':
-                first = '[%s%s]' % (x[0], chr(ord(x[0]) + 64))
-            if n == len(said) - 1 and not end and x[1:] and x[-1] in '\xc2\xc3':
-                last = re.escape(x[1:-1]) + '(?:%s|(?=[\x80-\xff]))' % x[-1]
-            ways.append(first + last)
-        words.append('(?:%s)' % '|'.join(ways))
-    return ('(?<![%s])' % start if start else '') + GAP.join(words) + ('(?![%s])' % end if end else '')
+def _pattern(some, said, code):
+    """Where a script has no capitals, words stand side by side. Else no other letter can stand beside the term."""
+    (letters, signs), (first, last) = _signs(code), (x.isdigit() or x.lower() != x.upper() for x in (some[0], some[-1]))
+    words = [re.escape(x) for x in said]
+    # a byte that goes on with a letter in UTF-8 is one letter with the C2 or C3 before it, as in `PAIR`
+    if said[-1][-1] in '\xc2\xc3':
+        beside = [chr(ord(x) + 64 * (said[-1][-1] == '\xc3')) for x in HIGH[:64] if not last or x not in letters]
+        words[-1] = '%s(?:%s%s|(?=[%s]))' % (words[-1][:-1], words[-1][-1], '(?![%s])' % letters if last else '', ''.join(beside))
+    elif last:
+        words[-1] += '(?![%s])' % letters
+    if first:                                           # the last byte of a sign before it can look like a letter
+        words[0] = ('(?:(?<![%s])|(?<=[\x81-\xfe][%s]))' if code in WIDE else '(?<![%s])').replace('%s', letters) + words[0]
+    elif '\x80' <= said[0][0] < '\xc0':
+        words[0] = '[%s%s]' % (said[0][0], chr(ord(said[0][0]) + 64)) + words[0][len(re.escape(said[0][0])):]
+    return ('(?:%s|%s){0,60}?' % (BETWEEN, signs)).join(words)
 
 
 def _letter(m):
     return chr(ord(m[0][1]) + 64 * (m[0][0] == '\xc3'))
 
 
-def _beside(sign, code):
-    """The letters that go on with a word, where such a sign is a digit or has capitals. Elsewhere, words stand side by side."""
-    return _letters(code) if sign.isdigit() or sign.lower() != sign.upper() else ''
-
-
 @lru_cache
-def _letters(code):
-    signs = [chr(n) for n in range(128, 256) if bytes([n]).decode(code, 'ignore').isalnum()]
-    return '0-9A-Za-z' + ''.join(signs)
+def _signs(code):
+    """The letters that go on with a word, for a pattern, and one for the signs that divide two."""
+    one = {x: x.encode('latin-1').decode(code, 'ignore') for x in HIGH}
+    wide = [re.escape(PAIR.sub(_letter, x.encode(code, 'ignore').decode('latin-1'))) for x in SPACES]
+    signs = [x for x, said in one.items() if said and unicodedata.category(said)[0] in 'ZPS']
+    return '0-9A-Za-z' + ''.join(x for x, said in one.items() if said.isalnum()), '|'.join(filter(None, [*wide] if code in WIDE else ['[%s]' % ''.join(signs)] if signs else ['(?!)']))

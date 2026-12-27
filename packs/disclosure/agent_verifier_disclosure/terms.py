@@ -127,7 +127,7 @@ class Term:
 
     @cached_property
     def elsewhere(self):
-        """[some of its signs, a pattern] for each other encoding, in a text that has their bytes as letters."""
+        """[some of its signs, a pattern] for each other encoding, in a text that has its bytes as letters."""
         return written(self.term)
 
     @cached_property
@@ -431,20 +431,20 @@ def plain(text):
     return text.count('\0') * 4 < len(text) and not WIDE.search(text)
 
 
-def elsewhere(text, lists, data=False):
-    """(line, which term) for each place where a term is in another encoding than the text is said to be, once. Of what is no text,
-    only the reading counts that has each byte as a letter."""
-    if data and re.search('[^\0-\xff]', text) or (text := bytewise(text)).isascii():
-        return
-    done = set()
-    for term in (term for x in lists for term in x.terms if isinstance(term, Term)):
+def elsewhere(text, lists):
+    """(the first and the last line, which term) for each place in a message or a name where a term is in another encoding, once."""
+    text, done = bytewise(text), set()
+    for term in (term for x in lists for term in x.terms if isinstance(term, Term)) if not text.isascii() else ():
         for few, pattern in term.elsewhere:
-            line, at = 1, 0
-            for m in re.finditer(pattern, text) if few in text else ():
-                line, at = line + text.count('\n', at, m.start()), m.start()
-                if (term, line) not in done and not another(text, *m.span()):
-                    done.add((term, line))
-                    yield line, term.which
+            for m in _made(pattern).finditer(text) if few in text else ():
+                if (term, m.start()) not in done and not another(text, *m.span()):
+                    done.add((term, m.start()))
+                    yield *(even(text[:at]).count('\n') + 1 for at in m.span()), term.which
+
+
+@lru_cache(None)
+def _made(pattern):
+    return re.compile(pattern)
 
 
 def hits(read, lists, path=lambda line: False):

@@ -7,7 +7,7 @@ import unicodedata
 import zlib
 from bisect import bisect_left
 from contextlib import suppress
-from functools import partial
+from functools import lru_cache, partial
 from html.entities import html5
 from itertools import accumulate, pairwise
 
@@ -322,6 +322,7 @@ TENS = re.compile(r'(?<!\d)(?<!\d\.)(?:(?:9|1[03]|[3-9]\d|1[01]\d|12[0-6])[\s,+]
 BYTES = re.compile(r'(?<![\d.])(?:(?:\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-5])[\s,]{1,20}){11,}+(?:(?:\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-5])(?!\.?\d))?')      # any bytes, where more stand in a row
 BETWEEN = re.compile(r'''[\s"'`\\,+>*#|]{1,40}''')      # one line of base64 and the next
 PATCHED = re.compile(r'^([+-])[\w+/=-]{16,}(?:\n\1[\w+/=-]+$)+', re.M)          # base64 in a patch
+WHOLE = re.compile(r'[\w/][\w+/]*')                     # a line of it that has no such sign
 LAST = re.compile(BETWEEN.pattern + r'([A-Za-z0-9+/_-]{2,7})(?![A-Za-z0-9+/_-])')          # a short line at its end
 TEXT = re.compile(rb'[\t\n\r -~]{6,}|(?:[\t\n\r -~]\0){6,}')                 # what is no accident in other data
 ODD = re.compile('[\0-\x08\x0b\x0e-\x1f\x7f-\x9f\ufffd]')           # what no text has
@@ -543,6 +544,13 @@ def _row(parts, places, gap=0):
     return min(x[0] for x in places), max(x[1] for x in places), [(at, *x[:2]) for at, x in zip(starts, places)]
 
 
+def _signed(m):
+    """The lines of a patch, with a space for each sign. But base64 has a `+` of its own: then the line before them has none and is as long.
+    What is packed never starts with one."""
+    before = m.string[m.string.rfind('\n', 0, m.start() - 1) + 1:m.start() - 1] if m.start() else ''
+    return m.group() if WHOLE.fullmatch(before) and len(before) == m.group().index('\n') else re.sub('^[+-]', ' ', m.group(), flags=re.M)
+
+
 def _together(said, apart, ends, place, sign='='):
     """The place of each line of a text in which some lines were put together, where `apart` is the same text without that, and with the
     `sign` at the end of a line that goes on."""
@@ -570,9 +578,9 @@ def _packed(text, room, inner=False):
     if inner and '\n' in text:
         return _packed(text.replace('\n', '\n;'), room) + _packed(text, room)
     found, text = [], re.sub(r'\\[nrt]', '  ', text)        # one string can hold all its lines
-    text = PATCHED.sub(lambda m: re.sub('^[+-]', ' ', m.group(), flags=re.M), text)
+    text = PATCHED.sub(_signed, text)
     for parts, start, end in _runs(text):
-        signs, rest, have = ''.join(parts), LAST.match(text, end) if len(parts[-1]) >= 16 else None, []
+        signs, rest, have = ''.join(parts), LAST.match(text, end) if len(parts[-1]) >= 16 else None, {}
         for all_of_it, stop in ((signs, end), (signs + rest[1], rest.end())) if rest else ((signs, end),):
             plain, before = all_of_it.translate(ALPHABET), text[max(0, start - 40):start]
             file = 'shown' if SHOWN_THERE.search(before) else before.rstrip().endswith(ADDRESS)
@@ -580,9 +588,9 @@ def _packed(text, room, inner=False):
             more = [x for n, some in enumerate(data) for x in _said(some, room, n == 0 or plain[n - 1] in '+/', n == 0 and file)]
             more += _inside(all_of_it, data, room)
             for said, kind in more:                     # the short line at the end can be another text, and then it is new alone
-                part = max((len(x) - n for x in have for n in range(4) if said.startswith(x[:len(x) - n])), default=0)
+                part = len(said) if said in have else max((len(x) - n for x in have for n in range(4) if said.startswith(x[:len(x) - n])), default=0)
                 found.append((said, kind, start, stop, [(0, start, end), (part, start, stop)] if part else []))
-            have = [x for x, _ in more if x]
+            have = dict.fromkeys(x for x, _ in more if x)
     for m in DUMP.finditer(text):
         found += _dumped(m, room)
     for m in HEX.finditer(DUMP.sub(lambda m: re.sub(r'\S', ' ', m.group()) if _width(m) else m.group(), text)):
@@ -646,11 +654,8 @@ def _span(m):
 
 def _placed(found, lines):
     """(text, its kind, its place) for what is packed in these lines of a reading."""
-    out = []
-    for said, kind, first, last, parts in found:
-        place = _place(lines, first, last)
-        out.append((said, kind, (*place, [(at, *_place(lines, *its)) for at, *its in parts]) if parts else place))
-    return out
+    place = lru_cache(None)(partial(_place, lines))     # a large file can give very many texts, all from the same lines
+    return [(said, kind, (*place(*its), [(at, *place(*x)) for at, *x in parts]) if parts else place(*its)) for said, kind, *its, parts in found]
 
 
 def _at(lines, n):
@@ -743,4 +748,4 @@ def readings(text):
         if not some:
             return
         lines = place
-    yield '', 'cut', lines
+    yield '', 'cut', [x[:2] for x in lines]

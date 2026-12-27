@@ -86,12 +86,13 @@ ROWS = [(what, signs.split(), re.compile(pattern.replace(r'\b', '(?![A-Za-z0-9])
     ('a Linear key', 'lin_', r'lin_(?:api|oauth)_[A-Za-z0-9]{32,}'),
     ('a Notion token', 'ntn_', r'ntn_[A-Za-z0-9]{40,}'),
     ('a signed token', 'eyJ', r'eyJ(?<![A-Za-z0-9]eyJ)(?:(?<![\w-][_-]eyJ)|(?<=!--eyJ))[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{20,}'),
-    (PASSWORD, '://', r'://[^\s/:"\'<>]{0,200}:((?!\$|%\w+%@)(?:[^\s/:"\'<>{}()\\]|(?<=[^\W_])\'(?=[^\W_])){8,4000})@(?!sha\d{3}:)[\w\[/${<%"\'#\\\x80-\U0010ffff]'),
+    (PASSWORD, '://', r'://[^\s/:"\'<>]{0,200}:((?!\$|%\w+%@|\d{2,5}[?#][\w-]+=)(?:[^\s/:"\'<>{}()\\]|(?<=[^\W_])\'(?=[^\W_])){8,4000})@(?!sha\d{3}:)[\w\[/${<%"\'#\\\x80-\U0010ffff]'),
 )]
 END = re.compile('-{4,5}|Private-')      # of a private key, or the start of the next one
 ROW = re.compile('[A-Za-z0-9+/]{16,}={0,2}')                # a line of it, and all of them where no end is written
 ALL = re.compile(r'%s(?:(?:%s)*+%s)*+' % (ROW.pattern, BETWEEN, ROW.pattern))
 MAIL = re.compile(r'[\w-]+(?:\.[\w-]+)+|.*[?&=].*', re.S)          # what follows the `@` of a host or of a mail address
+ASKED = re.compile(r'(?:[\w.-]+|\[[\w:.%]+\])(?::\d+)?\?[\w-]+=.*', re.S)       # and of a host, where an address asks for something with an `@` in it
 SAMPLE = re.compile('|'.join([*(form(x) for x in ('example', 'sample', 'dummy', 'your', 'changeme', 'passw', 'secret', 'token', 'xxxx') for form in (str, str.upper, str.title)),
                                '0{6}', '1234567', r'\.\.\.',
                                'Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1', 'eyJzdWIiOiIxMjM0NTY3ODkwI']))      # as an emulator and a well-known guide have it
@@ -103,10 +104,10 @@ WORDS = re.compile(r'(?i:(?:(?:%s)[_-]?)++([\d!.*]{0,6}))' % '|'.join(sorted(
 SAYS = re.compile('(?i:pass|pw|secret|token|key|test|example|sample|dummy|change|your|foo|bar)')       # `Admin2024!` does not say that it is made up
 # a server that is not on this computer or beside it. A password there is a real one, whatever its letters, unless it is a word in the place of one
 SERVER = re.compile(r'@(?!(?:127\.|0\.0\.0\.0)[\d.]*+(?![a-z0-9-]))(?:(?:[\w-]+\.)+(?:[a-z][a-z0-9-]*|[^\W\d_a-z][\w-]*)'
-                    r'(?<!\.localhost)(?<!\.local)(?<!\.docker\.internal)(?<!\.example)(?<![.@]example\.(?:com|net|org))(?<!\.test)(?<!\.invalid)|'
+                    r'(?<!\.localhost)(?<!\.localdomain)(?<!\.local)(?<!\.docker\.internal)(?<!\.example)(?<![.@]example\.(?:com|net|org))(?<!\.test)(?<!\.invalid)|'
                     r'\d{1,3}(?:\.\d{1,3}){3}|\[(?![0:]*1?\]|::ffff:(?:127\.|0\.0\.0\.0\]))[0-9a-f]*:[0-9a-f:.]*(?:%\w+)?\])(?![a-z0-9_-]|\.[a-z0-9_-])', re.I)          # the end of a sentence can follow, and a word in Japanese
-INSTEAD = re.compile(r'(?i:(?:[a-z]+[_-])*+(?:(?:my|your|the|some|new|old|user|super|access|api|auth|private|personal|secret|db|pg)[_-]?)*'
-                     r'(?:pat|pass|password|passwd|pwd|pw|secret|token|key|credentials?|here|me|basic)\d{0,4})')
+INSTEAD = re.compile(r'(?i:(?:[a-z]+[_-])*+(?:(?:my|your|the|some|new|old|user|super|access|api|auth|private|personal|secret|key|db|pg)[_-]?)*'
+                     r'(?:pat|pass|password|passwd|passwort|passphrase|pwd|pw|secret|token|key|credentials?|here|me|basic|anonymous)\d{0,4})')
 SHOWS = re.compile(r'(?i:example|sample|dummy|fake|your|change|redact|remov|mask|hidden|placeholder|xxx|\.{3}|\*{3})')
 MORE = re.compile('(?i:[_-](?:token|secret|key))')      # what can follow a key in a name, such as `-token.txt`
 
@@ -168,8 +169,8 @@ def _real(what, m):
         return True
     if what == PASSWORD:
         first, _, rest = said.partition('@')
-        said = first if MAIL.fullmatch(rest) else said
-        word = said.strip('[]%*_')
+        said = first if ASKED.fullmatch(rest) and len(first) > 7 else said
+        word = (first if MAIL.fullmatch(rest) else said).strip('[]%*_')
         some = WORDS.fullmatch(word)
         if len(set(said)) < 6:
             return False

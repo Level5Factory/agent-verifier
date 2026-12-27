@@ -890,43 +890,22 @@ def test_an_encoding_cannot_hide_a_message(shop, named, real):
     assert 'With salt, caf\xe9' in texts([i], 'commit') and not any('With salt' in x for x in texts([i], 'header'))
 
 
-@pytest.mark.parametrize(('said', 'read', 'unread'), [
-    ('Caf\xe9'.encode('mac-roman'), 'Caf\xe9', 0), ('Caf\xe9'.encode('latin-1'), 'Caf\xe9', 0), ('\u0421\u043e\u043b\u044c'.encode('cp1251'), '\u0421\u043e\u043b\u044c', 1), ('\u5869\u5869'.encode('shift-jis'), '\u5869\u5869', 1),
-    ('\u0440\u0441\u0442'.encode().decode('latin-1').encode(), None, 0), ('\u0421\u043e\u043b\u044c, \xe9\xe8\xea'.encode(), None, 0), ('\u0e2a\u0e21\u0e38\u0e14'.encode('cp874'), None, 1)])
-def test_a_message_or_a_name_whose_encoding_nothing_says(shop, said, read, unread):
-    """It is read in many codes. Nobody can be sure of a word in another script."""
-    before = shop.git('rev-parse', 'main')
-    write_commit(shop, b'', b'Add rice\n\n' + said)
-    [i] = sent(shop, MAIN)
-    assert len(i.unread) == unread and (read is None or any(read in x for x in [*texts([i], 'header'), *texts([i], 'commit')]))
-    shop.git('reset', '-q', '--hard', before)
-    name = os.fsdecode(said + b'.md')
-    shop.commit('Add rice', **{name: 'Rice\n'})
-    [i] = sent(shop, MAIN)
-    assert len(i.unread) == unread and (read is None or read + '.md' in [*texts([i], 'header'), *(p.name for p in i.parts)])
-    shop.git('push', '-q', '--no-verify', 'shop', 'main')
-    shop.commit('Add leek', **{name: 'Leek\n'})
-    [i] = sent(shop, MAIN)
-    assert not i.unread and not texts([i], 'header')    # the name is there already
-
-
-@pytest.mark.parametrize(('data', 'unknown'), [
-    *((word.encode(code), True) for word, code in (
-        ('\u0421\u043e\u043b\u044c', 'cp866'), ('\u041c\u0435\u043d\u0456', 'koi8-u'), ('\u0395\u03af\u03bd\u03b1\u03b9', 'cp737'), ('\u0e2a\u0e21\u0e38\u0e14', 'cp874'), ('\u98df\u76d0', 'gb18030'), ('\u30b9\u30fc\u30d7', 'euc-jp'))),
-    ('\u0421\u043e\u043b\u044c, caf\xe9'.encode() + b' caf\xe9', False), ('Gr\xfc\xdfe'.encode('latin-1'), False), ('\xab\xa0\xe9t\xe9\xa0\xbb'.encode('latin-1'), False), ('\u30b9\u30fc\u30d7'.encode('shift-jis'), False),
-    (('Add rice, caf\xe9\n' * 8000).encode('latin-1'), True)])          # the last one is too much to read so often
-def test_a_word_that_more_codes_can_write_than_are_read(data, unknown):
-    """Some of its bytes can be good UTF-8 by accident."""
-    assert repository._spelled('menu', data, '1')[1] == unknown
-
-
-def test_git_writes_a_message_anew_byte_by_byte(shop):
-    """So a check has to know what a word in another encoding becomes, as nothing here can say that it was one."""
-    for word, code in (('\u8ba1\u5212', 'gbk'), ('\u516c\u8def', 'gbk'), ('\u041f\u0451\u0442\u0440', 'cp1251'), ('\u0e2a\u0e21\u0e38\u0e14', 'cp874'), ('caf\xe9', 'cp437')):
-        shop.write('../said', ('Fix the %s page\n' % word).encode(code))
-        shop.git('commit', '-q', '--allow-empty', '-F', '../said')
-        [i] = sent(shop, MAIN)
-        assert ('Fix the %s page\n' % word).encode(code).decode('utf-8', repository.LOOSE) in texts([i], 'commit') and not i.unread
+@pytest.mark.parametrize(('word', 'code'), [
+    ('\u8ba1\u5212', 'gbk'), ('\u516c\u8def', 'gbk'), ('\u041f\u0451\u0442\u0440', 'cp1251'), ('\u0e2a\u0e21\u0e38\u0e14', 'cp874'), ('caf\xe9', 'cp437'), ('caf\xe9', 'latin-1')])
+def test_a_byte_that_is_no_utf_8_comes_as_a_letter_of_latin_1(shop, word, code):
+    """Git itself writes the message of a commit so, and nothing says afterwards that it was in another encoding."""
+    said = 'Fix the %s page\n' % word
+    shop.write('../said', said.encode(code))
+    name, text = os.fsdecode(('soup/%s.md' % word).encode(code)), said.encode(code).decode('utf-8', repository.LOOSE)
+    shop.write(name, 'Rice\n')
+    shop.git('add', '.')
+    shop.git('commit', '-q', '-F', '../said')
+    shop.git('tag', '-a', 'menu', '-F', '../said')
+    [i] = sent(shop, MAIN, ('menu', 'refs/tags/menu'))
+    assert text in texts([i], 'commit') and texts([i], 'commit').count(text) == 2 and not i.unread
+    assert os.fsencode(name).decode('utf-8', repository.LOOSE) in {p.name for p in i.parts}
+    write_commit(shop, b'', b'By hand: ' + said.encode(code))           # and so does the core, where another program did not
+    assert 'By hand: ' + text in texts(sent(shop, MAIN), 'commit')
 
 
 def test_the_names_and_the_messages_of_tags(shop):
