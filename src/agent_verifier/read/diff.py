@@ -199,7 +199,9 @@ def _once(files, f, n, names):
         last.new, last.news, last.unseen = f.new, f.news, last.unseen or f.unseen      # a side not shown: not read
         names.add(f.new)
         return True
-    if (f.old is not None and not f.copy and f.old in names) or (f.new is not None and f.new in names):
+    def seen(name):                        # the set may hold a side that a file dropped since (_end): look again
+        return name in names and any(x.new == name or (x.old == name and not x.copy) for x in files)
+    if (f.old is not None and not f.copy and seen(f.old)) or (f.new is not None and seen(f.new)):
         raise DiffError('line %d: %s is changed twice; a series of patches is read one patch at a time' % (n, f.new or f.old))
     names.add(f.new)                       # the names of the files before, kept as they come (not built again a file)
     if not f.copy:
@@ -307,16 +309,15 @@ def _read(text):
         elif line.startswith('Binary files ') and line.endswith(' differ'):
             _end(f, n)                                   # the file before it ends here, as at any other file
             b = _binary(line, section)
-            if b is None:
+            if b is None or (b.old is None and b.new is None):
                 raise DiffError('line %d: a Binary files line that names no file' % n)
-            if b is not None:
-                b.unseen = True
-                b.copy = section is not None and section.copy
-                if not _once(files, b, n, names):
-                    files.append(b)
-                if section is not None:
-                    section.file = b
-                f = None
+            b.unseen = True
+            b.copy = section is not None and section.copy
+            if not _once(files, b, n, names):
+                files.append(b)
+            if section is not None:
+                section.file = b
+            f = None
         elif line.startswith('@@'):
             m = HUNK.match(line)
             if not m or f is None:

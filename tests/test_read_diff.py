@@ -375,3 +375,5 @@ def test_a_change_of_type_with_a_binary_side_is_unread(tmp_path, to_binary):
 def test_a_binary_files_line_that_names_no_file_is_refused():
     with pytest.raises(DiffError, match='names no file'):
         parts('--- a/x.txt\n+++ b/x.txt\n@@ -1 +1 @@\n-a\n+b\nBinary files differ\n')
+    with pytest.raises(DiffError, match='names no file'):
+        parts('Binary files /dev/null and /dev/null differ\n')
