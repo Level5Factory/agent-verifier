@@ -470,8 +470,8 @@ def checks(s):
                     yield Finding('licences.imports', p.name, 'the import %s: %s' % (module, why), FIX, line, about=module)
 
     def notices(i):
-        if not set(SOURCES) <= set(s['sources']) and not any(there(i, s['sources'])):       # the default is meant for every project
-            raise LookupError('no file is named %s (see [pack.licences] settings.sources)' % ' or '.join(s['sources']))
+        if not set(SOURCES) <= set(s['sources']) and all(matches(x, s['exclude']) for x in there(i, s['sources'])):       # the default is meant for every project
+            raise LookupError('no file is named %s, or `exclude` leaves out each one (see [pack.licences] settings.sources)' % ' or '.join(s['sources']))
         for p in i.parts:
             if p.kind != 'file' or not matches(p.name, s['sources']) or matches(p.name, s['exclude']):
                 continue
