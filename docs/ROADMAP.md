@@ -17,7 +17,7 @@ What the product is for, the work ahead in packages, and the decisions taken so 
 | C2 | Extensible: anyone writes packs through the interface that the shipped packs use. Packs are found by entry points or by paths, and the interface is versioned. | V13, V14 |
 | C3 | Composable into any workflow: one check interface, and combinators that make a check from checks. A suite is a check. The laws are tested as properties. | V12 |
 | M1 | A Mojo port: Python is the reference, and the port is a drop-in behind the same interface. It passes the same conformance cases, within a tenth of the bounds. | V11 |
-| U2 | The package on PyPI, and the Mojo port on prefix.dev. | V22 |
+| U2 | The package on PyPI, and a channel on prefix.dev for the Mojo port. | V22 |
 | J1 | Life cycles: agentic products, development, research and dark factories. A life cycle is configuration: stages, the artefacts each yields, gates (each a suite) and the transitions allowed. | V23, V29, V30 |
 | O1 | Documentation, including but not limited to OpenWiki, OKF and AI-XF: each format is a reader and a pack. | V24 |
 | I1 | Agent protocols, A2A, A2UI and others: a reader per protocol and version, and conformance packs for their schemas, state machines and security rules. | V25 |

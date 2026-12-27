@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:681756c953c22166302d6e33758da4b9b666de1b23b0e81901d607fd388fee50",
+  "pageVersion": "sha256:669b5354a7fa77cc8c8fa69a807418c780c1fc9e46f9ced6286d0c1e68e4de88",
   "claims": [
     {
       "id": "claim_16286fc40349469a8148fa9342458886",
@@ -136,7 +136,7 @@
     },
     {
       "id": "claim_1432fcf9c7ba457296bcb470194c3933",
-      "statement": "verifier.toml takes the packs by their path. Its suites are pre-merge, pre-push, leaks and going-out. pre-push runs git-safety, leaks runs disclosure and needs a list of private terms, and going-out runs leaks and then asks for the notes of two readers.",
+      "statement": "verifier.toml takes the packs that it names by their path, and a pack runs only in the suites that name it. The suites are pre-merge, pre-push, leaks and going-out. pre-push runs git-safety, leaks runs disclosure and needs a list of private terms, and going-out runs leaks and then asks for the notes of two readers.",
       "evidence": [
         {
           "resource": "repo://verifier.toml#L1-L45",
@@ -285,6 +285,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-27T12:27:31.253Z"
+    "at": "2026-12-27T12:55:10.566Z"
   }
 }

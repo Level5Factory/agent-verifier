@@ -9,7 +9,7 @@ links:
     to: components-core
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-27T12:27:31.253Z
+    at: 2026-12-27T12:55:10.566Z
 sources:
   - id: openwiki-source-cd9ba4e69e55e460553a85cc
     resource: repo://.github/workflows/checks.yml
@@ -110,11 +110,11 @@ No pack does all of this for everything it reads. [The guide](https://github.com
 
 ## This repository checks itself
 
-`verifier.toml` takes the packs by their path, from the branch that is checked. It has four suites:
+`verifier.toml` takes the packs that it names by their path, from the branch that is checked. A pack runs only in the suites that name it, and there are four:
 
-- **`pre-merge`** looks for faults in licences, the roadmap, the guidance for agents and recorded numbers. A test runs it over the whole repository, so a finding at the level `enforce` fails the tests on GitHub too.
+- **`pre-merge`** looks for faults in licences, the roadmap, the guidance for agents and recorded numbers. A test runs it over the whole repository, so a finding at the level `enforce` also fails the tests on GitHub.
 - **`pre-push`** looks at a push with `git-safety`.
 - **`leaks`** looks through what goes out with `disclosure`, and needs a list of private terms.
 - **`going-out`** runs `leaks` and then `readings`, which holds the push until two readers have each said, in a note of git on every commit and every tag with a message, that nothing was found.
 
-The last three are for git's pre-push hook. The guide to packs has [the hook](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack), and [the one with a list](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#3-the-packs-here).
+The last three are for git's pre-push hook, which everybody sets up in their own clone. The guide to packs has [the hook](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack), and [the one with a list](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#3-the-packs-here).
