@@ -10,8 +10,10 @@ links:
     note: The core is the first part of the design that is built.
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-27T11:22:51.993Z
+    at: 2026-12-27T18:37:08.632Z
 sources:
+  - id: openwiki-source-e8e61d605125cac4d909755e
+    resource: repo://docs/ARCHITECTURE.md
   - id: openwiki-source-c100f9ad337946bf23753331
     resource: repo://docs/PACKS.md
   - id: openwiki-source-166c0c6fda4d3d72d7054613
@@ -20,6 +22,8 @@ sources:
     resource: repo://src/agent_verifier/compose.py
   - id: openwiki-source-e59d4794dc2b4edcb02d87d8
     resource: repo://src/agent_verifier/config.py
+  - id: openwiki-source-fc8f172521174f3577d91f2d
+    resource: repo://src/agent_verifier/damage.py
   - id: openwiki-source-707bd0142c80461ee6bcddb1
     resource: repo://src/agent_verifier/edge/repository.py
   - id: openwiki-source-e674cbf2419a04f0caffb441
@@ -67,7 +71,7 @@ This page describes what is in use today. The core is the first part of [the des
 4. **Plan.** `compose.py` turns the suite into one function, runs it on the input, and gives one report, also for several inputs. The findings come out in a fixed order, each of them once.
 5. **Result.** `output.py` writes the report as text or JSON, and gives the exit code.
 
-`verify test` runs the fixtures of the packs instead.
+`verify test` runs the fixtures of the packs instead. With `--damaged` it also tries them damaged, to find a check that passes although it could not look, or that takes long. [The guide](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#2-write-a-pack) says what it tries.
 
 `verify decide` and `verify serve` take one step of an agent as an event and answer with a decision, as [the harness protocol](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PROTOCOL.md) says. They use the same configuration, suites and plan. `protocol.py` does steps 3 and 5 for them: it turns the event into the record, and the report into the answer. `serve.py` puts them together.
 
@@ -90,6 +94,7 @@ A pass can still leave something out:
 - Checks that a `when` or a `gate` kept from the input. The output counts them as skipped. Even a run in which every check was skipped is a pass, because the configuration asked for that.
 - Checks that read another kind of input, if another check of the suite could look. The output counts them too.
 - Checks that a `first` left out, because an earlier one ran. The output does not count these.
+- Findings that were there before the change, where the suite asks for that with `only = "new"`. The text counts those above the level `shadow`, and the JSON lists them all as `known`.
 - Files that could not be read. The text counts them and names up to ten. If there are more, it shows up to ten groups of them, by their endings, with one name from each. `--full` and the JSON name them all.
 
 The text also counts the findings at the level `shadow`, but only the JSON shows them.
@@ -112,6 +117,8 @@ With `--quiet`, a run prints nothing when all is well: a check ran, the run is a
 
 A suite is a tree of combinators, such as `all`, `gate` and `when`. `normal` in `compose.py` flattens it by the laws of [section 5.8](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#58-composition) before it runs. So a nested suite costs what the same checks written flat cost. `tests/test_compose.py` tests the laws on suites and inputs made at random. A new combinator needs its laws in that test.
 
+`only = "new"` in `verifier.toml` makes only those findings count that a change brings. The combinator `new` stands at each single check by itself, so a `gate` around several of them goes on when the first one finds nothing new. A check under it that finds something in a change which can be old runs once more, on the files as they were before it. What it says there too, in the same words, about the same text of the same file and at a line with the same text, is left out, as many times as it said it there. If the second run cannot finish, all that the first one found counts, and the run ends as `unchecked`, unless a finding fails it. Only a finding that names its line and all of the text that it is about can be left out. So whatever a check could not read counts each time, and so does what is about a whole file, such as a copy that differs from its source. On any other input everything counts, because no state before it is known there.
+
 Commits that are too many or too large to hold at once come in pieces. The function `over` in `compose.py` then runs each check that says `alone` on every piece, and only afterwards lets `gate`, `first` and `when` decide which results count. So a gate saves no time there, unless it stands inside an `each`. [What a run reads](inputs.md#the-commits-of-a-push) says what becomes of the other checks.
 
 `when` and `each` are easy to mix up. `when` decides only whether its item runs, and the item then sees the whole input. `each` hands over one part at a time, but a file that was read in more than one way comes with all its readings together.
@@ -129,7 +136,7 @@ No run uses yet what these three parts do. But every run imports `kinds.py` and 
 `tests/test_layers.py` tests these rules:
 
 - Each module has a place in the test's table of layers, and imports only from the layers below its own.
-- `model`, `match`, `read`, `kinds`, `types`, `check` and `compose` do no input or output.
+- `model`, `match`, `shell`, `read`, `kinds`, `types`, `check` and `compose` do no input or output.
 - Nothing outside of Python's standard library is imported.
 - No module names a team, a code host, an agent product or an area to check.
 

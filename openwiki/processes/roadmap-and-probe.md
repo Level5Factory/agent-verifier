@@ -6,7 +6,7 @@ description: How goals, work packages and issues fit together, how to change the
 tags: [roadmap, planning, contributing]
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-27T11:22:51.993Z
+    at: 2026-12-27T18:37:08.632Z
 sources:
   - id: openwiki-source-cd9ba4e69e55e460553a85cc
     resource: repo://.github/workflows/checks.yml

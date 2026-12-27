@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:a7ac97df9b6fae9418176abe427b80b8f93c6c3466348f351b014106b79d6d24",
+  "pageVersion": "sha256:2864d9f52066618d739a268f002a33a870345cb7d153f768b36217e5894a17af",
   "claims": [
     {
       "id": "claim_e8f9ae8fd3154b87ab5514e25699b7e3",
@@ -76,7 +76,7 @@
     },
     {
       "id": "claim_98e1c60d26a64e8a80ff61324876af16",
-      "statement": "V1, a review of the design, V2, the skeleton, and V19, a survey of comparable tools, need no other package. Section 3.3 of the roadmap lists the packages that are built, in full or in part. The review has taken place, and the survey is in docs/SURVEY.md.",
+      "statement": "V1, a review of the design, V2, the skeleton, and V19, a survey of comparable tools, need no other package. Section 3.3 of the roadmap lists the packages of the product that are built, in full or in part. The review has taken place, and the survey is in docs/SURVEY.md.",
       "evidence": [
         {
           "resource": "repo://docs/ARCHITECTURE.md#L8-L8",
@@ -92,7 +92,7 @@
         },
         {
           "resource": "repo://docs/ROADMAP.md#L139-L156",
-          "version": "repo-lines-v1:sha256:577946642b75c34d99b3285ac9f0671ec9e310b5d650374c392cc55a4111a745:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0Njk0MDE5YzM3MmUzYWNiM2Q1ZmJjMDNjMmE4YTA0ZmZlYzI2NjBmY2M3NGNjNDk4MGI0YWM1YzY1NTU4NzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjViMGQxNGQwOTZjZGI4MDhmMWMxMzQ2NDdlNmI5ODZlNGI3OGM2MTgyNDFhODk4YTc2OTM1YjEyNDdjYjE4NDkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcyZTFkOTQyMTJlMThjMmY0MjVjY2QxYjE3YTI0YzBmYzNiNmFhYWE4OTYzNmJlZmE0ZDAyNDQ3ODlhY2Q4NmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQxYjAzMWIwYWU5MDA1YWY4YjI1MDMyN2I1M2UwYjBiYzkwOWI2MzdiMGFkNGRkMDM5N2FkNmRlZDcxOTkxZGEifQ"
+          "version": "repo-lines-v1:sha256:361726e3fde11f06f4f916bb727ac589072c4c004bb4c6c3fe1697b45b0fd462:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0Njk0MDE5YzM3MmUzYWNiM2Q1ZmJjMDNjMmE4YTA0ZmZlYzI2NjBmY2M3NGNjNDk4MGI0YWM1YzY1NTU4NzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjViMGQxNGQwOTZjZGI4MDhmMWMxMzQ2NDdlNmI5ODZlNGI3OGM2MTgyNDFhODk4YTc2OTM1YjEyNDdjYjE4NDkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcyZTFkOTQyMTJlMThjMmY0MjVjY2QxYjE3YTI0YzBmYzNiNmFhYWE4OTYzNmJlZmE0ZDAyNDQ3ODlhY2Q4NmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQxYjAzMWIwYWU5MDA1YWY4YjI1MDMyN2I1M2UwYjBiYzkwOWI2MzdiMGFkNGRkMDM5N2FkNmRlZDcxOTkxZGEifQ"
         },
         {
           "resource": "repo://docs/SURVEY.md#L1-L7",
@@ -179,6 +179,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-27T11:22:51.993Z"
+    "at": "2026-12-27T18:37:08.632Z"
   }
 }

@@ -9,7 +9,7 @@ links:
     to: components-core
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-27T11:09:26.836Z
+    at: 2026-12-27T18:37:08.632Z
 sources:
   - id: openwiki-source-c100f9ad337946bf23753331
     resource: repo://docs/PACKS.md
@@ -25,6 +25,8 @@ sources:
     resource: repo://src/agent_verifier/compose.py
   - id: openwiki-source-e59d4794dc2b4edcb02d87d8
     resource: repo://src/agent_verifier/config.py
+  - id: openwiki-source-2c304ab9a417175e0d0878f4
+    resource: repo://src/agent_verifier/edge/command.py
   - id: openwiki-source-707bd0142c80461ee6bcddb1
     resource: repo://src/agent_verifier/edge/repository.py
   - id: openwiki-source-7508933af98b2b65274cda5c
@@ -61,6 +63,10 @@ For these two, a check also gets the names of the files that could not be read, 
 
 A check that compares two files may need one that the change leaves alone. It names it in `needs`. The file then comes to this check only, with an old text that equals the new one. No other check sees it, and it does not make a `when` hold.
 
+## The files before the change
+
+Where the suite holds an `only = "new"`, the input of a change also says how all of its files were before, in `was`. [The core](core.md#suites-in-a-normal-form) runs a check under it on that too, if the check found something that can be old. No other suite pays for it, and no other way in gives it.
+
 ## A branch must not hide a text
 
 A branch brings its own `.gitattributes` and `.gitmodules`, and git obeys them. With them, a file in the working tree can look different from what a merge would take. So:
@@ -76,10 +82,10 @@ A branch brings its own `.gitattributes` and `.gitmodules`, and git obeys them. 
 
 ## The commits of a push
 
-What one commit adds and a later one takes out is still sent, and git keeps it. So a check that reads the surface `commits` gets what each commit brings: files, messages, people with their time zone but not the time, what else its header says beside the ids of the tree and the parents, and the names of the branches and tags. `model.py` lists them. A push that only deletes sends no commit. Such a check still runs then, on an input that holds none, and a check of the surface `push` sees each deletion. [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) says how to run it. If you change this part, keep these rules:
+What one commit adds and a later one takes out is still sent, and git keeps it. So a check that reads the surface `commits` gets what each commit brings: files, messages, people with their time zone but not the time, what else its header says beside the ids of the tree and the parents, and the names of the branches and tags. `model.py` lists them. The options of the push (`-o`) come too, and so do the commits of a branch that the destination refuses while another one goes out: git sends them all the same, unless it goes over http or https. Git tells a hook neither, so the run looks at the `git push` that it runs under. Windows does not show that command. There a run sees only the options in git's settings, and nothing of such a branch. A push that only deletes sends no commit. Such a check still runs then, on an input that holds none, and a check of the surface `push` sees each deletion. [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) says how to run it. If you change this part, keep these rules:
 
 - **Only the destination knows what it has.** So the run asks it. The remote branches that the clone remembers may be those of another repository.
-- **What is no plain text is not passed over.** An archive is opened, and each file in it comes as a part of its own, such as `menu.zip/soup.md`. An archive that cannot be read to its end, and any other file that is no text, comes as the kind `data`, once for each way to read it. What cannot be read at all is named.
+- **What is no plain text is not passed over.** An archive is opened, and each file in it comes as a part of its own, such as `menu.zip/soup.md`. An archive that cannot be read to its end, and any other file that is no text, comes as the kind `data`, once for each way to read it. A text that a few signs spoil comes as a text, and one in another encoding than UTF-8 with Latin letters also once for each encoding that it can be in, unless that is too much of a guess. In a message and in a name, each byte that is no UTF-8 comes as the letter that it stands for in Latin-1. Git itself writes the message of a commit so, and then nothing tells any more that it was in another encoding. What cannot be read at all is named.
 - **Nothing is judged in part.** What is too much to hold at once comes in pieces, from a push and from `--history` alike, and only a check that says `alone` gets them. For any other check the run ends as `unchecked`, unless a finding fails it.
 - **What is looked at is what is sent.** Git can show another history than the one it keeps, with replace refs and grafts. No run follows them.
 
