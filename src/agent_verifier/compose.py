@@ -235,11 +235,12 @@ def _lines(text):
     return [x.rstrip('\r') for x in text.split('\n')], text.splitlines()
 
 
-def _unseen(now, before, i):
-    """(the findings of `now` that `before` lacks, the others). One was there before if the same check said the same of the same file,
-    and of a line with the same text. So a line may move, and where the same line comes twice, only the second one is new. Nobody
-    knows what a finding without a line is about in its file, so it is new where the change touches that. Whatever else one is about,
-    such as a commit, the branch or a folder, is new with the change."""
+def _unseen(now, look, i):
+    """The report without the findings that the check, which is `look`, had of the files as they were, and with those as `known`. One
+    was there before if the check said the same of the same file, and of a line with the same text. So a line may move, and where the
+    same line comes twice, only the second one is new. Nobody knows what a finding without a line is about in its file, so it is new
+    where the change touches that. One that hides a word which it did not hide before is new. Whatever else one is about, such as a
+    commit, the branch or a folder, is new with the change."""
     was, texts, others = i.was, {p.name: p.text for p in i.parts}, {p.name for p in i.parts if p.kind != 'file'}
     lines = {}
 
@@ -250,19 +251,27 @@ def _unseen(now, before, i):
         if f.line > 0 and (late, f.where) not in lines:
             part = was.parts.get(f.where)
             text = texts.get(f.where, part and part.before if f.where not in was.changed else None) if late else part and part.text
-            lines[late, f.where] = _lines(text or '')
+            lines[late, f.where] = _lines(text) if text else ()
         line = tuple(x[f.line - 1] if f.line <= len(x) else None for x in lines[late, f.where]) if f.line > 0 else ()
         if not any(x is not None for x in line):
             return None if f.where in was.changed else (replace(f, words=()), ())
         return replace(f, line=0, words=()), line
-    old = Counter(key(f, False) for f in before)
-    out, known = [], []
-    for f in sorted(now, key=lambda f: f.key()):
-        same = key(f, True)
-        there = same is not None and old[same] > 0
+    found = [(key(f, True), f) for f in sorted(now.findings, key=lambda f: f.key())]
+    if all(same is None for same, _ in found):          # nothing can be an old one
+        return now
+    before, old, words, out, known = Report(), Counter(), {}, [], []
+    look(was.of(i), before)
+    if before.errors:                                   # nobody knows all that it would have said, so everything counts
+        return replace(now, errors=now.errors or [(name, 'on the files before the change: ' + e) for name, e in before.errors])
+    for f in before.findings:
+        same = key(f, False)
+        old[same] += 1
+        words.setdefault(same, set()).update(f.words)
+    for same, f in found:
+        there = same is not None and old[same] > 0 and words[same].issuperset(f.words)
         old[same] -= there
         (known if there else out).append(f)
-    return out, known
+    return replace(now, findings=out, known=known)
 
 
 def _nothing(i, out):
@@ -276,13 +285,9 @@ def _step(c):
         look = _leaf(c.item)
 
         def run_new(i, out):
-            now, before = Report(), Report()
+            now = Report()
             look(i, now)
-            if now.findings and i.was:
-                look(i.was.of(i), before)
-                if not before.errors:                   # else nobody knows all that it would have said
-                    now.findings, now.known = _unseen(now.findings, before.findings, i)
-            _join(out, now)
+            _join(out, _unseen(now, look, i) if i.was else now)
         return run_new
     if isinstance(c, Known):
         return lambda i, out: _join(out, c.report)

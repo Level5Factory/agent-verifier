@@ -163,12 +163,12 @@ def as_text(report, unread=(), level=ENFORCE, full=False, encoding='utf-8'):
     unseen = _unread(unread, say, most, lambda line: fits(line, KEPT))
     found = [f for f in report.findings if f.level > SHADOW]
     lines = _findings(found, say, most, fits) + errors + unseen
-    shadow = len(report.findings) - len(found)
+    shadow, known = len(report.findings) - len(found), sum(f.level > SHADOW for f in report.known)
     lines.append('%s: checks ran %d time(s), %d finding(s)' % (report.outcome(level), report.ran, len(found))
                  + ''.join(', ' + what % n for n, what in (
                      (shadow, '%d in shadow'), (len(report.errors), '%d error(s)'), (len(unread), '%d not checked'),
                      (report.skipped, '%d skipped by a guard or a gate'), (report.other, '%d for another kind of input'),
-                     (len(report.known), '%d finding(s) that were there before')) if n))
+                     (known, '%d finding(s) that were there before')) if n))
     return '\n'.join(lines)
 
 

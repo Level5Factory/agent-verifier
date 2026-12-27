@@ -523,6 +523,20 @@ def test_only_new_findings_count(run, repo):
     code, out = run('run', 'x', '--format', 'json')
     d = json.loads(out)
     assert code == 1 and [f['where'] for f in d['known']] == ['soup.md'] and [f['where'] for f in d['findings']] == ['rice.md']
+    repo.write('verifier.toml', (repo.path / 'verifier.toml').read_text().replace('"enforce"', '"shadow"'))
+    assert run('run', 'x')[1].endswith('0 finding(s), 1 in shadow\n')
+
+
+def test_a_base_that_breaks_the_check_is_no_pass(run, repo):
+    repo.git('checkout', '-q', 'main')
+    repo.commit('Soup', soup_md='Salt\nBREAK\n')
+    repo.git('checkout', '-q', '-B', 'lunch')
+    repo.write('verifier.toml', (repo.path / 'verifier.toml').read_text().replace('["kitchen"]', '[{ only = "new", run = "kitchen" }]').replace('"enforce"', '"warn"'))
+    repo.write('soup.md', 'Salt\nLeek\n')
+    code, out = run('run', 'x')
+    assert code == 3 and 'soup.md:2: warn: has salt' in out and 'kitchen.salt could not finish: on the files before the change: RuntimeError: broken' in out
+    repo.write('soup.md', 'Leek\n')
+    assert run('run', 'x')[0] == 0
 
 
 def test_a_new_secret_beside_an_old_one_is_no_old_finding(run, repo):
