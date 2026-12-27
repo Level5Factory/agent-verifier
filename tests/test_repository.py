@@ -892,10 +892,9 @@ def test_an_encoding_cannot_hide_a_message(shop, named, real):
 
 @pytest.mark.parametrize(('said', 'read', 'unread'), [
     ('Caf\xe9'.encode('mac-roman'), 'Caf\xe9', 0), ('Caf\xe9'.encode('latin-1'), 'Caf\xe9', 0), ('\u0421\u043e\u043b\u044c'.encode('cp1251'), '\u0421\u043e\u043b\u044c', 1), ('\u5869\u5869'.encode('shift-jis'), '\u5869\u5869', 1),
-    ('\u0421\u043e\u043b\u044c'.encode('cp1251').decode('latin-1').encode(), '\u0421\u043e\u043b\u044c', 1), ('\u0440\u0441\u0442'.encode().decode('latin-1').encode(), None, 0), ('\u0421\u043e\u043b\u044c, \xe9\xe8\xea'.encode(), None, 0),
-    ('\u30b9\u30fc\u30d7'.encode('euc-jp').decode('latin-1').encode(), '\u30b9\u30fc\u30d7', 1), ('\u0441\u0443\u043f'.encode('cp866').decode('latin-1').encode(), '\u0441\u0443\u043f', 0)])
+    ('\u0440\u0441\u0442'.encode().decode('latin-1').encode(), None, 0), ('\u0421\u043e\u043b\u044c, \xe9\xe8\xea'.encode(), None, 0), ('\u0e2a\u0e21\u0e38\u0e14'.encode('cp874'), None, 1)])
 def test_a_message_or_a_name_whose_encoding_nothing_says(shop, said, read, unread):
-    """It is read in each code. Nobody can be sure of a word in another script, also where git took it for Latin-1."""
+    """It is read in many codes. Nobody can be sure of a word in another script."""
     before = shop.git('rev-parse', 'main')
     write_commit(shop, b'', b'Add rice\n\n' + said)
     [i] = sent(shop, MAIN)
@@ -911,21 +910,23 @@ def test_a_message_or_a_name_whose_encoding_nothing_says(shop, said, read, unrea
     assert not i.unread and not texts([i], 'header')    # the name is there already
 
 
-@pytest.mark.parametrize(('said', 'read', 'unknown'), [
-    *((said.encode(code).decode('latin-1'), said, True) for said, code in (
-        ('\u0421\u043e\u043b\u044c', 'cp866'), ('\u0438\u044e\u043b\u044f', 'cp1251'), ('\u0421\u043e\u043b\u044c', 'koi8-r'), ('\u3054\u98ef', 'euc-jp'), ('\u30b9\u30fc\u30d7', 'euc-jp'), ('\u5869\u5869', 'shift-jis'), ('\u30b9\u30fc\u30d7', 'shift-jis'), ('\uc18c\uae08', 'euc-kr'),
-        ('\u98df\u76d0', 'gb18030'), ('\u7cd6\u918b', 'gb18030'), ('\u03b1\u03bb\u03ac\u03c4\u03b9', 'cp1253'))),
-    *((said.encode(code).decode('latin-1'), said, False) for said, code in (
-        ('\u0441\u0443\u043f', 'cp1251'), ('\u0441\u0443\u043f', 'cp866'), ('\u0441\u0443\u043f', 'koi8-r'), ('\u043f\u0438\u043b\u0430', 'cp866'), ('\u98df\u9e7d', 'big5'))),
-    ('\u0421\u043e\u043b\u044c, \u201c%s\u201d' % '\u0441\u0443\u043f'.encode('cp1251').decode('latin-1'), '\u0441\u0443\u043f', False),
-    ('\xe4\xf6\xfc\xdf\xe4', None, True), *((x, None, False) for x in (
-        '\xc4\xd6\xdc\xe4\xf6\xfc\xdf, \xe1\xe9\xed\xf3\xfa', '\xc4\xe4\xd6\xf6\xdc\xfc\xdf', '\xbb\xe4\xf6\xfc\xab', '\xab\xa0\xe0\xa0\xbb', '\xb7' * 5, 'Leek\xa0\xa0\xa0\xa0soup', 'j\xe4\xe4\xe4\xe4r', '\xa9\xa0\xae\xa0', '\xbf\xa1\xa1\xbf'))])
-def test_a_message_that_git_took_for_latin_letters(said, read, unknown):
-    """It is read in each code, but nobody can be sure of four letters side by side that a usual code for another script has."""
-    parts, odd = repository._spelled('commit 1', ('Add rice, ' + said + '\n').encode(), '1')
-    assert odd == unknown and (read is None or any(read in p.text for p in parts))
-    much = 'Add rice, caf\xe9\n' * 8000              # that is too much to read in each code
-    assert repository._spelled('commit 1', much.encode('latin-1'), '1') == ([], True)
+@pytest.mark.parametrize(('data', 'unknown'), [
+    *((word.encode(code), True) for word, code in (
+        ('\u0421\u043e\u043b\u044c', 'cp866'), ('\u041c\u0435\u043d\u0456', 'koi8-u'), ('\u0395\u03af\u03bd\u03b1\u03b9', 'cp737'), ('\u0e2a\u0e21\u0e38\u0e14', 'cp874'), ('\u98df\u76d0', 'gb18030'), ('\u30b9\u30fc\u30d7', 'euc-jp'))),
+    ('\u0421\u043e\u043b\u044c, caf\xe9'.encode() + b' caf\xe9', False), ('Gr\xfc\xdfe'.encode('latin-1'), False), ('\xab\xa0\xe9t\xe9\xa0\xbb'.encode('latin-1'), False), ('\u30b9\u30fc\u30d7'.encode('shift-jis'), False),
+    (('Add rice, caf\xe9\n' * 8000).encode('latin-1'), True)])          # the last one is too much to read so often
+def test_a_word_that_more_codes_can_write_than_are_read(data, unknown):
+    """Some of its bytes can be good UTF-8 by accident."""
+    assert repository._spelled('menu', data, '1')[1] == unknown
+
+
+def test_git_writes_a_message_anew_byte_by_byte(shop):
+    """So a check has to know what a word in another encoding becomes, as nothing here can say that it was one."""
+    for word, code in (('\u8ba1\u5212', 'gbk'), ('\u516c\u8def', 'gbk'), ('\u041f\u0451\u0442\u0440', 'cp1251'), ('\u0e2a\u0e21\u0e38\u0e14', 'cp874'), ('caf\xe9', 'cp437')):
+        shop.write('../said', ('Fix the %s page\n' % word).encode(code))
+        shop.git('commit', '-q', '--allow-empty', '-F', '../said')
+        [i] = sent(shop, MAIN)
+        assert ('Fix the %s page\n' % word).encode(code).decode('utf-8', repository.LOOSE) in texts([i], 'commit') and not i.unread
 
 
 def test_the_names_and_the_messages_of_tags(shop):

@@ -597,6 +597,8 @@ def _packed(text, room, inner=False):
         some, end, why = _unzip(_base64(m[1].translate(DRAWS)), 0, room, -15)
         said = _text(some) if end or why else None
         found += [(*x, *_span(m)) for x in ([(said, 'text')] if said else []) + ([('', why)] if why else [])]
+    # one sign again and again says nothing. A row of 3s on the base 16 is one again, and that has no end
+    found = [x for x in found if not x[0] or len(set(x[0])) > 1]
     ends = [m.start() for m in re.finditer('\n', text)] if found else []
     return [(EVEN.sub('\v', said), kind, *(bisect_left(ends, x) for x in (start, end)), _even(said, parts, ends)) for said, kind, start, end, parts in found]
 

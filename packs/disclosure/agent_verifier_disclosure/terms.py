@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from functools import cached_property, lru_cache
 from itertools import accumulate, pairwise
 
+from .codes import another, bytewise, written
 from .reading import fold, folded_letters, letters, own, readings, strings
 
 PLAIN = re.compile(r'[\w \-/@#%&=~:;,<>!"\']+', re.A)     # a pattern that means just what it says, which is looked for much faster
@@ -14,8 +15,9 @@ CASES = '(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])'
 SMALL, LARGE = 'a-zα-ωа-џ', 'A-ZΑ-ΩЀ-Я'
 OWN_CASES = '(?<=[%s])(?=[%s])|(?<=[%s])(?=[%s][%s])' % (SMALL, LARGE, LARGE, LARGE, SMALL)
 TURN, OWN_TURN = ('|(?-i:%s)|(?<=[0-9])(?=[%s])|(?<=[%s])(?=[0-9])' % x for x in ((CASES, 'a-z', 'a-z'), (OWN_CASES, SMALL, SMALL)))
-# the same for a word of four letters, which come together by accident in a long key: its own capital alone counts, or a short number behind it
-NARROW = '|(?-i:(?<=[a-z][a-z])(?=[A-Z][a-z]))|(?<=[a-z])(?=[0-9]{1,3}(?![A-Za-z0-9]))'
+# the same for a word of four letters, which come together by accident in a long key: its own capital alone counts, but not behind one letter,
+# unless a name starts there, or a short number behind it
+NARROW = '|(?-i:(?:(?<=[a-z][a-z])|(?<=[A-Z][a-z])(?<![A-Za-z0-9][A-Z][a-z]))(?=[A-Z][a-z]))|(?<=[a-z])(?=[0-9]{1,3}(?![A-Za-z0-9]))'
 # a letter or a digit that goes on with a word. A script without capitals can stand right beside it, as in a Japanese text
 WORD = r'(?-i:[^\W_\u0590-\u109f\u1100-\u139f\u1400-\u1bff\u2e80-\ua63f\ua800-\uaaff\uabc0-\ufaff\ufb1d-\ufefe\uff66-\uffdc\U00020000-\U0003ffff])'         # not in any case: that would be slow to make
 # what can stand between two words of a term, but not the end of a sentence
@@ -122,6 +124,11 @@ class Term:
     def native(self):
         words = self.own.split() if self.size < SPELLED else [x for x in re.split(r'[\W_]+', self.own) if x]
         return re.compile(_whole(words[0][0] + words[-1][-1], _sequence((_cut(x, self.size >= SPELLED) for x in words), self.gap), OWN_TURN if self.size >= TURNS else ''), re.I)
+
+    @cached_property
+    def elsewhere(self):
+        """[some of its signs, a pattern] for each other encoding, in a text that has their bytes as letters."""
+        return written(self.term)
 
     @cached_property
     def loose(self):
@@ -422,6 +429,22 @@ def _read_as(text, data):
 def plain(text):
     """Whether what is one of several readings can be a text too, as in a code that nothing names."""
     return text.count('\0') * 4 < len(text) and not WIDE.search(text)
+
+
+def elsewhere(text, lists, data=False):
+    """(line, which term) for each place where a term is in another encoding than the text is said to be, once. Of what is no text,
+    only the reading counts that has each byte as a letter."""
+    if data and re.search('[^\0-\xff]', text) or (text := bytewise(text)).isascii():
+        return
+    done = set()
+    for term in (term for x in lists for term in x.terms if isinstance(term, Term)):
+        for few, pattern in term.elsewhere:
+            line, at = 1, 0
+            for m in re.finditer(pattern, text) if few in text else ():
+                line, at = line + text.count('\n', at, m.start()), m.start()
+                if (term, line) not in done and not another(text, *m.span()):
+                    done.add((term, line))
+                    yield line, term.which
 
 
 def hits(read, lists, path=lambda line: False):

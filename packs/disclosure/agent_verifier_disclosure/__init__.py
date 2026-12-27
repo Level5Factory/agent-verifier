@@ -37,7 +37,7 @@ from agent_verifier.match import idle, matches
 
 from .keys import keys
 from .reading import APART
-from .terms import Pattern, even, hits, plain, read, read_as
+from .terms import Pattern, elsewhere, even, hits, plain, read, read_as
 
 VARIABLE = 'AGENT_VERIFIER_DISCLOSURE'
 TERMS, KEYS, UNREAD = 'disclosure.terms', 'disclosure.keys', 'disclosure.unread'
@@ -140,8 +140,8 @@ def checks(s):
 
     def found(rule, name, why, fix, line=0, after='', holds=False):
         """A finding at a part of this name, which nothing may print when it holds a term or a key itself."""
-        read = called(name)
-        hidden = name if holds or any(hits(read, () if s['show'] else lists, _never if name.startswith('tool/') else _always)) or any(keys(read, samples)) else ''
+        read, some = called(name), () if s['show'] else lists
+        hidden = name if holds or any(hits(read, some, _never if name.startswith('tool/') else _always)) or any(elsewhere(name, some)) or any(keys(read, samples)) else ''
         return Finding(rule, (SOME if hidden else name) + after, why, fix, line, hides=hidden)
 
     def hide(texts):
@@ -166,13 +166,15 @@ def checks(s):
     def held(texts, names=(), lists=() if s['show'] else lists):
         """The number of each text that holds one. They are read at once, each on a line of its own. `names` has those that name a file."""
         read = read_as(('\n%s\n' % APART).join(re.sub(r'[\n\v]', ' ', even(x)).replace('~1', '/').replace('~0', '~') for x in texts))      # also a JSON Pointer
-        return {n for first, last, *_ in (*hits(read, lists, lambda line: line // 2 in names), *keys(read, samples)) for n in range(first // 2, (last + 1) // 2)}
+        return {n for first, last, *_ in (*hits(read, lists, lambda line: line // 2 in names), *keys(read, samples)) for n in range(first // 2, (last + 1) // 2)
+                } | {n for n, x in enumerate(texts) if any(elsewhere(x, lists))}
 
     def look(i, told):
         """What the two checks find in what goes out, but not in lines that were there before. `told` gets the secrets in
         them, and the words that a pattern fits, which no other check may quote: it can fit them there alone, as at the start of a line."""
         here, last = [x for x in lists if x.terms and x.holds(i.to)], i.surface == 'commits'
-        files.update(i.tree, i.unread, (p.name for p in i.parts if p.kind in ('file', 'data')))
+        said = {p.name for p in i.parts if p.kind == 'commit'}          # a message that nobody could read is no file
+        files.update(i.tree, (x for x in i.unread if x not in said), (p.name for p in i.parts if p.kind in ('file', 'data')))
         quoted = {x.which for some in patterns for x in some.terms}
         # a place that may hold every term has pictures that nobody has to look at
         level = WARN if not here and any(x.terms for x in lists) else None
@@ -195,13 +197,16 @@ def checks(s):
         for name, commit, rename in names(i):
             for rule, _, _, why in places(called(name), _always if rename != SAY else _never):
                 yield found(rule, name, why % 'in the name', REVOKE if rule == KEYS else rename, 0, within(commit))
+            for _, which in elsewhere(name, here):
+                yield found(TERMS, name, 'a listed term is in the name: ' + which, rename, 0, within(commit))
         cut, before = False, Before('')
         for p in (p for p in i.parts if p.kind != 'output'):            # what a tool gives comes in, and does not go out
             # all files in an archive have the same text from before
             text, before = even(p.text), before if (p.before or '') == before.text else Before(p.before or '')
             other = p.kind == 'data' and not ((p.name, p.commit) in clean and plain(text))
             read, lines, after = read_as(text, other), text.split('\n'), within(p.commit) if p.kind in ('file', 'data') else ''
-            for rule, first, stop, why in places(read, _always if p.kind == 'branch' or p.kind == 'header' and p.name in files else _never):
+            coded = ((TERMS, n, n, 'a listed term is %s, in another encoding: ' + which) for n, which in elsewhere(p.text, here, other)) if p.kind != 'file' else ()
+            for rule, first, stop, why in (*places(read, _always if p.kind == 'branch' or p.kind == 'header' and p.name in files else _never), *coded):
                 if before.has(lines[first - 1:stop]):
                     continue
                 if p.kind == 'header' and p.name in files:              # the name of a file, as another encoding has it
@@ -353,7 +358,7 @@ FIXTURES = [
     *[Fixture('disclosure.terms', True, _said(text), {'terms': [term], 'required': False}) for term, ways in (('Blue Heron', WAYS), ('Osprey', DIVIDED)) for text in ways],
     *[Fixture('disclosure.terms', found, _said(text), {'terms': ['Wren', 'Osprey', 'Gr\xfcne \xc4pfel', '\u9752\u9dfa', '\u0447\u0430\u0439\u043a\u0430'], 'required': False}) for text, found in (
         ('w-r-e-n', True), ('RsO8ciBHcsO8bmUgw4RwZmVs', True), ('U291cCBhbmQgYnJlYWQgZm9yIHRoZSBP\n  c3ByZXk=', True), ('Wr-\n  en', True), ('"Wr" "en"', True), ('Wr**en**', True), ('getOspreyId', True), ('gr%C3%BCne+%C3%84pfel', True), ('grune apfel', True), ('\u6211\u7684\u9752\u9dfa\u8a08', True),
-        ('w, r\ne n', False), ('he saw\nrent', False), ('getWrenId', True), ('src/theWren/k3YzQ81mXa', True), ('soup/wren12.md', True), ('aWrenId', False), ('wren1234', False), ('wrenId', True), ('kZWren4x9Q', False), ('wrench', False), ('Ospreys', False),
+        ('w, r\ne n', False), ('he saw\nrent', False), ('getWrenId', True), ('src/theWren/k3YzQ81mXa', True), ('soup/wren12.md', True), ('aWrenId', False), ('MyWrenPlan', True), ('soup/IsWrenReady', True), ('kMyWrenPlan', False), ('wren1234', False), ('wrenId', True), ('kZWren4x9Q', False), ('wrench', False), ('Ospreys', False),
         ('<w:t>Osp</w:t></w:r><w:r><w:t>rey</w:t></w:r></w:p><w:p><w:r><w:t>is</w:t>', True), ('\u6211\u4eec\u7684Osprey\u9879\u76ee', True), ('Osprey\ub294', True),
         ('"\\bosprey\\b"', True), ('"\\bWren\\b"', True), ('U291cMKgYW5kIEdyw7xuZSDDhHBmZWw=', True), ('77u/R3LDvG5lIMOEcGZlbA==', True),
         ('RwByAPwAbgBlACAAxABwAGYAZQBsAA==', True), ('6Z2S6be644Gu6KiI55S7', True), ('0KHRg9C/INC4INCn0LDQudC60LA=', True), ('Gruene Aepfel', True),

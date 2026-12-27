@@ -112,11 +112,116 @@ def test_a_name_that_holds_a_term_in_another_encoding_is_not_printed():
     given = Input('commits', (Part(name, '', 'file', None, 'c1'), Part(name, '\u0421\u043e\u043b\u044c.md', 'header', commit='c1')), to='x')
     for show in (False, True):
         report = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {**terms, 'show': show})))(given)
-        [f] = output.without_hidden(report)[0].findings
-        assert ('in the name' in f.why, name in str(f), f.line) == (True, show, 0)
+        found = output.without_hidden(report)[0].findings
+        assert {('in the name' in f.why, name in str(f), f.line) for f in found} == {(True, show, 0)} and len(found) == 1 + show        # and with its text
+    [found] = compile_plan(ext.checks_of(ext.find('disclosure', folder('disclosure')), terms)[0])(Input('change', (Part(r'\xd1\xee\xeb\xfc.md', 'Rice\n'),))).findings
+    assert 'in the name' in found.why and 'xd1' not in found.where                     # as a change has it
     [terms, _] = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['owner:kitchen'], 'required': False})
     given = Input('commits', (Part('kitchen/\xe9.md', 'kitchen/\xe9.md', 'header', commit='c1'), Part('kitchen/\xe9.md', '', 'file', None, 'c1')), to='x')
     assert not compile_plan(terms)(given).findings      # a folder is no owner
+
+
+def test_no_other_check_names_a_branch_with_a_term_in_another_encoding():
+    name = '\u0421\u043e\u043b\u044c'.encode('cp1251').decode('latin-1')
+    for show in (False, True):
+        checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['\u0421\u043e\u043b\u044c'], 'required': False, 'show': show})
+        [found] = compile_plan(all_(*checks))(Input('commits', (Part('branch', name, 'branch'),), to='x')).findings
+        assert ('in the name' in found.why, found.hides) == (True, '' if show else name)
+
+
+def test_a_commit_whose_message_nobody_could_read_is_named():
+    name, said = 'commit 1a2b3c4d5', '\u0421\u043e\u043b\u044c'.encode('cp1251').decode('latin-1')
+    given = Input('commits', (Part(name, 'Blue Heron, ' + said, 'commit', commit='c1'), Part(name, 'Blue Heron, \u0421\u043e\u043b\u044c', 'header', commit='c1')), to='x', unread=(name,))
+    report = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['Blue Heron'], 'required': False})))(given)
+    assert len(report.findings) == 3 and all(f.where == name for f in output.without_hidden(report)[0].findings)
+
+
+def test_the_name_of_a_file_is_hidden_where_a_place_may_hold_it():
+    """The name also stands in what was not read."""
+    name, terms = '\xd1\xee\xeb\xfc.md', ['\u0421\u043e\u043b\u044c', 'private:kitchen/recipes']
+    for seen in ([], [name]):
+        report = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': terms, 'required': False, 'seen': seen})))(
+            Input('commits', (Part(name, '', 'file', None, 'c1'),), to='https://git.example/kitchen/recipes', unread=(name,)))
+        shown, unread = output.without_hidden(report, (name,))
+        assert {f.level for f in shown.findings} <= {WARN} and name not in str(shown.findings) + str(unread)
+
+
+SAID = [('\u8ba1\u5212', 'gbk'), ('\u4e2d\u56fd', 'gb18030'), ('\u516c\u8def', 'gbk'), ('\u98df\u9e7d', 'big5'), ('\u4e2d\u6751', 'euc-jp'), ('\u30b9\u30fc\u30d7', 'euc-jp'), ('\u30b9\u30fc\u30d7', 'shift-jis'), ('\ud55c\uad6d', 'euc-kr'),
+        ('\ucc45\uc0c1', 'cp949'), ('\ucc45\uc0c1', 'johab'), ('\u041f\u0451\u0442\u0440', 'cp1251'), ('\u0421\u043e\u043b\u044c', 'cp866'), ('\u0421\u043e\u043b\u044c', 'koi8-r'), ('\u0421\u043e\u043b\u044c', 'iso8859-5'), ('\u0421\u043e\u043b\u044c', 'mac-cyrillic'),
+        ('\u041c\u0435\u043d\u0456', 'koi8-u'), ('\u0395\u03af\u03bd\u03b1\u03b9', 'cp737'), ('\u0e2a\u0e21\u0e38\u0e14', 'cp874'), ('\u0e02\u0e49\u0e32\u0e27', 'cp874'), ('\u05de\u05dc\u05d7\u05d9\u05dd', 'cp862'), ('\u0628\u0635\u0644\u0627', 'cp1256'),
+        ('\u98df\u54c1', 'gbk'), ('\u4ec0\u4e48', 'gbk'), ('Gr\xfcner Apfel', 'cp437'), ('Cr\xe8me', 'mac-roman'), ('\u0160unka', 'cp852'), ('\u0421\u0438\u043d\u044f\u044f \u0446\u0430\u043f\u043b\u044f', 'cp1251')]
+
+
+@pytest.mark.parametrize(('term', 'code'), SAID)
+def test_a_term_is_found_in_an_encoding_that_nothing_names(term, code):
+    """In a message, git writes each of its bytes that is no UTF-8 as a letter of Latin-1. A file keeps them all."""
+    near = '\u6751\u516c' if code in ('gbk', 'gb18030', 'big5', 'euc-jp', 'shift-jis') else '\u0e01' if code == 'cp874' else ''
+    said = ['Fix the %s page', '%s', 'Add rice\n\n(%s)', near + '%s' + near]
+    if ' ' in term:
+        said += [x % term.replace(' ', y) for x in ('%s', 'x %s x') for y in ('-', '\n  ', '_')]
+    for text in said:
+        for form in (str, str.lower, str.upper) if len(term) == len(term.upper()) else (str,):
+            data = (text % form(term) if '%s' in text else form(text)).encode(code)
+            for kind, some in (('commit', data.decode('utf-8', repository.LOOSE)), ('data', data.decode('latin-1'))):
+                assert set(_said(some, [term], kind)) == {('terms', 3 if 'rice' in text else 1)}, (text, kind)         # E9 can be a letter of either
+    assert _said(('Fix the %s page' % term).encode(code).decode('utf-8', repository.LOOSE), ['Blue Heron'], 'commit') == []
+
+
+def _said(text, terms, kind):
+    checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': terms, 'required': False, 'seen': ['**']})
+    return [(f.rule.split('.')[1], f.line) for f in compile_plan(all_(*checks))(Input('commits', (Part('soup', text, kind, commit='c1'),), to='x')).findings]
+
+
+@pytest.mark.parametrize('text', [
+    '\xe4\xf6\xfc\xdf \xe1\xe9\xed\xf3\xfa\xfc\xf1 \u011b\u0161\u010d\u0159\u017e\xfd\xe1\xed\xe9 \xe0\xe1\xe2\xe3\xe4\xe5', '\u201cSoup\u201d \u2192 5 \u20ac \xa9 \xae \xab\xa0Leek\xa0\xbb \U0001f600\U0001f389 \u250c\u2500\u2510 \xb7\xb7\xb7',
+    '\u5c0f\u9ea6\u7c89\u306e\u30d1\u30f3\u3068\u5869', '\uc18c\uae08\uacfc \ucd94\uac00', '\u0424\u0430\u0441\u043e\u043b\u044c \u0438 \u0440\u0438\u0441', '\u0e19\u0e49\u0e33\u0e1b\u0e25\u0e32', '\u03a6\u03b1\u03ba\u03ad\u03c2'])
+def test_a_message_in_utf_8_holds_no_term_in_another_encoding(text):
+    assert _said(text, [term for term, _ in SAID], 'commit') == []
+
+
+def test_a_term_that_is_utf_8_by_accident_in_another_encoding():
+    """Such as these two signs in GBK. In a longer word in UTF-8, it is nothing, wherever that is cut."""
+    terms, said = ['\u98df\u54c1'], '\u02b3\u01b7'
+    assert said.encode() == terms[0].encode('gbk')
+    for text in (said, 'Add %s, now' % said, '(%s)' % said, '\xb0\xb4' + said, said + '\xb0\xb4'):             # the last two have a sign of GBK beside it
+        assert _said(text, terms, 'commit') == [('terms', 1)], text
+    for n in range(998, 1003):
+        for text in ('\u02b3' + said, said + '\u02b3', '\u4e2d' * n + said, said + '\u4e2d' * n, '\u4e2d' * n + said + '\u4e2d' * n):
+            assert _said(text, terms, 'commit') == [], n
+    assert _said(said, terms, 'file') == _said(said, terms, 'data') == []          # such a text says what it is, and of what is no text each byte is a letter in one reading
+
+
+def test_a_term_in_another_encoding_right_beside_other_words():
+    """The byte beside it can make one letter with its first or its last one."""
+    for term, text in (('\u6309\u94ae', '\u59b9\u6309\u94ae'), ('\u5c0f\u59b9', '\u5c0f\u59b9\u6309'), ('\u98df\u76d0', 'x\u98df\u76d0x'), ('\u98df\u76d0', '2\u98df\u76d02')):
+        assert _said(text.encode('gbk').decode('utf-8', repository.LOOSE), [term], 'commit') == [('terms', 1)], text
+
+
+def test_which_words_are_looked_for_in_another_encoding():
+    for term, text, code, there in (
+            ('\u0441\u043e\u043b\u044c', '\u0421\u043e\u043b\u044c', 'cp1251', True), ('\u0421\u043e\u043b\u044c', '\u0421\u041e\u043b\u044c', 'cp1251', False),            # with a capital, but not in any mix
+            ('\u0440\u0438\u0441', '\u0440\u0438\u0441', 'cp866', True), ('\u0427\u0430', '\u0427\u0430', 'cp866', False),            # three bytes, and two
+            ('\xd6le', '\xd6le', 'cp437', False), ('\xd6len', '\xd6len', 'cp437', True)):                 # the same with plain letters among them
+        assert _said('Add %s, now' % text.encode(code).decode('latin-1'), [term], 'commit') == [('terms', 1)] * there, text
+    pack = ext.find('disclosure', folder('disclosure')).checks.__globals__
+    lists = [pack['read']('a list', ['Cr\xe8me', '\u0421\u043e\u043b\u044c'])]
+    assert not [*pack['elsewhere']('Cr\xe8me', lists)]           # as it stands, which another reading finds
+    said = '\u0421\u043e\u043b\u044c'.encode('cp1251').decode('latin-1')
+    assert [line for line, _ in pack['elsewhere']('%s\nrice, %s, %s\n\n%s' % ((said,) * 4), lists)] == [1, 2, 4]                # once for each line
+
+
+def test_a_term_in_another_encoding_that_was_there_before_is_no_finding():
+    checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['\u0421\u043e\u043b\u044c'], 'required': False, 'seen': ['**']})
+    said = '\u0421\u043e\u043b\u044c, rice\n'.encode('cp1251').decode('latin-1')
+    for before, lines in (('', [1, 2]), ('Rice\n' + said, [2]), ('Rice\n' + said + 'Leek, ' + said, [])):
+        given = Input('change', (Part('soup', said + 'Leek, ' + said, 'data', before=before),))
+        assert [f.line for f in compile_plan(all_(*checks))(given).findings] == lines
+
+
+@pytest.mark.parametrize('code', ['cp1251', 'cp866', 'koi8-r', 'iso8859-5', 'mac-cyrillic'])
+def test_a_longer_word_in_another_encoding_is_no_term(code):
+    for word in ('\u0444\u0430\u0441\u043e\u043b\u044c', '\u0441\u043e\u043b\u044c\u044e', '\u0444\u0430\u0441\u043e\u043b\u044c\u044e', '\u0441\u043e\u043b\u044c2'):
+        assert _said(('Add %s, now' % word).encode(code).decode('utf-8', repository.LOOSE), ['\u0421\u043e\u043b\u044c'], 'commit') == [], word
 
 
 def test_two_findings_that_print_the_same_are_one():
@@ -724,6 +829,23 @@ def test_what_is_packed_too_often_is_no_pass():
         assert (bool(list(pack['hits'](read, [pack['read']('a list', ['Blue Heron'])]))), any(t.sealed for t in read)) == (deep < 10, deep > 9), deep
 
 
+@pytest.mark.parametrize('text', [
+    '{"a": 0.3333333333333333, "b": 0.3333333333333333}\n', 'a = 0.3333333333333333\nb = 0.3333333333333333\n', 'x = (x & 0x3333333333333333) + ((x >> 2) & 0x3333333333333333);\n', '3' * 9_000, '33 ' * 3_000,
+    '0x33, ' * 2_000, ('33 ' * 16 + '\n') * 200, '%s\n' % ('3' * 63 + 'd') * 200, 'MzMz' * 2_000, '\\x33' * 2_000, 'Qk' + 'MzMz' * 9_000])
+def test_a_row_of_the_same_sign_is_no_text_in_a_text(text):
+    """On the base 16, a row of 3s is a row of 3s again."""
+    start = time.perf_counter()
+    assert _rules(text, ['Blue Heron'], surface='commits') == [] and time.perf_counter() - start < 1
+
+
+def test_a_long_password_of_usual_words_takes_no_long_time():
+    start = time.perf_counter()
+    for words in ('the_new_old_', 'my-', 'pg_', 'userkey'):
+        text = ('https://cook:%s@db.kitchen.dev/\n' % ('newuserkey_' + words * (3_900 // len(words)) + 'zz')) * 30
+        assert len(_rules(text)) == 30, words
+    assert time.perf_counter() - start < 5
+
+
 def test_a_picture_or_a_broken_file_after_the_name_of_a_folder_is_named():
     pack, junk = ext.find('disclosure', folder('disclosure')).checks.__globals__, bytes(range(128, 256))
     for data, sealed in ((b'\x89PNG' + junk, True), (b'\x1f\x8b\x08' + junk, True), (b'x\x9c' + junk, False), (b'\x89PNG' + junk[:90], False)):
@@ -892,12 +1014,14 @@ def _rules(text, terms=(), before=None, surface='message', **settings):
 @pytest.mark.parametrize(('host', 'real'), [('db.kitchen.dev', True), ('db.prod.internal:5432', True), ('10.0.0.5', True), ('db', False), ('localhost', False), ('menu.localhost', False), ('127.0.0.1', False),
                                             ('0.0.0.0:5432', False), ('db.kitchen.example', False), ('example.com', False), ('host.docker.internal', False), ('menu.svc.cluster.local', False),
                                             ('db.kitchen.dev.', True), ('db.kitchen.dev\u306b', True), ('\u6599\u7406.\u65e5\u672c', True), ('db.my-example.com', True), ('127.0.0.1.kitchen.dev', True), ('db.kitchen.example.', False), ('db.kitchen.example\u306b', False),
-                                            ('127.0.0.1.', False), ('127.0.0.1\u306b', False), ('menu.localhost.', False)])
+                                            ('127.0.0.1.', False), ('127.0.0.1\u306b', False), ('menu.localhost.', False),
+                                            ('[2a01:4f8:c0c::5]', True), ('[2a01:4f8:c0c::5]:5432', True), ('[::ffff:10.0.0.5]', True), ('[fe80::5%eth0]', True), ('[::1]', False), ('[::1]:5432', False), ('[::]', False), ('[::ffff:127.0.0.1]', False),
+                                            ('db.kitchen.dev?application_name=cook@laptop', True), ('localhost?application_name=cook@laptop.kitchen.dev', False)])
 def test_a_usual_password_is_a_real_one_at_a_real_server(host, real):
     for word in ('postgres', 'rootpassword', 'admin' + '123', 'soupandbread'):
         for text in ('postgres://cook:%s@%s/menu', 'It is postgres://cook:%s@%s'):
             assert _rules(text % (word, host)) == [('keys', 1)] * real, (word, text)
-    for word in ('password', 'my-secret-password', 'GITLAB_TOKEN', 'accesskey', 'yourpassword', 'token1234', '[password]', 'x-oauth-basic', 'testtest'):
+    for word in ('password', 'my-secret-password', 'GITLAB_TOKEN', 'GITHUB_PAT', 'accesskey', 'yourpassword', 'token1234', '[password]', 'x-oauth-basic', 'testtest'):
         assert _rules('postgres://cook:%s@%s/menu' % (word, host)) == [], word
 
 
