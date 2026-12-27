@@ -16,9 +16,9 @@
     ]
 
 An item is a name, or a table with one of: `all`, `gate`, `first` (lists of items), or `when`, `each`, `at`, `only` with `run`
-(an item). `when` takes `event` (the name of a suite), `surface`, `path`, `kind` and `tool` (the name of a tool that an agent calls, as
-its harness spells it, or a pattern such as `mail_*`, where `*` crosses a slash too), and holds when each one given matches. Its item then sees the
-whole input, not only what matched. `each = "part"` runs its item on one part at a time. For both, a file that could not
+(an item). `when` takes `event` (the name of a suite), `surface`, `path`, `kind`, `profile` (the kind of tool that an agent calls, such as
+`shell` or `file.*`, the same for every agent) and `tool` (its name, as this agent's harness spells it, or a pattern such as `mail_*`, where `*`
+crosses a slash too), and holds when each one given matches. Its item then sees the whole input, not only what matched. `each = "part"` runs its item on one part at a time. For both, a file that could not
 be read counts too, and one that only comes because a check `needs` it does not. What a push does to its refs and the commits
 that it sends are two inputs. Each goes through `gate` and `first` by itself."""
 import os
@@ -27,7 +27,7 @@ from dataclasses import dataclass, field, replace
 
 from agent_verifier import compose, ext
 from agent_verifier.match import idle, matches, named
-from agent_verifier.model import KINDS, SURFACES, level_number
+from agent_verifier.model import KINDS, PROFILES, SURFACES, level_number
 
 NAME = 'verifier.toml'
 
@@ -98,7 +98,7 @@ def _strings(value, where):
 
 
 def _condition(table, where, events):
-    _keys(table, ('event', 'surface', 'path', 'kind', 'tool'), where)
+    _keys(table, ('event', 'surface', 'path', 'kind', 'profile', 'tool'), where)
     if not table:
         raise ConfigError('%s is empty' % where)
     want = {k: _strings(v, '%s.%s' % (where, k)) for k, v in table.items()}
@@ -106,6 +106,9 @@ def _condition(table, where, events):
         odd = sorted(set(want.get(key, ())) - set(known))
         if odd:                                         # the guard would never hold, and its item would never run
             raise ConfigError('%s.%s: unknown %s (known: %s)' % (where, key, ', '.join(odd), ', '.join(known)))
+    odd = [x for x in want.get('profile', ()) if not any(named(name, (x,)) for name in PROFILES)]
+    if odd:
+        raise ConfigError('%s.profile: %s matches no kind of tool (known: %s)' % (where, ', '.join(odd), ', '.join(PROFILES)))
     odd = idle(want.get('path', ()))
     if odd:
         raise ConfigError('%s.path: %s matches no file (paths start at the top of the repository, without ./ or /, and what '
@@ -113,7 +116,8 @@ def _condition(table, where, events):
 
     def holds(i):                                       # a file that could not be read is there too, for its check to miss
         if ('event' in want and i.event not in want['event'] or 'surface' in want and i.surface not in want['surface']
-                or 'tool' in want and not (i.tool and named(i.tool.name, want['tool']))):
+                or 'tool' in want and not (i.tool and named(i.tool.name, want['tool']))
+                or 'profile' in want and not (i.tool and named(i.tool.kind(), want['profile']))):
             return False
         if 'path' in want and i.surface == 'tool':      # to answer no would skip the item, and nobody would notice
             raise ValueError('a guard by path cannot tell yet which files a tool call is about')

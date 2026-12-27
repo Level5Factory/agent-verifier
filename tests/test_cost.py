@@ -7,11 +7,12 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
 from agent_verifier import ASK, ENFORCE, SHADOW, WARN, Finding, Report, cli
-from agent_verifier.output import as_json, as_text
+from agent_verifier.output import as_json, as_text, for_agent
 
 SOURCE = os.path.dirname(os.path.dirname(cli.__file__))
 HARNESS = 10_000                # characters after which at least one harness cuts off what a hook says
@@ -37,8 +38,10 @@ ANSWERS = {
     'all is well': as_text(Report(ran=4)),
     'one finding': as_text(Report([ONE], ran=4)),
     'one finding, as JSON': as_json(Report([ONE], ran=4)),
+    'one finding, for the agent whose step it is': for_agent(Report([ONE], ran=4)),
     '10 findings of one rule': as_text(Report(many(10), ran=4)),
     '1,000 findings of one rule': as_text(Report(many(1_000), ran=4)),
+    '1,000 findings, for the agent whose step it is': for_agent(Report(many(1_000), ran=4)),
     'a check that breaks on 1,000 files': as_text(Report([], [('shop.dates', 'no table in %d.md' % n) for n in range(1_000)], 4)),
     '1,000 pictures and one odd text': as_text(Report(ran=4), ['img/%d.png' % n for n in range(1_000)] + ['src/odd.py']),
     '300 rules with a fix each, and 10 files unread': as_text(
@@ -53,8 +56,10 @@ COST = {
     'all is well': 40,
     'one finding': 134,
     'one finding, as JSON': 232,
+    'one finding, for the agent whose step it is': 93,
     '10 findings of one rule': 672,
     '1,000 findings of one rule': 770,
+    '1,000 findings, for the agent whose step it is': 702,
     'a check that breaks on 1,000 files': 131,
     '1,000 pictures and one odd text': 182,
     '300 rules with a fix each, and 10 files unread': 8_671,
@@ -105,6 +110,16 @@ def test_the_words_of_a_short_text():
         '    fix for these 2: mend', 'pass: checks ran 1 time(s), 3 finding(s), 2 skipped by a guard or a gate, 3 for another kind of input']
     wide = as_text(Report([Finding('shop.x', 'f', '\u6642' * 200, level=WARN)] * 90), encoding='cp1252')
     assert len(wide) < HARNESS and '\\u6642' in wide
+    signs = '\U0001f600' * 200                           # each counts as two in a harness that is written in JavaScript
+    text = for_agent(Report([Finding('shop.%d' % n, signs, signs, level=WARN) for n in range(90)]))
+    assert 7_000 < len(text.encode('utf-16-le')) // 2 < HARNESS
+    assert text.split('\n')[0] == '"%s": warn: %s [shop.0]' % ((signs[:50] + '...' + signs[:50],) * 2)
+
+
+def test_a_very_long_word_costs_no_time():
+    start = time.process_time()
+    text = for_agent(Report([Finding('shop.x', 'f', 'begin' + '\0' * 30_000_000 + 'end', level=WARN)]))
+    assert time.process_time() - start < 1 and len(text) < 300 and 'begin' in text and 'end [shop.x]' in text
 
 
 PACK = '''

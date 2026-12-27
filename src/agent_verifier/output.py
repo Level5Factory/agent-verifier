@@ -82,11 +82,37 @@ def without_hidden(report, unread=()):
 
 def _short(text):
     """The text without its middle where it is long: a path ends in its file, and an error often in its cause."""
+    if len(text) > 2 * LONGEST:                         # so that a very long one takes no time
+        text = text[:LONGEST] + text[-LONGEST:]
     text = plain(text)
-    return text if len(text) <= LONGEST else text[:LONGEST // 2] + '...' + text[-LONGEST // 2:]
+    if _length(text) <= LONGEST:
+        return text
+    units = text.encode('utf-16-le')
+    return '%s...%s' % tuple(x.decode('utf-16-le', 'ignore') for x in (units[:LONGEST], units[-LONGEST:]))
 
 
-def _findings(found, say, most, fits):
+def _length(text):
+    """How long a harness finds it: many of them count a sign such as an emoji twice, as JavaScript does."""
+    return len(text) + sum(c > '\uffff' for c in text)
+
+
+class _Room:
+    """The characters that are left, or None where nothing is left out."""
+
+    def __init__(self, left):
+        self.left = left
+
+    def fits(self, line, kept=0):
+        """Whether there is room for one more line beside what is `kept`. If so, the line takes its room."""
+        if self.left is None:
+            return True
+        if self.left <= kept:
+            return False
+        self.left -= _length(line) + 1
+        return True
+
+
+def _findings(found, say, most, fits, rest=': --full prints them all'):
     """The lines for the findings, the gravest first and each fix once, and a line that counts those left out."""
     seen, shown, left, last = Counter(), [], [], None
     for f in sorted(found, key=lambda f: (-f.level, f.rule, f.fix, f.where, f.line, f.why)):
@@ -106,8 +132,8 @@ def _findings(found, say, most, fits):
             lines.append(FIX % (' for these %d' % len(some) if len(some) > 1 else '', say(fix)))
     if left:
         levels, rules = Counter(LEVELS[f.level] for f in left), Counter(f.rule for f in left)
-        lines.append('and %d more (%s) of %s: --full prints them all' % (
-            len(left), ', '.join('%d %s' % (n, x) for x, n in levels.items()), say(', '.join(rules))))
+        lines.append('and %d more (%s) of %s%s' % (
+            len(left), ', '.join('%d %s' % (n, x) for x, n in levels.items()), say(', '.join(rules)), rest))
     return lines
 
 
@@ -146,23 +172,15 @@ def _unread(names, say, most, fits):
 def as_text(report, unread=(), level=ENFORCE, full=False, encoding='utf-8'):
     """The report as lines of text, the verdict last. Unless it is `full`, it is short and says what it leaves out. What the
     `encoding` cannot hold is written out, and counts as long as it then is."""
-    cut, most, room = (plain, None, 0) if full else (_short, MOST, ROOM)
+    cut, most, room = (plain, None, _Room(None)) if full else (_short, MOST, _Room(ROOM))
 
     def say(text):
         return cut(text.encode(encoding, 'backslashreplace').decode(encoding))
 
-    def fits(line, kept=0):
-        """Whether there is room for one more line beside what is `kept`. If so, the line takes its room."""
-        nonlocal room
-        if not full and room <= kept:
-            return False
-        room -= len(line) + 1
-        return True
-
-    errors = _errors(report.errors, say, most, fits)    # the first to get room: nobody knows what is wrong there
-    unseen = _unread(unread, say, most, lambda line: fits(line, KEPT))
+    errors = _errors(report.errors, say, most, room.fits)       # the first to get room: nobody knows what is wrong there
+    unseen = _unread(unread, say, most, lambda line: room.fits(line, KEPT))
     found = [f for f in report.findings if f.level > SHADOW]
-    lines = _findings(found, say, most, fits) + errors + unseen
+    lines = _findings(found, say, most, room.fits) + errors + unseen
     shadow, known = len(report.findings) - len(found), sum(f.level > SHADOW for f in report.known)
     lines.append('%s: checks ran %d time(s), %d finding(s)' % (report.outcome(level), report.ran, len(found))
                  + ''.join(', ' + what % n for n, what in (
@@ -170,6 +188,12 @@ def as_text(report, unread=(), level=ENFORCE, full=False, encoding='utf-8'):
                      (report.skipped, '%d skipped by a guard or a gate'), (report.other, '%d for another kind of input'),
                      (known, '%d finding(s) that were there before')) if n))
     return '\n'.join(lines)
+
+
+def for_agent(report):
+    """What an agent can act on, as short text: the findings that are not in shadow. It is empty when there are none."""
+    found = [f for f in report.findings if f.level > SHADOW]
+    return '\n'.join(_findings(found, _short, MOST, _Room(ROOM).fits, ''))
 
 
 def finding(f):

@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-verifier-hooks"
+version = "0.1.0a1"
+description = "One hook for the programs that run an agent, such as Claude Code, Codex, Gemini CLI, Qwen Code and Grok Build: each step is checked by the packs of your choice."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT OR Apache-2.0"
+dependencies = ["agent-verifier>=0.1.0a1"]
+
+[project.scripts]
+verify-hook = "agent_verifier_hooks:main"
+
+[tool.setuptools]
+py-modules = ["agent_verifier_hooks"]

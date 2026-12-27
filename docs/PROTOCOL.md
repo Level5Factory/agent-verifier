@@ -2,7 +2,7 @@
 
 A harness is the program that runs an agent. It tells the verifier what the agent is about to do or has done, and gets a decision back: `allow`, `warn`, `ask` or `deny`. Both are JSON, and the names belong to no harness.
 
-**What works today:** the command `verify decide`, which reads one event and answers it, and `verify serve`, which stays running and answers one after another. **Planned** in [issue 6](https://github.com/Level5Factory/agent-verifier/issues/6): an adapter for a first harness.
+**What works today:** the command `verify decide`, which reads one event and answers it, and `verify serve`, which stays running and answers one after another. [One command](../adapters/hooks/README.md) has the steps of Claude Code, Codex, Gemini CLI, Qwen Code and others judged from their hooks. [How to connect an agent](CONNECTIONS.md) says what there is for all the rest.
 
 ## 1. Try it
 
@@ -12,7 +12,7 @@ A harness is the program that runs an agent. It tells the verifier what the agen
 path = "my_pack"
 
 [suite.before-tool]
-all = [{ when = { tool = "mail_*" }, run = "my-pack" }]     # only for the tools with such a name
+all = [{ when = { profile = "shell" }, run = "my-pack" }]     # only for the tools that run a line for the shell
 
 [suite.turn-end]
 all = ["my-pack"]
@@ -34,7 +34,8 @@ echo '{"event": "turn-end", "text": "Dear NAME,"}' | verify decide
     "name": "mail_send",
     "input": {"to": ["ana@example.com"], "text": "Dear Ana, your table is booked."},
     "output": "sent",
-    "failed": false
+    "failed": false,
+    "profile": {"name": "other"}
   },
   "session": "a name for the conversation",
   "time_ns": 1797932911000000000,
@@ -46,8 +47,8 @@ echo '{"event": "turn-end", "text": "Dear NAME,"}' | verify decide
 | `event` | When | What it needs |
 | --- | --- | --- |
 | `message` | a message is on its way to its reader, such as a person's to the agent | `role`, which says who wrote it: `user` or `agent`; `text` |
-| `before-tool` | the agent wants to use a tool | `tool` with `name` and `input` |
-| `after-tool` | the tool has run | `tool` with `name`, `input` and `output`, and `failed` if the harness knows it |
+| `before-tool` | the agent wants to use a tool | `tool` with `name` and `input`, and `profile`, [the kind of tool](#what-kind-of-tool-it-is), if the harness knows it |
+| `after-tool` | the tool has run | `tool` with `name`, `input` and `output`, and `failed` and `profile` if the harness knows them |
 | `turn-end` | the agent has finished its response | `text`; `role` is `agent` unless given |
 
 These fields are for every event, and none has to be there:
@@ -64,6 +65,29 @@ These fields are for every event, and none has to be there:
 - **An unknown field is no fault.** The answer names it under `ignored`, such as `sesion` or `tool.output`, so that a slip is seen. A field of the wrong form is a fault, and so is a name that comes twice in one object. The event then gets no decision, and `ignored` is empty.
 - **`context` and `prompts` are for the checks.** The verifier itself draws nothing from them. That a prompt names a `rule` does not mean that the rule was checked: only a suite decides that.
 
+### What kind of tool it is
+
+Every program names its tools in its own way. The shell is `Bash` in one and `run_shell_command` in another, and its line stands under `command` here and under `cmd` there. `tool.profile` says the same thing for all of them, so that one rule holds for every agent:
+
+| `name` | `input` |
+| --- | --- |
+| `shell` | `command`: the line |
+| `file.read` | `path`: the whole path, without `..` |
+| `file.modify` | `operations`: a list. Each has a `kind`, which is `edit`, `write` or `delete` with a `path`, or `move` with `from` and `to` |
+| `web.fetch` | `url` |
+| `web.search` | `queries`: a list |
+| `mcp` | `name` of the tool, as its server writes it if you know that, and `arguments` |
+| `other` | nothing. The harness knows the tool, and it is none of these |
+
+So the shell of any agent comes as `"profile": {"name": "shell", "input": {"command": "ls"}}`. All but `other` are the words of [Agent Plugins 1.1](https://github.com/agentplugins/agent-plugins-spec), a format that several makers share.
+
+- **Leave it out where you do not know.** A guard by `profile` then says that it could not check. It never takes the tool for another kind, because then nobody would notice that a rule was passed over.
+- **Leave only `input` out where you know the kind and not what the tool is to do**, such as a page that is opened by its number. A guard by `profile` works then, and only a check that reads what the tool is to do could not finish.
+- **A name or a form that is not in the table is a fault** and gives no decision, for the same reason. So is a path such as `../a`, which is another file in each folder.
+- **A path is the one that the agent wrote.** If it is a symbolic link, the file can be elsewhere. A check that must know follows it itself.
+- **Compare a tool of an MCP server with `i.tool.mcp('send.mail')`.** It gives the arguments if the tool is that one, and `None` if not. Some programs write `_` for the dot, cut a long name, or put the name of the server or a sum beside it, so `name` alone can differ from one agent to the next.
+- **`input` stays whole beside it.** The checks see each of its values as a part. The profile adds what they are for.
+
 ## 3. The decision
 
 ```json
@@ -72,6 +96,7 @@ These fields are for every event, and none has to be there:
   "decision": "deny",
   "outcome": "fail",
   "why": "",
+  "text": "tool/input/text:1: enforce: the message gives no date [my-pack.bookings]\n    fix: say the day and the time",
   "findings": [{"rule": "my-pack.bookings", "level": "enforce", "where": "tool/input/text", "line": 1, "why": "the message gives no date", "fix": "say the day and the time"}],
   "shadow": [],
   "errors": [],
@@ -103,14 +128,14 @@ Where a step cannot be held:
 | --- | --- |
 | `outcome` | `pass` (`allow` and `warn`), `fail` (`ask` and `deny`), `unchecked` (the event or the configuration cannot be used, something could not finish, or no check reads this kind of event) or `nothing` (there is no `verifier.toml`, no suite for this event, or the text is empty) |
 | `why` | why there is no decision |
+| `text` | the findings as short text, ready for the agent. It is empty when there are none |
 | `findings` | what is wrong: the `rule`, its `level`, `where` it is in the event and on which `line` (0 when it is about no line), `why`, and the `fix` |
 | `shadow` | findings of rules on trial. Log them, and do not show them to the agent |
 | `errors` | each `check` that could not finish, with its `error` |
 | `ran`, `skipped`, `other` | how often a check ran, was kept from running by a guard or a gate, and was for another kind of input |
 
-**What the agent reads.** The JSON is for the harness, and an agent pays for each word that it is given. Some programs put what a hook prints straight before the agent, so call `verify decide` there from a script that hands on only what the agent can act on:
-- for `allow`, nothing;
-- for the others the findings alone, a line for each: `where`, `why`, `fix` and `rule`. Put the gravest first, and after a few of them say how many you left out. A program that cuts a long text by itself may cut the one that matters;
+**What the agent reads.** The JSON is for the harness, and an agent pays for each word that it is given. Some programs put what a hook prints straight before the agent, so call `verify decide` there from a script that hands on only this:
+- `text`, and nothing when it is empty. It holds the gravest findings first, each with its fix, stays under 10,000 characters, and counts what it leaves out;
 - a `warn` that it was already given word for word in this conversation, not again. Never leave out an `ask`, a `deny` or a `null`;
 - nothing that changes from call to call, such as the time, and always at the end of the conversation. What the agent has read before then stays as it was, and its provider can take it from the cache.
 
@@ -154,7 +179,7 @@ An event becomes an `Input` (`src/agent_verifier/model.py`), and the suite of it
 | `message`, `turn-end` | `message` | one, named `text`, of the kind `message` |
 | `before-tool`, `after-tool` | `tool` | one per value in the tool's input and output, of the kind `input` or `output`. Its name is where it stands, such as `tool/input/to/0`. What is not text is written as JSON. A key is only in the name, so a check that looks for words reads the names too |
 
-`i.tool` holds the tool's `name` and `failed`, and `i.event`, `i.role`, `i.context` and `i.prompts` the rest. A pack that reads the surface `tool` states the interface `(1, 1)` or a later one.
+`i.tool` holds the tool's `name`, `failed` and `profile`, and `i.event`, `i.role`, `i.context` and `i.prompts` the rest. `i.tool.given('shell')` is what a tool of that kind is to do, `{'command': ...}`, and `None` for another kind. If the harness did not say what kind of tool it is, or not what it is to do, that is an error, and the step counts as not checked. A pack that reads the surface `tool` states the interface `(1, 1)` or a later one, and `(1, 6)` if it reads the `profile`.
 
 ```python
 from email.utils import getaddresses
@@ -176,11 +201,10 @@ One line for a shell can run many commands, and a check that searches its text m
 from agent_verifier import shell
 
 def no_deletions(i):
-    for part in i.parts:
-        if part.name == 'tool/input/command':
-            for command in shell.commands(part.text):
-                if command.name == 'rm' or command.words and not command.name:          # the second: only the run can tell
-                    yield Finding('my-pack.deletions', part.name, 'it may delete: ' + ' '.join(command.words), 'move the files away instead', level=ASK)
+    if given := i.tool.given('shell'):                  # the shell of any agent, whatever it is called
+        for command in shell.commands(given['command']):
+            if command.name == 'rm' or command.words and not command.name:              # the second: only the run can tell
+                yield Finding('my-pack.deletions', i.parts[0].name, 'it may delete: ' + ' '.join(command.words), 'move the files away instead', level=ASK)
 ```
 
 This finds the `rm` in `ls && rm x`, `echo "$(rm x)"`, `sudo -u ana rm x`, `find . -exec rm {} +`, `sh -c 'rm x'` and `r\m x`, and none in `echo 'rm x'`. Each command has:
@@ -204,6 +228,7 @@ What it does not do:
 ## 6. Good to know
 
 - **A guard that never fits is quiet.** With `when = { tool = "Mail" }`, a tool called `mail_send` is allowed, and only `skipped` shows that a check was kept from it. Try each guard with an event that has to be denied. `*` stands for any text, a slash included.
+- **Guard by `profile` where you can**, as in `when = { profile = "file.*" }`. A guard by `tool` holds for the names of one agent alone, and serves for a tool that is yours, such as `mail_*`.
 - **A guard by `path` is for files.** On a tool call it gives no decision, because it cannot tell yet which files the call is about. On a message or a turn's end it is compared with the name `text`, so `docs/**` never fits there, and the checks under it are skipped.
 - **An agent that can write to `verifier.toml` or to a pack can loosen its own checks.** Keep them out of its reach, and name their folder with `verify --config FOLDER decide`.
 - **`verify decide` starts a process each time**, which takes about 0.1 s. Where that is too slow, use `verify serve`.

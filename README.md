@@ -9,7 +9,7 @@ agent-verifier adds verification and validation to the workflow of any AI agent,
 
 ## Try it
 
-It is an early version, and its interfaces may still change. It checks files, changes, pushes, messages and an agent's tool calls. It has no adapter for a harness yet, so whoever runs the agent asks it, [as described here](docs/PROTOCOL.md).
+It is an early version, and its interfaces may still change. It checks files, changes, pushes, messages and an agent's tool calls. It works for any agent, whoever made its model: from the hooks of Claude Code, Codex, Gemini CLI, Qwen Code, Grok Build and others, from a loop of your own, or from git and CI. [How to connect an agent](docs/CONNECTIONS.md) says how.
 
 ```sh
 git clone https://github.com/Level5Factory/agent-verifier
@@ -29,7 +29,8 @@ verify run pre-merge --all
 | Read | For |
 | --- | --- |
 | [`docs/PACKS.md`](docs/PACKS.md) | the packs here, how to use them, and how to write one |
-| [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | how to have each step of an agent judged, before and after it happens |
+| [`docs/CONNECTIONS.md`](docs/CONNECTIONS.md) | how to connect an agent, with hooks and without |
+| [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | the format in which each step of an agent is judged, before and after it happens |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | the design |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | the work ahead |
 | [`docs/COST.md`](docs/COST.md) | what the answers cost an agent, and how that stays low |

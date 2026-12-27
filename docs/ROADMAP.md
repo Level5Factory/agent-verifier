@@ -80,7 +80,7 @@ first       V1 review  V19 survey
              |
 foundation  V2 skeleton -- V12 composition -- V3 reading -- V4 rules
              |
-engine      V5 state  V6 protocol, Claude Code  V9 planner
+engine      V5 state  V6 protocol, hooks  V9 planner
              |
 packs       V13 general packs  V7 guidance lint  V8 evidence
             V31 disclosure  V17 validation  V21 model judge (Q5)
@@ -106,7 +106,7 @@ Mojo        V11 the port
 | V3 | Reading and the data model, kinds and types: any agent's messages, tool calls, diffs, files and records | engine | M | V2, V12 | G1, T1, E1 |
 | V4 | The rule language, its compiler, the plan cache, fixtures and levels | engine | L | V3 | C1, E1, A1 |
 | V5 | State and temporal monitors, within a session and across sessions | engine | M | V4 | A1, E1 |
-| V6 | The harness protocol and the first adapter: JSON over standard input and output, a resident process, Claude Code's hooks, the shell lexer | engine | L | V4 | G1, S1 |
+| V6 | The harness protocol and the first adapters: JSON over standard input and output, a resident process, the hooks of Claude Code, Codex, Gemini CLI, Qwen Code and Grok Build, the shell lexer | engine | L | V4 | G1, S1 |
 | V7 | Guidance lint, as a pack | packs | S | V4 | K1 |
 | V8 | Evidence: each reported claim against its witness, and constraints across a message and its copies | validation | M | V5 | E2 |
 | V9 | The planner (only relevant checks run), kinds inferred, learning from corrections, the decisions' log | engine | M | V5 | R1, A1, X6 |
@@ -116,7 +116,7 @@ Mojo        V11 the port
 | V13 | The first general packs, each opt-in and none on by default: licences, secrets, git safety, shell safety, file scope | packs | M | V4, V6, V12, V14 | K1, N1, C2, L1 |
 | V14 | The extension API: packs by anyone, found by entry points or by path, under a versioned interface; the pack author's guide | outside | M | V12, V4 | C2, G2, S2 |
 | V15 | Outputs and workflows: findings as JSON and SARIF, exit codes, a GitHub Action, pre-commit and git hooks | outside | M | V12, V3 | G1, G2, X2 |
-| V16 | More harness adapters, in the order the survey gives (docs/SURVEY.md, section 4): Codex's and Gemini CLI's hooks, an MCP gateway, coding agents' plugins, agent frameworks' guardrails | outside | M | V6, V19 | G1 |
+| V16 | More harness adapters, in the order the survey gives (docs/SURVEY.md, section 4): the hooks of GitHub Copilot, Antigravity and the Agents Window of Grok Build, plugins of coding agents, an MCP gateway, agent frameworks' guardrails | outside | M | V6, V19 | G1 |
 | V17 | Validation packs: tests ran and passed after the last change, acceptance criteria, the deliverable against its task's stated form | validation | M | V8, V12 | E2 |
 | V18 | Security: a threat model of an agent evading checks, evasion tests, failing open visibly, no network and no telemetry by default | outside | M | V6 | X3 |
 | V19 | A survey of comparable tools and of harnesses' hook points, each licence read before any idea is used | survey | S | none | B1, X4, L1 |
@@ -138,12 +138,11 @@ Standing for every package: the licence check runs with its checks (L1).
 
 ### 3.3 What is built
 
-As of 23 December 2026, on `main` (the pull requests that built each in brackets): V2, the skeleton (#39, #45, #57); V12, composition (#39).
+As of 23 December 2026, on `main` (the pull requests that built each in brackets): V2, the skeleton (#39, #45, #57); V12, composition (#39). Since then: V6, the harness protocol (#53, #59, #76, and the hooks for the programs that run an agent, in `adapters/hooks`).
 
 In part, each with what is still to come:
 
 - V3, reading and the data model: the first core's records of a change, a push, a message, a tool call and commits (#39); still to come are the one data model of the architecture's section 5.1, kinds declared by a tag, and the types that packs declare.
-- V6, the harness protocol: `verify decide` (#53), the resident process `verify serve` (#59), and since that date the shell lexer (#76); still to come are Claude Code's hooks.
 - V7, guidance lint: the pack `guidance` (#45, #57), which checks references, lost statements and the length of prose; still to come are contradictions between guidance files, rules with no test, and the index of the rules.
 - V8, evidence: the pack `records` (#45, #57), which checks totals, numbering and copies within and across files; still to come is each claim checked against its witness.
 - V13, the first general packs: `licences` (#45, #57, #85, #91) and `git-safety` (#45, #57); still to come are secrets, shell safety and file scope.
