@@ -13,3 +13,4 @@ jobs:
     uses: Level5Factory/agent-infrastructure-operations/.github/workflows/reading.yml@main
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }} # each issue is searched for these words before it is posted
