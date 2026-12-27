@@ -9,8 +9,9 @@ from typing import Any
 
 from agent_verifier.check import Check, told
 from agent_verifier.model import Input
+from agent_verifier.types import Type, Types
 
-INTERFACE = (1, 2)
+INTERFACE = (1, 3)
 GROUP = 'agent_verifier.packs'
 
 
@@ -30,12 +31,21 @@ class Fixture:
 @dataclass(frozen=True, slots=True)
 class Pack:
     """`checks` makes the pack's checks from its settings. `settings` holds every setting with its default, whose type
-    is the type a value must have. `interface` is the version of the interface the pack was written for."""
+    is the type a value must have. `interface` is the version of the interface the pack was written for. `types` are the
+    types of the kinds that the pack declares (since interface 1.3)."""
     name: str
     interface: tuple[int, int]
     checks: Callable[[Mapping[str, Any]], Sequence[Check]]
     settings: Mapping[str, Any] = field(default_factory=dict)
     fixtures: Sequence[Fixture] = ()
+    types: Sequence[Type] = ()
+
+
+
+def types_of(packs):
+    """The types that these packs declare, together, each with the pack that declared it. TypesError where they do not
+    hold together, such as two packs that declare one kind."""
+    return Types(tuple(Type(t.kind, t.fields, t.refines, t.by or p.name) for p in packs for t in p.types))
 
 
 def fits(wanted, have=INTERFACE):

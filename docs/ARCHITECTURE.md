@@ -5,7 +5,7 @@
 | Where it lives | This file, `docs/ARCHITECTURE.md` in [Level5Factory/agent-verifier](https://github.com/Level5Factory/agent-verifier). |
 | Issue | #1 (V1) |
 | Goals | [`docs/ROADMAP.md`](ROADMAP.md), section 1 |
-| State | version 0.4, for review by a contributor who did not write it (V1). Of what is described here, only a first core and eight packs exist: the check interface and the combinators (section 5.8), suites from `verifier.toml`, packs, and the command line as section 6 marks it. [`PACKS.md`](PACKS.md) describes them as they are. They may change with the review. |
+| State | version 0.4. Reviewed (V1) on 23 December 2026: the findings and their answers are on #1. Of what is described here, only a first core and nine packs exist: the check interface and the combinators (section 5.8), suites from `verifier.toml`, packs, the harness protocol, and the command line as section 6 marks it. [`PACKS.md`](PACKS.md) describes them as they are. |
 
 ## 1. What it is for
 
@@ -45,6 +45,8 @@ Many projects ask their agents to run scripts by hand: a licence scan, a secret 
 
 The licence pack comes first. Each pack keeps the tests of the script it replaces as fixtures, and that script then calls the verifier until its callers have moved.
 
+Of these, `licences`, `git-safety`, `guidance`, `plans` and `disclosure` are built; `secrets`, `shell-safety` and `file-scope` are planned (V13). Four built packs are not in this table, because no script is moved in for them: `readings`, `records`, `test-reports` and `lifecycle-definition`. [`PACKS.md`](PACKS.md), section 3, lists every pack as it is.
+
 ### 1.2 Wider areas, as packs too
 
 Beyond the ten areas, packs verify and validate:
@@ -75,7 +77,7 @@ The roadmap, [`docs/ROADMAP.md`](ROADMAP.md), holds their goals and packages (V2
 | Deterministic | The same input and rules give the same findings, in the same order, on every machine. |
 | Relevant only | A check runs when its kind applies and its expected value beats its cost (section 5.6). |
 | Explains | Every finding names its rule, the part it read, why it holds (a derivation) and the fix. |
-| Fails open, visibly | An internal error never blocks the agent's work. It is logged, and after three in a session the verifier stands down for that session and says so (from ratchet's breaker). What waits for a pass, such as a merge or a push, gets a third outcome, "could not check", which is never a pass. |
+| Fails open, visibly | An internal error never blocks the agent's work. It is logged, and after three in a session the verifier stands down for that session and says so (from ratchet's breaker). What waits for a pass, such as a merge or a push, gets a third outcome, "could not check", which is never a pass. The first core has the third outcome, which `verify run` prints as `unchecked`; the breaker is planned, with V18. |
 | Pure core | The core does no input or output: reading files, git and the hosting service sit at the edge, so the core is tested and ported alone. |
 | Python first, a Mojo port | The Python version is the reference. The Mojo port passes the same conformance cases and drops in behind the same face. Porting rules hold from the first line (section 7). |
 | Licences | The verifier is licensed `MIT OR Apache-2.0`: a user takes either, and a contribution comes under both. Every dependency is permissive. Code taken from ratchet keeps its MIT notice. |
@@ -111,6 +113,8 @@ packs      every check: opt-in, named in configuration; none in core
 
 **The rules of dependency.** A layer uses only the layers below it. The core layers know no area, and an area reaches the core only through its public interfaces. A test reads every module's imports against the table of layers and fails on a breach.
 
+**The layers as built.** The figure above is the target. The first core has its own table, and `tests/test_layers.py` holds every import to it, lowest first: the records and matching (`model`, `match`); the check interface (`check`); composition and the extension interface (`compose`, `ext`); configuration and fixtures (`config`, `fixtures`); outputs (`output`); the harness protocol and the edge (`protocol`, `edge`, `edge.archives`, `edge.command`, then `edge.repository`); the package's face (`__init__`); and the surfaces (`serve`, `cli`, `__main__`). `model`, `match`, `check` and `compose` do no input or output. The target's layers from reading to learning have no module yet: each comes with its package (reading, kinds and types with V3, and kinds inferred with V9; rules with V4; state with V5; choosing, as the planner, and learning with V9; explaining has no package yet), and the test's table grows with them.
+
 ## 4. Each formalism and its job
 
 | Formalism | Its job | Where |
@@ -134,7 +138,7 @@ packs      every check: opt-in, named in configuration; none in core
 
 ### 5.1 The data model
 
-Every record has named fields of fixed types (porting rule 1).
+Every record has named fields of fixed types (porting rule 1). The table is the target. The first core's records are in `src/agent_verifier/model.py`: an input is a surface (`change`, `push`, `message`, `tool`, `commits`) and its named parts, each with its kind. V3 brings the two together.
 
 | Record | Fields |
 | --- | --- |

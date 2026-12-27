@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-verifier-test-reports"
+version = "0.1.0a1"
+description = "An agent-verifier pack: a test report shows no more skipped tests, and no fewer that ran, than a team allows."
+requires-python = ">=3.11"
+license = "MIT OR Apache-2.0"
+dependencies = ["agent-verifier>=0.1.0a1"]
+
+[project.entry-points."agent_verifier.packs"]
+test-reports = "agent_verifier_test_reports:pack"
+
+[tool.setuptools]
+packages = ["agent_verifier_test_reports"]

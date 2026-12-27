@@ -123,7 +123,10 @@ def _condition(table, where, events):
 
 
 def _parts(i):
-    return [replace(i, parts=(p,), unread=()) for p in i.parts] + [replace(i, parts=(), unread=(name,)) for name in i.unread]
+    files = {}                                          # one can be read in more than one way
+    for n, p in enumerate(i.parts):
+        files.setdefault((p.name, p.commit) if p.kind in ('file', 'data') else n, []).append(p)
+    return [replace(i, parts=tuple(same), unread=()) for same in files.values()] + [replace(i, parts=(), unread=(name,)) for name in i.unread]
 
 
 def pack(config, name):
