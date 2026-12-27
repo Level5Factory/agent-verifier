@@ -118,7 +118,7 @@ def items(part, tagging=Tagging()):
     text = part.text
     cuts = []
     for c in _starts(text, heading):
-        if len(cuts) == MOST:
+        if len(cuts) == MOST:              # a cap while reading; the text before the first heading is counted below
             raise ItemsError('part %s: more than %d items; those past them would be held to no type' % (part.name, MOST))
         cuts.append(c)
     if not cuts or cuts[0][0] > 0:
@@ -136,6 +136,8 @@ def items(part, tagging=Tagging()):
         else:
             kind, words = _declared(words, tag)
         out.append(Item(part.name, words, kind, body, start, end))
+    if len(out) > MOST:                    # the text before the first heading is an item too
+        raise ItemsError('part %s: more than %d items; those past them would be held to no type' % (part.name, MOST))
     return tuple(out)
 
 

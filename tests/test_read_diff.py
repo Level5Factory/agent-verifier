@@ -370,3 +370,10 @@ def test_a_change_of_type_with_a_binary_side_is_unread(tmp_path, to_binary):
     _git(repo, 'add', '-A')
     i = change(_git(repo, 'diff', '--cached'))
     assert 'p' in i.unread and 'p' not in [x.name for x in i.parts] and 'p' in i.tree
+
+
+def test_a_binary_files_line_that_names_no_file_is_refused():
+    with pytest.raises(DiffError, match='names no file'):
+        parts('--- a/x.txt\n+++ b/x.txt\n@@ -1 +1 @@\n-a\n+b\nBinary files differ\n')
+    with pytest.raises(DiffError, match='names no file'):
+        parts('Binary files /dev/null and /dev/null differ\n')
