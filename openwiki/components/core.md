@@ -10,8 +10,10 @@ links:
     note: The core is the first part of the design that is built.
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-22T16:52:06.696Z
+    at: 2026-12-27T11:22:51.993Z
 sources:
+  - id: openwiki-source-c100f9ad337946bf23753331
+    resource: repo://docs/PACKS.md
   - id: openwiki-source-166c0c6fda4d3d72d7054613
     resource: repo://src/agent_verifier/cli.py
   - id: openwiki-source-3c04fd321ce99cf048b700ef
@@ -22,12 +24,18 @@ sources:
     resource: repo://src/agent_verifier/edge/repository.py
   - id: openwiki-source-e674cbf2419a04f0caffb441
     resource: repo://src/agent_verifier/ext.py
+  - id: openwiki-source-d939d4ef1deed6743d7b6146
+    resource: repo://src/agent_verifier/kinds.py
   - id: openwiki-source-7508933af98b2b65274cda5c
     resource: repo://src/agent_verifier/model.py
   - id: openwiki-source-d5c6576593ec5a43db7899ac
     resource: repo://src/agent_verifier/output.py
+  - id: openwiki-source-91d7b5945f15585ce6d91d6b
+    resource: repo://src/agent_verifier/read/diff.py
   - id: openwiki-source-6a5cb87a525ecb4a66a5b357
     resource: repo://src/agent_verifier/serve.py
+  - id: openwiki-source-70fb33c8a7cfc807d5fccb73
+    resource: repo://src/agent_verifier/types.py
   - id: openwiki-source-5f897a01c1c2937cc7c64acb
     resource: repo://tests/test_compose.py
   - id: openwiki-source-81af13fa7982f0b3becf1286
@@ -42,7 +50,7 @@ sources:
     resource: repo://tests/test_repository.py
   - id: openwiki-source-6279fe220351e0bc207a0100
     resource: repo://tests/test_serve.py
-generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T16:44:43.431Z" }
+generated: { by: "coding-agent/openwiki-0.11.0", at: "2026-12-22T17:22:03.048Z" }
 ---
 
 # The core and its command
@@ -55,13 +63,13 @@ This page describes what is in use today. The core is the first part of [the des
 
 1. **Configuration.** `config.py` reads `verifier.toml`, and refuses an unknown key at the top level, under `[pack.NAME]` and directly under `[suite.NAME]`. The top of the module describes all the keys.
 2. **Suite.** It takes the suite whose name is the event. Only the packs that this suite names are imported. `ext.py` finds a pack by its path or as an installed one, and refuses it if it does not fit this version of the interface. The items inside a suite, and the settings of its packs, are checked only here. So a mistake among the items of another suite does not show. `verify test` without the name of a pack builds every suite.
-3. **Input.** `edge/repository.py` turns a change, a repository, a push or a message into one record. See [what a run reads](inputs.md).
-4. **Plan.** `compose.py` turns the suite into one function and runs it on the input. The findings come out in a fixed order, each of them once.
+3. **Input.** `edge/repository.py` turns a change, a repository or a message into a record. A push, and all the commits of the clone, can become several. See [what a run reads](inputs.md).
+4. **Plan.** `compose.py` turns the suite into one function, runs it on the input, and gives one report, also for several inputs. The findings come out in a fixed order, each of them once.
 5. **Result.** `output.py` writes the report as text or JSON, and gives the exit code.
 
 `verify test` runs the fixtures of the packs instead.
 
-`verify decide` and `verify serve` take one step of an agent as an event and answer with a decision, as [the harness protocol](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PROTOCOL.md) says. Steps 1, 2 and 4 are the same for them. `protocol.py` does the other two: it turns the event into the record, and the report into the answer. `serve.py` puts them together.
+`verify decide` and `verify serve` take one step of an agent as an event and answer with a decision, as [the harness protocol](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PROTOCOL.md) says. They use the same configuration, suites and plan. `protocol.py` does steps 3 and 5 for them: it turns the event into the record, and the report into the answer. `serve.py` puts them together.
 
 ## A pass has to be earned
 
@@ -71,7 +79,11 @@ Much of the care in this code goes into one rule: if nobody could look, it is no
 | --- | --- |
 | A check broke | `unchecked`, or `fail` if any check, the broken one included, found something that fails the run |
 | No check in the suite reads this kind of input | `unchecked` |
-| No configuration, no suite for the event, or nothing in the input | `nothing was checked` |
+| No configuration, no suite for the event, or nothing to look at: a branch that changes no file and adds no commit, a repository without a text or without a commit, an empty message, or a push for which git names no ref | `nothing was checked` |
+
+One case of the last row ends with exit code 0 all the same: a pre-push hook in which git names nothing to push, if the destination already has all that the command of the push names. Git takes any other code for a failure. The run still says that nothing was checked, also with `--quiet`. If something is missing there, or nothing shows what the push would send, the code is 4, because another command of the hook may have read git's lines before. If the destination does not answer, it is 2. [The guide to packs](https://github.com/Level5Factory/agent-verifier/blob/main/docs/PACKS.md#1-use-a-pack) says how to give the lines to both.
+
+A push that only deletes branches or tags is not such a case, because git names them. The checks run as on any other push, and the run can pass. No commit is sent, so there is nothing that a check of the commits could miss. A check of the surface `push` sees each deletion, and that is where to hold one back. [What a run reads](inputs.md#the-commits-of-a-push) has more on it.
 
 A pass can still leave something out:
 
@@ -86,11 +98,11 @@ A change to the core has to keep this rule. Most of the tests about it are in `t
 
 ## A short answer
 
-An agent pays for each line that it reads. So the text of a run stays under 10,000 characters, and it counts what it leaves out. `--full` prints every finding above the level `shadow`, every error and every name, however long that is. [The guide on cost](https://github.com/Level5Factory/agent-verifier/blob/main/docs/COST.md) says what the text holds and how to call the command from a hook.
+An agent pays for each line that it reads. So the text of a run stays under 10,000 characters, and it counts what it leaves out. `--full` prints every finding above the level `shadow`, every error, and the name of every file that could not be read, however long that is. But some things stand in neither the text nor the JSON. One is a name that a finding `hides`, such as that of a branch with a private term in it. Others are the `words` of a finding and what the `hide` of a check takes out, wherever another pack would quote them: the output then shows `(hidden)`. [The guide on cost](https://github.com/Level5Factory/agent-verifier/blob/main/docs/COST.md) says what the text holds and how to call the command from a hook.
 
 `tests/test_cost.py` holds a change of the output to three rules:
 
-- **No recorded answer grows unseen.** The test records the length of typical answers, up to the worst case. It fails when one grows, and also when one shrinks, until the new length is recorded.
+- **No recorded answer grows unseen.** The test records the length of typical answers, and of the longest one that a search found. It fails when one grows, and also when one shrinks, until the new length is recorded.
 - **What is left out is counted.** The test looks at reports made at random.
 - **The same input gives the same text.** So a harness can see that the agent already knows an answer.
 
@@ -100,14 +112,24 @@ With `--quiet`, a run prints nothing when all is well: a check ran, the run is a
 
 A suite is a tree of combinators, such as `all`, `gate` and `when`. `normal` in `compose.py` flattens it by the laws of [section 5.8](https://github.com/Level5Factory/agent-verifier/blob/main/docs/ARCHITECTURE.md#58-composition) before it runs. So a nested suite costs what the same checks written flat cost. `tests/test_compose.py` tests the laws on suites and inputs made at random. A new combinator needs its laws in that test.
 
-`when` and `each` are easy to mix up. `when` decides only whether its item runs, and the item then sees the whole input. `each` hands over one part at a time.
+Commits that are too many or too large to hold at once come in pieces. The function `over` in `compose.py` then runs each check that says `alone` on every piece, and only afterwards lets `gate`, `first` and `when` decide which results count. So a gate saves no time there, unless it stands inside an `each`. [What a run reads](inputs.md#the-commits-of-a-push) says what becomes of the other checks.
+
+`when` and `each` are easy to mix up. `when` decides only whether its item runs, and the item then sees the whole input. `each` hands over one part at a time, but a file that was read in more than one way comes with all its readings together.
+
+## Built, but not used by a run yet
+
+No run uses yet what these three parts do. But every run imports `kinds.py` and `types.py`, and packs can use what is in them:
+
+- `read/diff.py` reads a unified diff into the parts of a change.
+- `kinds.py` cuts a message into items at its headings, and gives each the kind that its tag declares.
+- `types.py` says what an item of each kind must hold. The core declares no type. A pack declares its own in `types`.
 
 ## What a change to the core must keep
 
 `tests/test_layers.py` tests these rules:
 
 - Each module has a place in the test's table of layers, and imports only from the layers below its own.
-- `model`, `match`, `check` and `compose` do no input or output.
+- `model`, `match`, `read`, `kinds`, `types`, `check` and `compose` do no input or output.
 - Nothing outside of Python's standard library is imported.
 - No module names a team, a code host, an agent product or an area to check.
 

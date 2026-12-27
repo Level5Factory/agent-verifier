@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:781792e8acc89392614f779139cac664999c715229692afbda855c5a01b700d7",
+  "pageVersion": "sha256:f6a5b1bef12ba5e747fa6c7a054215a896a77f2997a5915c1a1ed71c6c80444c",
   "claims": [
     {
       "id": "claim_eed2cc15915f43b4909a3261b5b0ee15",
       "statement": "Every check, the licence check included, is a pack that is on only when a suite in configuration names it; with no configuration the verifier checks nothing and says so.",
       "evidence": [
         {
-          "resource": "repo://docs/ARCHITECTURE.md#L70-L70",
+          "resource": "repo://docs/ARCHITECTURE.md#L72-L72",
           "version": "repo-lines-v1:sha256:c35c229a964c790342b76a4e68b5d8c3668240f50fa594af6ea2fa5226b663b4:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzM1YzIyOWE5NjRjNzkwMzQyYjc2YTRlNjhiNWQ4YzM2NjgyNDBmNTBmYTU5NGFmNmVhMmZhNTIyNmI2NjNiNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzM1YzIyOWE5NjRjNzkwMzQyYjc2YTRlNjhiNWQ4YzM2NjgyNDBmNTBmYTU5NGFmNmVhMmZhNTIyNmI2NjNiNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDZjODdlYzgxZjExYjVhNWNiM2FiYTNiNGEzMzlhNDdjZTEwMDFlNTExMTBhNzFlMzljYTFkZGNlNDdkMzcyNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjE3Mzk0M2VkZDY4MWE0OWI1Y2I4MDI4MTMwNjE2ZWRiNjYwNzc3YTQ1Mzk1ZDFiMjgzNmUyOGZmODA4ZmJiNCJ9"
         }
       ]
@@ -17,11 +17,11 @@
       "statement": "A suite is a check made from checks, so suites nest, and a repository declares its suites in verifier.toml, one per event.",
       "evidence": [
         {
-          "resource": "repo://docs/ARCHITECTURE.md#L198-L198",
+          "resource": "repo://docs/ARCHITECTURE.md#L202-L202",
           "version": "repo-lines-v1:sha256:de2d76f3e233dcebb29a17c0c71170a64389a7f0fe35dc1fd55624c7aac8f2a1:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGUyZDc2ZjNlMjMzZGNlYmIyOWExN2MwYzcxMTcwYTY0Mzg5YTdmMGZlMzVkYzFmZDU1NjI0YzdhYWM4ZjJhMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGUyZDc2ZjNlMjMzZGNlYmIyOWExN2MwYzcxMTcwYTY0Mzg5YTdmMGZlMzVkYzFmZDU1NjI0YzdhYWM4ZjJhMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjY2ZjUxZWZiNjEyMDJhOGY3YTBhYzlmNTdiMDk4ZDY2NjA2OGQwZjQ4NGMyOTIxNjViNDUxZTU3MjNlOTRiYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjY1N2M0MzNhYTQ1MTk4MGFjNDhmNmI4MGY1NjM2Y2QyMzUwMGU2NmIzYmI4OTVmYmNlODQ3ZmMzNDUxY2FlYSJ9"
         },
         {
-          "resource": "repo://docs/ARCHITECTURE.md#L209-L209",
+          "resource": "repo://docs/ARCHITECTURE.md#L213-L213",
           "version": "repo-lines-v1:sha256:ceb8c797bc41115cbfbbf82289600e29dd12cf9e26577918419df7f57bfa1dfb:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2ViOGM3OTdiYzQxMTE1Y2JmYmJmODIyODk2MDBlMjlkZDEyY2Y5ZTI2NTc3OTE4NDE5ZGY3ZjU3YmZhMWRmYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiY2ViOGM3OTdiYzQxMTE1Y2JmYmJmODIyODk2MDBlMjlkZDEyY2Y5ZTI2NTc3OTE4NDE5ZGY3ZjU3YmZhMWRmYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTI2YTJhMTU1ZWNhZmM3M2NkOGY4OGI0OGJhYzU2MzY3MmYzZWQ2ZWE4ZTczNTBiMGZjZjY3NDFjYTM4NzAyNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGU5MGQ5Nzc0Y2QwZDBkZDQ2YzUxODI2OWU4MGYzZmVmMzBiZDM3MzNmNDI2ZDM0YTA0NDg1MWMwNmI0ZWI4NiJ9"
         }
       ]
@@ -41,18 +41,18 @@
       "statement": "Each rule names its provenance and carries fixtures that are its tests.",
       "evidence": [
         {
-          "resource": "repo://docs/ARCHITECTURE.md#L151-L152",
+          "resource": "repo://docs/ARCHITECTURE.md#L155-L156",
           "version": "repo-lines-v1:sha256:b86e6726a3c36ba841a7a1402bc959b26022ed45426382e56d79b9387c9d5451:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjQ2NzI5MTJmNTg3Mjk4NGQyZjg4YWQ1ZGUxODIwMGE0ODBjYWViMjY2YWRjYzhhN2M4MmIxNzk2OTJhMmZmYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzQzZjlkY2M4NDY1YmYxOTk5NTE0YTc0ZWNhZGM0MDVmNWU2YmIxZDFmZThhYzUyOTY3ZWI4NDk4NDlhZDA5NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDYyZDg3Mjc1Y2E1NjY4MTAxZjI2YjJiNGI4OWU5OWRjMzU0NzViNTM4NDU2ODkxYTYyMThmY2VhMmNkYzkwMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTE5MzI1ODQ3NTNhZmU4Mzg4MGM4MjYxYzMyZjRlODAwZjJkYjExNzczYjVlOTJjM2E5ZTdkM2Q1MWFmNmRhNCJ9"
         }
       ]
     },
     {
       "id": "claim_dc9492dfe294493ea84b3d257fd656f9",
-      "statement": "The levels are shadow (logged only), warn, ask (the agent must confirm) and enforce (denied), and a new rule starts in shadow.",
+      "statement": "The levels are shadow (logged only), warn, ask (a person must agree) and enforce (denied), and a new rule starts in shadow.",
       "evidence": [
         {
-          "resource": "repo://docs/ARCHITECTURE.md#L154-L154",
-          "version": "repo-lines-v1:sha256:85a7ef0f9f373e7a5afb90c47700c131135f5cd9f481f45efcef1d547aa1511f:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODVhN2VmMGY5ZjM3M2U3YTVhZmI5MGM0NzcwMGMxMzExMzVmNWNkOWY0ODFmNDVlZmNlZjFkNTQ3YWExNTExZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODVhN2VmMGY5ZjM3M2U3YTVhZmI5MGM0NzcwMGMxMzExMzVmNWNkOWY0ODFmNDVlZmNlZjFkNTQ3YWExNTExZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDEzOTY1NjVmODFkMTg1MGJiZTljMDVjY2RiNzEwZDczOTE2NmFlZDA0OGUyNGNmMzVkMzdkNDgwNzVkMWY3OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZWE3NDA5Y2Y1OWQyZTA1YTY1OTM2MDNmNGY3MmE2MzZiZTg2YzAzOWE5NDI3NGQzYmIyMGNjYjQzYzRlNGQzZiJ9"
+          "resource": "repo://docs/ARCHITECTURE.md#L158-L158",
+          "version": "repo-lines-v1:sha256:d77e4971d02320466c0a75b4b53bbec180b8cfd4e261223ec169b2ae1deffa27:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDc3ZTQ5NzFkMDIzMjA0NjZjMGE3NWI0YjUzYmJlYzE4MGI4Y2ZkNGUyNjEyMjNlYzE2OWIyYWUxZGVmZmEyNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDc3ZTQ5NzFkMDIzMjA0NjZjMGE3NWI0YjUzYmJlYzE4MGI4Y2ZkNGUyNjEyMjNlYzE2OWIyYWUxZGVmZmEyNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDEzOTY1NjVmODFkMTg1MGJiZTljMDVjY2RiNzEwZDczOTE2NmFlZDA0OGUyNGNmMzVkMzdkNDgwNzVkMWY3OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZWE3NDA5Y2Y1OWQyZTA1YTY1OTM2MDNmNGY3MmE2MzZiZTg2YzAzOWE5NDI3NGQzYmIyMGNjYjQzYzRlNGQzZiJ9"
         }
       ]
     },
@@ -61,7 +61,7 @@
       "statement": "A finding holds the rule, the level, the part read, the derivation, the likeliest cause, the fix and the confidence; a decision is allow, warn, ask or deny.",
       "evidence": [
         {
-          "resource": "repo://docs/ARCHITECTURE.md#L145-L146",
+          "resource": "repo://docs/ARCHITECTURE.md#L149-L150",
           "version": "repo-lines-v1:sha256:29dd6ede690a7f251cef5ff97bcfbee1c80501536af7afe50a32e9c283b9b04c:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGUxM2M0YTE2ZWNlYjBiYWM0YmJmMTExMzAyMWE4ODBhNThiYzgyZTUxMGIyZDQ4MmI2NWQ3ODk4NGY4M2MyYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWNlMWFjNzQ1Y2NiYjc4OTQ0MDFiMjRjNmM3Njg4NjY2ODM3OTdlMDU1YWIxMGYzZDYzOTY0NWVkMmI1NTRhZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTBhNTM2Y2MwYzBiNmE5ZTQzMzZlMzc3NDEyYTI4NGM3ZGM2MGQ4NzJhZjM4MTFiOWQ2YTM3YjUwMzkyNzIwMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTIxNDcwM2I1ZmM3ZWVmMzM0Y2Q2ZjdkMGQyODczM2Q0NWMxOTVhMjRkZDllNmYyNWMwMDUxMmI4ZWY0M2Q5MCJ9"
         }
       ]
@@ -71,7 +71,7 @@
       "statement": "A witness is a link to the file, log, query result or page that holds a reported figure.",
       "evidence": [
         {
-          "resource": "repo://docs/ARCHITECTURE.md#L163-L165",
+          "resource": "repo://docs/ARCHITECTURE.md#L167-L169",
           "version": "repo-lines-v1:sha256:688d6b8d8768963e4a5bcd3334e0caa1698cabe41b8b3a678afede501a376384:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzlhNTIzYjM3NDI5ZmFjNjc0N2JkNjhhMjAxYThkZjhkODA2YWVmNTY5MjI0YTdmZjIxZDI1NjlhM2NiNDA3NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWJjMjg4OTVlN2RjOGFkZjg0MWM2MWYwNzllYTdiOTY1YzZiYjNjNTZlZThhM2Y1NmJhMGI3MGVkMTFkZDQ4NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjczNTE5NzhkNzdiYzNhMTEyZjhlYjVmZjA2OTEzOWNkNzI4NWMyZDliZGJkMDM0MjgzZjgxZjQ1YzI3OTkxNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTA5MjJlNThlYTRiODNhYjBkMTc2MmQ4NTkwODQzZmViOTUwZmIyOGJjNjgyODYxNTIzY2ZkYTZmZGQ1N2YwMSJ9"
         }
       ]
@@ -81,22 +81,22 @@
       "statement": "The design has nine layers, and a layer uses only the layers below it.",
       "evidence": [
         {
-          "resource": "repo://docs/ARCHITECTURE.md#L112-L112",
+          "resource": "repo://docs/ARCHITECTURE.md#L114-L114",
           "version": "repo-lines-v1:sha256:512a07a64962b32fa6359fff58f98e35e274b827e8c4144da23d9ae32603cc9d:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTEyYTA3YTY0OTYyYjMyZmE2MzU5ZmZmNThmOThlMzVlMjc0YjgyN2U4YzQxNDRkYTIzZDlhZTMyNjAzY2M5ZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTEyYTA3YTY0OTYyYjMyZmE2MzU5ZmZmNThmOThlMzVlMjc0YjgyN2U4YzQxNDRkYTIzZDlhZTMyNjAzY2M5ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMWE4YmU4ZTYzMmVmOGIzMDQ2MTM3MTJhMDNiMjJmZDkyNTNhZjJkNzgxMmRhNjFiYzYyNmYzNTRjM2I5ZTU0MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDIwNzQxY2VmYjBiNGQ3NDI2NDFiYzI5ZmIzMDFkODE4ZjJlMzZiOTE2MjI2ZWE5NDNmZTIxMmU0YWYzMDdkMiJ9"
         },
         {
-          "resource": "repo://docs/ARCHITECTURE.md#L85-L98",
+          "resource": "repo://docs/ARCHITECTURE.md#L87-L100",
           "version": "repo-lines-v1:sha256:7a0bf0e274c20eaf42c52a72b28386550cbc15c8a0c270f60e5fc671c5bd3a82:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ2ZjFmYTdiNTczMzdhZmJiNjY3NTRmMmVkMWU3ZWI3YzFhZmI4MzBlOWVmZWY1MGIzMzgxMDViZjk0OGJhYzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3YzA2YzU2MWQ1YzMyNzM0MzY4NTI2OGE0NmIzMzkxZjM5OThlZWU4OTBkMmJlNTFmMGQyMWNjNGE1M2FlNmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE2YTMyMzQ4NjBkZTVhZjA5NjQ3ZmRjNzY4ZTA2YTQ2M2ZjMGI5Njc0YTU0YjFiZWRkNGM4MzFjMzUwM2YyN2EiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ3MTlhNzk1OGZjNDA4MWE0YmY4ZDNlYzJlYTg5MWRhM2U1NjRkYzllYTRlMmE0OGMyZTVlODEyZDc2ZDUzN2EifQ"
         }
       ]
     },
     {
       "id": "claim_9c81f1ad40ff4495867e33c089c672ad",
-      "statement": "The surfaces are the command line, agent hooks, git hooks and CI, a library and a harness protocol that takes an event and gives a decision as JSON. Of these the command line works today, and git hooks and CI can call it.",
+      "statement": "The surfaces are the command line, agent hooks, git hooks and CI, a library and a harness protocol that takes an event and gives a decision as JSON. Of these a part of the command line and the protocol work today, and git hooks and CI can call the command.",
       "evidence": [
         {
-          "resource": "repo://docs/ARCHITECTURE.md#L219-L228",
-          "version": "repo-lines-v1:sha256:c88ace9bd7ff1b39f12e87333a5a41004f8e3dce941a7de2560670683a743e01:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5ZmI3YjY2ZmRhY2IzMTZiMDNmMzQ3NThkYmZjNGU4MTkzYjUzMTk1MTU0NWJiMjlhYzhjZjM4MzhlMWYyY2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgzZDYxZWVkOGRhY2E3ZDc2YTZmY2VmZDc1YzUyNDE2OTg4YjAzNzlmNjQyYTQ0YjE3YzRmNzU1N2RlZjRjYjgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY0ZTYxOGQwZGVkZjY0OTE3MzYxNWJjODdjZTRhOGIzYmMwNDI4MmRjZmY4ZTIxYWNmM2UwZDM4NTI2ODFmYTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZiNzg3NzllMzYyMmQyNjI1YjUyNTAzMWU4NDNkODNhNzYxZThlMzU3ZmI5MTQzNDc0MTIwYmYzODI4MTQ1NTkifQ"
+          "resource": "repo://docs/ARCHITECTURE.md#L223-L232",
+          "version": "repo-lines-v1:sha256:68702656ebe9e14af76add970cff2678a40ada9cfb1d003766ec2e568652a82d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5ZmI3YjY2ZmRhY2IzMTZiMDNmMzQ3NThkYmZjNGU4MTkzYjUzMTk1MTU0NWJiMjlhYzhjZjM4MzhlMWYyY2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgzZDYxZWVkOGRhY2E3ZDc2YTZmY2VmZDc1YzUyNDE2OTg4YjAzNzlmNjQyYTQ0YjE3YzRmNzU1N2RlZjRjYjgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY0ZTYxOGQwZGVkZjY0OTE3MzYxNWJjODdjZTRhOGIzYmMwNDI4MmRjZmY4ZTIxYWNmM2UwZDM4NTI2ODFmYTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZiNzg3NzllMzYyMmQyNjI1YjUyNTAzMWU4NDNkODNhNzYxZThlMzU3ZmI5MTQzNDc0MTIwYmYzODI4MTQ1NTkifQ"
         }
       ]
     },
@@ -105,11 +105,11 @@
       "statement": "The core does no input or output, so it is tested and ported alone; the common path uses no language model and no network.",
       "evidence": [
         {
-          "resource": "repo://docs/ARCHITECTURE.md#L73-L73",
+          "resource": "repo://docs/ARCHITECTURE.md#L75-L75",
           "version": "repo-lines-v1:sha256:502200607cd44f4da32319074927e7bda5d5fcef23b54175506980d3153091ed:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTAyMjAwNjA3Y2Q0NGY0ZGEzMjMxOTA3NDkyN2U3YmRhNWQ1ZmNlZjIzYjU0MTc1NTA2OTgwZDMxNTMwOTFlZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTAyMjAwNjA3Y2Q0NGY0ZGEzMjMxOTA3NDkyN2U3YmRhNWQ1ZmNlZjIzYjU0MTc1NTA2OTgwZDMxNTMwOTFlZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWNjNjZjYzZkMTlmOWQ0MmJmNTI3YTdkMWY5NzI1MTU2MTRkZjExMTI3ODVmOGNlMWI1ZmIxNzA1Yzc4MDBmNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDA4Mzc2OWU5ZThkNjMwNzg4NGQ5YWFmYzhjZjI1ZjJiZGVjZWZmNWQ2ZTk4NmQ3MWExMDNkY2JhNWYwZTY1MyJ9"
         },
         {
-          "resource": "repo://docs/ARCHITECTURE.md#L79-L79",
+          "resource": "repo://docs/ARCHITECTURE.md#L81-L81",
           "version": "repo-lines-v1:sha256:bc73c8d37b59faed423922bdb48b85af4f0a22595534188f2898f897b9568d9f:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYmM3M2M4ZDM3YjU5ZmFlZDQyMzkyMmJkYjQ4Yjg1YWY0ZjBhMjI1OTU1MzQxODhmMjg5OGY4OTdiOTU2OGQ5ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYmM3M2M4ZDM3YjU5ZmFlZDQyMzkyMmJkYjQ4Yjg1YWY0ZjBhMjI1OTU1MzQxODhmMjg5OGY4OTdiOTU2OGQ5ZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTZiOGVhMmViZDQwMmJmZDgxNmVhYzE5NDFhZmM2NzUxZTY4ZTQ4YWY4Mzc1MDAxMjk0ZmY3NjMzNjExMjBiZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDdiNmNhNjI4ZjZhNmU3YjE0ZmU5ZmYxY2ZmZDI4M2MyZDI4ZTU3OTJlMmUxMjFiMDRlZWM2ZTU4MGJiZDEwMCJ9"
         }
       ]
@@ -119,38 +119,38 @@
       "statement": "An internal error never blocks the agent's work, and what waits for a pass, such as a merge or a push, gets \"could not check\", which is never a pass.",
       "evidence": [
         {
-          "resource": "repo://docs/ARCHITECTURE.md#L78-L78",
-          "version": "repo-lines-v1:sha256:cec56bcda70c6eaaa1043af5311dd5765e12e16a0a210ee720ef690043b33361:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2VjNTZiY2RhNzBjNmVhYWExMDQzYWY1MzExZGQ1NzY1ZTEyZTE2YTBhMjEwZWU3MjBlZjY5MDA0M2IzMzM2MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiY2VjNTZiY2RhNzBjNmVhYWExMDQzYWY1MzExZGQ1NzY1ZTEyZTE2YTBhMjEwZWU3MjBlZjY5MDA0M2IzMzM2MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2NlZjc4MjYyMDVkYzI5MzgwYzgxMWQ5NTA3YTc3MWM5N2RmNDAyZmNiYmIxMjE2YWZiZWExZTJhMmI3MTJhZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWYwOTY3MzQyMDQ2YWQ0NzYzYzYwOGM5ZjVjMmU2MDcyMjlkMTI2MDUxZThjOGNlMzJkM2E0ZDJhN2IyNTJkMCJ9"
+          "resource": "repo://docs/ARCHITECTURE.md#L80-L80",
+          "version": "repo-lines-v1:sha256:9de2e2a928d787c364143b60109431dc59437f8f9c42050f7440be8e9cc8e79f:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWRlMmUyYTkyOGQ3ODdjMzY0MTQzYjYwMTA5NDMxZGM1OTQzN2Y4ZjljNDIwNTBmNzQ0MGJlOGU5Y2M4ZTc5ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWRlMmUyYTkyOGQ3ODdjMzY0MTQzYjYwMTA5NDMxZGM1OTQzN2Y4ZjljNDIwNTBmNzQ0MGJlOGU5Y2M4ZTc5ZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2NlZjc4MjYyMDVkYzI5MzgwYzgxMWQ5NTA3YTc3MWM5N2RmNDAyZmNiYmIxMjE2YWZiZWExZTJhMmI3MTJhZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWYwOTY3MzQyMDQ2YWQ0NzYzYzYwOGM5ZjVjMmU2MDcyMjlkMTI2MDUxZThjOGNlMzJkM2E0ZDJhN2IyNTJkMCJ9"
         }
       ]
     },
     {
       "id": "claim_d5a584eec2ae4254b7ce784bc60673d4",
-      "statement": "Of the design only a first core exists: the check interface, the combinators, suites from verifier.toml, packs, and part of the command line.",
+      "statement": "Of the design only a first core and the packs in packs/ exist: the check interface, the combinators, suites from verifier.toml, packs, the harness protocol, and part of the command line.",
       "evidence": [
         {
-          "resource": "repo://docs/ARCHITECTURE.md#L8-L8",
-          "version": "repo-lines-v1:sha256:b57eb8b4e7886dee32e4a290a41d5f2665ddb0feb0af0689e14613c5f44f6af8:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjU3ZWI4YjRlNzg4NmRlZTMyZTRhMjkwYTQxZDVmMjY2NWRkYjBmZWIwYWYwNjg5ZTE0NjEzYzVmNDRmNmFmOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjU3ZWI4YjRlNzg4NmRlZTMyZTRhMjkwYTQxZDVmMjY2NWRkYjBmZWIwYWYwNjg5ZTE0NjEzYzVmNDRmNmFmOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDdhN2Q2ZTQzZTdmNTBlZDI1ODU4MDY5MDNhZTUwOTkyMDNmYWViNjM3Nzc4NjY5OTljMzcyODE1MGFiMzhiYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGJlZjg0YTJhMTAzMzM4OGYzMDVhOWNiMWQ0NzYyZThhOGJlMTBkNWMwMTYxMjU4Y2RhM2IwODA3ZDcyZDc3MyJ9"
+          "resource": "repo://docs/ARCHITECTURE.md#L3-L8",
+          "version": "repo-lines-v1:sha256:639a8e9248e5568c1ac9310d0229e044e0785442319c63e2c47c1bda8b087c54:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTE3OTYxYTNmY2JlODcwYzlhZmZjOGM1NTcwNzY4ZDdiZmE3YTdlZjYzOThmNWRhM2ZkNmRmZGM1M2Y2Y2U3MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWZmMWVhYjZjMWY1ZWU5MDAwYzE0NzQwYzE1NzkyYTA2YmUxMzc3YzQ4NzE5ZTNmNzY2NzhmMjlmMjlmYTg3NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTZjZTkzMzcwN2M3OTcwNDRmZDVmMmQwNWFiYjNjNDk3ODZlODBkMTBjZjBkYTJiN2Q4ODVhYzEwZDdiNDY0MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGJlZjg0YTJhMTAzMzM4OGYzMDVhOWNiMWQ0NzYyZThhOGJlMTBkNWMwMTYxMjU4Y2RhM2IwODA3ZDcyZDc3MyJ9"
         }
       ]
     },
     {
       "id": "claim_f3e08977bbc34efb83fe872f0fb80b2a",
-      "statement": "In the code, a surface is a change, a push or a message, and the kind of a part is file, commit, branch, message, ref or root.",
+      "statement": "In the code, a surface is a change, a push, a message, a tool call or the commits of a push or of a clone, and the kind of a part is a word such as file, branch or input.",
       "evidence": [
         {
-          "resource": "repo://src/agent_verifier/model.py#L9-L10",
-          "version": "repo-lines-v1:sha256:13ce5a4bd45d9923954c70a67b21d65c6d029978db3986c691ec5ff0e19343d2:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2I3YjM1OTc1NzU5Nzc4M2Q5YzMwZmQzMTc2M2FmOWRjOTQwNmE5NmUzNWQ5NTQ4MzYyYzRmMWVlYmNjZWU1NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWZkZjFmYzI0MjhjMGNkYjYwZDllZmQwNGE5ZjNiZGZiZDczMzI3YWFkZGY3MDA2MjQ5ODQxZGU0YWNlNGQ1OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDA0MDJiYThjZjI0ZGJkYmNhMjQ3NzkyNzM0ZWRmZThmNDUwNGE2MDZlODBkNzMzN2NiOGQ1MWVhNWEyYTJmZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjlkMjAxYWJmMGU5NzhiOGNjN2Y0YzZjNzBhOTgxMzhkMzE3NDc4ODJhMzFlNjk3NWM2ZWUxZWMxMGNhNTY4NCJ9"
+          "resource": "repo://src/agent_verifier/model.py#L1-L18",
+          "version": "repo-lines-v1:sha256:cb88bc12bdc752730654dfacb9f8e068384b1eb23b8641aaa2938379c7e66586:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg3YTczYjlkYmRlYjM0YTlmNzYwNjFlMWE3NDBjNjdlMGRlMzA2Y2NjYjBkNDFlNTE0OTIwYzhhMDUwYTEyMmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE0YTdhOWZiYWNjZDllYWE5YzUyOGYwZjE2YjYxNzM5MDk4OTc2MzZiYWQ3OWYzNTc1ZWE1ODA2ODU3NTM1NTEifQ"
         }
       ]
     },
     {
       "id": "claim_a39df904c1cb4b6897395f32aee72473",
-      "statement": "In the code, a finding holds the rule, where, why, the fix, the line and the level.",
+      "statement": "In the code, a finding holds the rule, where, why, the fix, the line, the level, a name that the command must not print, and words that no other check may quote.",
       "evidence": [
         {
-          "resource": "repo://src/agent_verifier/model.py#L48-L56",
-          "version": "repo-lines-v1:sha256:af2ca9e86704d021ac59152adedb77286aec51b83aaa032897f123a1339994c1:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGUzZmIxZTU4ZmJjOTA0Nzk0ZDUwNzMxNGZhOTFjOWYyZjE5OGM4OGQzZmYzOTVlMDA4Mjg5MDFjMzdkYzkxYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDZiMTg3NjI0MTc0MTQ1ODAyN2UzYTE1ZmNlMDNlYjljZjE2YjJmMTViOTc5ODhiMjg3NDYxMGNiMzg4ZWQ5NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2NlN2RmYzdkYTM1NzdiMmZkMzJjODBlMzQyMjM2NjU1ZmEyMWY5ODVmNmU2YjJlNmQ2YzJlYTIzMTE2Yjk0YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2RiOWJiYzQ0NzMzNWQxOWY2YTg5OWQ1NTQxMzk1N2Q1MTNjZjhmODVlZDFkOGZmZjg4ZDk4ODFmOWIxYmI2NiJ9"
+          "resource": "repo://src/agent_verifier/model.py#L99-L111",
+          "version": "repo-lines-v1:sha256:1b22f78ae9b8c25aa3f274dca2da2091b4f8c50da1649fae51597900c176b421:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlM2ZiMWU1OGZiYzkwNDc5NGQ1MDczMTRmYTkxYzlmMmYxOThjODhkM2ZmMzk1ZTAwODI4OTAxYzM3ZGM5MWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMzNmNhZTBjZTc2MWZkYTAzYWI4ZDZlMDFhZDRiZGQ3M2I5NWFhNGIwMDQzOTU1ZjQxMWNlZDdkMDQ0NmRkZWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhkOTQ1YjIyMzU0Yzc2MGQxZGFkYzYyZmQ3MzE1YTMxM2E2Mzc4NDI1MTcyYWY3OTlmYWVkOTA4NmNkZDdkMDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNmZWYxMjNkYjQxMDNlNTU0OGQ4YTg1MjQ1ZjViODRiMDM1OTQzYTY1MzJmZjRkNGQ1MDJmYzQ4ZjFhNDMyMGEifQ"
         }
       ]
     },
@@ -159,15 +159,15 @@
       "statement": "A run fails when a finding is at the level that --fail-on names, or above it. The default is enforce.",
       "evidence": [
         {
-          "resource": "repo://src/agent_verifier/cli.py#L43-L43",
-          "version": "repo-lines-v1:sha256:028c9aa8d1518608e1c15fdb2544dd41a1dd5d12975d7d95152848beb4d15361:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDI4YzlhYThkMTUxODYwOGUxYzE1ZmRiMjU0NGRkNDFhMWRkNWQxMjk3NWQ3ZDk1MTUyODQ4YmViNGQxNTM2MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDI4YzlhYThkMTUxODYwOGUxYzE1ZmRiMjU0NGRkNDFhMWRkNWQxMjk3NWQ3ZDk1MTUyODQ4YmViNGQxNTM2MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGI2N2VjYTlhODM4Mjk5YjExNzI2YzhmYmRlMjhmMzc2YjI2OWFmMTNhNDU5N2IwMTQ0MDM3Y2Q1ZDZkNDg2MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjU3M2NmMzc1YzNhMDIwYTBmYTk1MmVkZGVkZjU3Y2ZmOTkwMTAxNmFjN2FmZGQ0MTRlMmU5OGUzNDM3OTY0OCJ9"
+          "resource": "repo://src/agent_verifier/cli.py#L116-L131",
+          "version": "repo-lines-v1:sha256:db07e614de40552981722413de696eeec5b582602d9bac53f84faa5e424a084d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIzODYwMjg5ZWNhMjBlMGM0NzhjNzhmNmI2ZjE2OTY3MDQ2ZTI0ZmU4ZTBjODIyYTE5YzEzY2MzMzU1MmNiZTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFlNTUxMmZhZjFkN2MzYTViZjdmM2JmYjQwMzI1ODQ4YzNhOTBkZThjY2VmOGFiYTYxN2RiYzczYmJhNjFjZGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc5NGM2OWFjZmViNTQ2YTk3MmVlN2IyMDY3YjUxNDU3NjMzNGJiZGE4YzEyMjEyMmE3MmIxYWFkYTVmMWIzODkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQyNjJhNzA2MmJhMzViYmU4OTg0NWM3NjY4OTdjMDliNzUyZmQ4YzhmNTFmNjJiZWJlMWU0NTA5ODRjNTFlYzYifQ"
         },
         {
-          "resource": "repo://src/agent_verifier/cli.py#L74-L77",
-          "version": "repo-lines-v1:sha256:6a7a20a6b666fb2a8ad57e52a692b85261324dffdc6b3b0bc42dd19dfdc91b3a:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzY4MjQ5OGExNmNkYjUyYTUzMGY3ZjZlMDc1NmEzM2FmYjFmYWU4ODgyZDA0NzdhMTI4ZWE0M2JlMmE5NGViNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWU1NTEyZmFmMWQ3YzNhNWJmN2YzYmZiNDAzMjU4NDhjM2E5MGRlOGNjZWY4YWJhNjE3ZGJjNzNiYmE2MWNkZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGI1MzY1MTQ2MTc1ZWU4YWEzOGQwZDU1MzE4OTAyOWQ3NjFlMjIyYmRkMDhlZjI2ZGQzMjk4MzdiOTIxZTI3NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTQ3N2YyZTRiNWE1ZDU4ODdhNTEyZmQ4OGU4NTQ3NWJjOTU3Y2FiN2RjYzJmY2M1OWQ1OTk0ZTQ2MDkyYWVkMyJ9"
+          "resource": "repo://src/agent_verifier/cli.py#L58-L58",
+          "version": "repo-lines-v1:sha256:028c9aa8d1518608e1c15fdb2544dd41a1dd5d12975d7d95152848beb4d15361:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDI4YzlhYThkMTUxODYwOGUxYzE1ZmRiMjU0NGRkNDFhMWRkNWQxMjk3NWQ3ZDk1MTUyODQ4YmViNGQxNTM2MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDI4YzlhYThkMTUxODYwOGUxYzE1ZmRiMjU0NGRkNDFhMWRkNWQxMjk3NWQ3ZDk1MTUyODQ4YmViNGQxNTM2MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmM2MDBiMDYwZDAxM2U3N2VmMmVhNTcwMGMzYWUxODYxMjlhNGVjZmQxNDA1ZTQ1M2Y4MDA0ZDAwOTAzYzVmOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTM4OTZlZjYyN2Y1NWM3OTc0YWE0YzQzNDUxYWRlMDVmMjAxOGQ2MmVkOTc2Y2JhNWJhZjg1ZTMyYjdhNmZmMyJ9"
         },
         {
-          "resource": "repo://src/agent_verifier/model.py#L73-L81",
+          "resource": "repo://src/agent_verifier/model.py#L129-L137",
           "version": "repo-lines-v1:sha256:05a3c3b1745fd1f40bfa38b1a52337115102804b3b144e9bb31747578acbc656:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2Y0OGRkZTY1Zjc0ZTY1NGM5NjY5NDVjNWQxMGE3Mjk1Yzg2MWRhYzBlODFhZGE0YzIwZjNiNGY4NGEzZDVjZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDJkNWVmMjk0ZTFhYmU3MmFiMTRmYjgyOWY5NGZlMzdiOWM5N2E2NWM4ZjliMzYzZTIxOWVlMTdiOWIxMjc2OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDM3NDYwNmNkMGJkOTY5YjZlMDBjYTZiMjIzMzkyYWIwYjMxODFiNGRiMjc4ZDZiOTVlZWRiZjdiMDExYmQxYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
         }
       ]
@@ -177,20 +177,16 @@
       "statement": "A gate holds back the checks after it when a finding is at enforce or a check broke, a finding at shadow is only counted in the text, and a check that names no level is at warn.",
       "evidence": [
         {
-          "resource": "repo://src/agent_verifier/check.py#L19-L19",
+          "resource": "repo://src/agent_verifier/check.py#L23-L23",
           "version": "repo-lines-v1:sha256:66d66e10fea3dfa3ee088a3d298ff1fd2bf1eda053830973cdea51277d312429:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjZkNjZlMTBmZWEzZGZhM2VlMDg4YTNkMjk4ZmYxZmQyYmYxZWRhMDUzODMwOTczY2RlYTUxMjc3ZDMxMjQyOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjZkNjZlMTBmZWEzZGZhM2VlMDg4YTNkMjk4ZmYxZmQyYmYxZWRhMDUzODMwOTczY2RlYTUxMjc3ZDMxMjQyOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzQwNTBkMjNlODI5OWU4ZTE5ZmRjNWNkY2RmNjAzN2U5ZDRjMWFmZWZhNzRhYmZiZDI0NjllZWVlYzA0ZmYzOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGVkOWY3NTVjZTRjMDIwYjI2NTQ5ZDYxMmM4ZTM1NjVhOTlhMjQ3Y2Y2OTg4OWE5MjQ1NjRiN2JjYTM4YjJmOSJ9"
         },
         {
-          "resource": "repo://src/agent_verifier/compose.py#L198-L209",
+          "resource": "repo://src/agent_verifier/compose.py#L226-L237",
           "version": "repo-lines-v1:sha256:1a5e502d305deca3245edf66675f378a12a7720a70eab9eb02a955ead04108f8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIxYWYzYzIwMWUzZTk3NTlkYjBkNGFmYzJkYTI3ZWE0MjZkYTg0NjJiMzE0NmI2NmY1YWI4NTFlM2VjMjBjMjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY5NmM0ZWIyODNlZWE0M2I4NmVkMDY3ZjdkYTVhOGY2NjE1YTIyNDkyMzA3ZGY0MzM4YTBlY2IyZTQ0ZTQ4ODciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgyZDFiYTI5N2U3ZThjMjAwYzhmM2Y0YmVmNGUzOTA1NTRhNjMzNTQ3MDg0OWIwMmE0NjhmZWRkM2I1NmU1OGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYzM2IyYWVmYWE3YmQ0MTBjNGMxYzllNzk4YjJkZmQ0N2NjNDJhN2RjZTZmMDliOGZjYzQwNTFkNWQxNTZjNDMifQ"
         },
         {
-          "resource": "repo://src/agent_verifier/output.py#L27-L31",
-          "version": "repo-lines-v1:sha256:1410fd4c7468645e90db03e98b3552b6ee6d9b022dddb7f4362a8df85ce2b2ae:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTJjZTI1Y2E5ZDQ0ODJlY2ZmYjE0OTNkZGNhNGJkOGI4ZmMxMjg2NGFmZjQwNDBhYTEyN2I0OGIyMjQ2MzJkOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZhZDA1MmM0NGI5NTNmMGQ4MzI4NmEyZGRkZWMyMTg1ZTdmMTg5ZGIwZTRmNTAyYzZmMDZmMzQ3NTg0NTRhNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjljOWQ4ZGE2YTM2N2IyMDg0N2M1YzM0YmRlNGZiZjdlNDlkNjBmN2NkZDQ3YTBjOGUwODdjZjI1ZjIwNzgzNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2JjNjIwNTdiZmI1ODRmNzIzNzIyMTBjZWJlYzBmYjQ5NTQ1MTIzM2EzYmEwZDJiNzMwOThhYTU3MmZiYmZkNCJ9"
-        },
-        {
-          "resource": "repo://src/agent_verifier/output.py#L39-L43",
-          "version": "repo-lines-v1:sha256:12d5183b02dcb038a53f6d23a1627e4b6e7e245cacd31af675350c99bf8754ce:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMmUzMDVkYzVjOWE5MTAxMDNiMTk4YWJiZGQzM2FmZGY3ZWNmM2Q1N2MwNTU2ODkzOWZiZDBjZmRkYmM3MDYxZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWFkYTU0NzY2ZDAzMzBmZGI0N2Q5OTlkODk5NDliODE4ZTIxMTViMzNiYzlkYTFlNmQ2OGViZmI4YzdjZTg2MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmE5NDlhZTIyYTk3NDJjNDZkNTUyZmMzZWU3NmU4MzJiN2IzNDQ4YzMzYjNmMzdiNDU1OTMwYTY3OWYzYTllMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmE1YzhhNTkyOWEzM2U3MjZkNjlkMTk1OTM5YWUxNDg4MGFlZWI5ZDVmMTY0MTAwMThjZTc4ODJjMWM1MGQxNyJ9"
+          "resource": "repo://src/agent_verifier/output.py#L162-L169",
+          "version": "repo-lines-v1:sha256:64e1c5b8335e1b40cf65c7ee15858ed3c9f1ce00708366df03251b6e19a21a1a:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWIzNGRmZDY4ZmE3YmRiOWE4Mzg1YTBlZDBlMTZlN2M3NjE4ZmYwODE5YmRmY2I1NDI1MDllM2Q4MDM0MDA2NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODFlNTRmM2Q1ZGZkMzI2NGFhODIxMWMyMTg5N2MyNGE1ZGM1MmM0MmE1ZDY0MmU2ODM4MmRmMGNkZTYxZjFmZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTA1NTk3MjdlOGU2NDhhMWYyYTBiNzM3MjQ3YTE3MjI5ZGVmNDkwYTgyNGNiNzU5ZGUxN2YxYWMzYjNiM2U5MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTZiOWNjMWE4ZWI2M2EzZWZkMGY2NTExNzUxOTMyYTU2YmJmZjQ4NWI3OTA5MzNkMDczNmE2NGQyMGM3YjU1OCJ9"
         }
       ]
     },
@@ -199,8 +195,8 @@
       "statement": "A pack can be kept in a team's own repository, or installed.",
       "evidence": [
         {
-          "resource": "repo://docs/PACKS.md#L61-L77",
-          "version": "repo-lines-v1:sha256:673d3cf5e0f0279eaf59a44100248f731d0429f18b72269421fe28a8b28e0286:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiYzE0OWQwNTkwMTQ3YTZlZTYxZGY5YmMwODNlM2YyNWRjYTYzMGZiYTM4MmNhZDJmZjk0MTM3MDk5ZmFlNDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmNGFmNGM0YjFhZmM2NzkzY2E4NGNlZWZmNzZlYWU2NDUzNGJhZWVjYzNiNjFlZDA5NzFmMzEzYjcwY2I1Y2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM1ZDg0MWU5ODJiYzZiN2UxNmRhMjRkYTY2MTVlNDBmNzk4MzlkZmNmZDY2YTNjZmU0ODc0MDU2MjBkYTgxZmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://docs/PACKS.md#L101-L101",
+          "version": "repo-lines-v1:sha256:e29d68d6391d80177f4dfa10ed5aa980d761148a4bbf1f541383d16ac8229059:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTI5ZDY4ZDYzOTFkODAxNzdmNGRmYTEwZWQ1YWE5ODBkNzYxMTQ4YTRiYmYxZjU0MTM4M2QxNmFjODIyOTA1OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTI5ZDY4ZDYzOTFkODAxNzdmNGRmYTEwZWQ1YWE5ODBkNzYxMTQ4YTRiYmYxZjU0MTM4M2QxNmFjODIyOTA1OSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTY0MjY0ZGJhNjY0MDM4NTkzZmIyMTg3MzM0M2NlN2UxOTM4MWNkYWFjODQwOGQwZjY4NDI4YTdlYTBjNzJkOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTNkMGIyMzU4ZjBkOTY1NjIwNzZkZDRhNGVlMmMwYjQxMDNmNzcwNzNkMDk0YjhmMTE3NjQ3ZTNmN2FlYzAyOSJ9"
         }
       ]
     },
@@ -209,14 +205,58 @@
       "statement": "The core's modules have layers of their own, in an order that a test lists.",
       "evidence": [
         {
-          "resource": "repo://tests/test_layers.py#L10-L13",
-          "version": "repo-lines-v1:sha256:e6128c31dfb37d2c25cdfff6f4ccb2091d68d0865e3f53f65d4825d898379063:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzdiNzFjNjExNWQzY2Y0ZWNlMTJjOWZlZjM0ZWIwOWQ0OGI0MjMwOWJlODhiYWE2NGQ3ODUzNmJkZWU4ZjczNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWRmOTIyODlkODQ0NzllNGEyYzNiNTlhOGI1ZGUxZjIxZjNlYWM4MTBkZjQwZGNhNzRlMDQzOTQ3MTcxNmRkMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGJiNGY1OWM1YTk3ZjNiYzE0ZTgzZWZmNzI1NDJjNWZjOTAzYjFmZGFjZjU1NTU0OWVmMjEyNDU0NmQ1OWQwZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGNlN2I3ODc2NjU5ZTk0MTFiMGQwOGQ3MWQxNzU2MjM5ODJhZjhlMDRiMmEzNTQzMGU2YTZhYzcxZWM3ZjI2ZiJ9"
+          "resource": "repo://tests/test_layers.py#L9-L13",
+          "version": "repo-lines-v1:sha256:690f2a6896c9a0af79c37b223f8dd68f3f17789f82e6a2c9dc0d7d52e43cbb3e:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTMyYTM3YTNhOWI5MmRmNzlmNjMyZDQ1ZjFhMDEzMjZmZjA0ODQxNmMxZmU1MGVhOTc0MWVjMjNhZTMzZTRjMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWRmOTIyODlkODQ0NzllNGEyYzNiNTlhOGI1ZGUxZjIxZjNlYWM4MTBkZjQwZGNhNzRlMDQzOTQ3MTcxNmRkMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGY2OWM0MDQwZDg0NmFlYTM4OGVhNTY0YjNiMjc1MDMwZTU5ODcxMzAwMTVjNTM5ODkwMzgwY2M0M2M4MjRiZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTUyN2FiYzVkZjhkODg5MzcwMGU2Nzg2MDQ1YTAzZDExZWMyYTIyMDk2NjI5M2Y2YzA0NzBiMTM4NzkwYTdlYSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_98e4e76425ad4460b1cb1754ab194dc1",
+      "statement": "verify decide and verify serve answer with allow, warn, ask or deny by the level of the gravest finding. They give no decision when the event or the configuration cannot be used, when no suite is there for the event, when the text is empty, when no check of the suite reads this kind of input, when verify serve runs out of time, or when a check could not finish and no finding is at ask or enforce. When guards kept every check from the step, the decision is allow, with ran at 0.",
+      "evidence": [
+        {
+          "resource": "repo://docs/PROTOCOL.md#L104-L104",
+          "version": "repo-lines-v1:sha256:10fd8e88601ebfba9ae44750e9bf9af3fbedea364db3ae3c9b3bb3a72d826541:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTBmZDhlODg2MDFlYmZiYTlhZTQ0NzUwZTliZjlhZjNmYmVkZWEzNjRkYjNhZTNjOWIzYmIzYTcyZDgyNjU0MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTBmZDhlODg2MDFlYmZiYTlhZTQ0NzUwZTliZjlhZjNmYmVkZWEzNjRkYjNhZTNjOWIzYmIzYTcyZDgyNjU0MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTM3NzJkYzQxZGE2MmM5OTZjYWFkYmYwZDhhZjAxMWE0YWNiMDA5MTVkM2EyN2UwNmM3ODNkOWI1ZjY4MDliZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZWE1M2Y3Mjc3MDMxNmEzYmYzMWQzMDQxY2RlYzRjNzQ0YjZjOGIyMTEwN2I4ZmIzZTYyNjZlNjY1MzkwNjJmMiJ9"
+        },
+        {
+          "resource": "repo://docs/PROTOCOL.md#L89-L89",
+          "version": "repo-lines-v1:sha256:31021a7c28371532f4a17cdd65efaa9d952bc6072381fe971c5675824ca05e26:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzEwMjFhN2MyODM3MTUzMmY0YTE3Y2RkNjVlZmFhOWQ5NTJiYzYwNzIzODFmZTk3MWM1Njc1ODI0Y2EwNWUyNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzEwMjFhN2MyODM3MTUzMmY0YTE3Y2RkNjVlZmFhOWQ5NTJiYzYwNzIzODFmZTk3MWM1Njc1ODI0Y2EwNWUyNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDUyZjk2Zjc3OTdjMGU5MTRlNjE4ZWRlZDQzOTMxYTAyMDdkODNjYTIyYzAyN2MwYTI2YzM1ODgxMGVhOTQ4NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTZjMjc3MjZjMzBmNTc4ODk1NjhjZDlhNTc0MTZiYTAxZDA4MzRlZjI0MTQyM2U5ZmMzNzNjYWJiOTk5YjkyNiJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/model.py#L129-L137",
+          "version": "repo-lines-v1:sha256:05a3c3b1745fd1f40bfa38b1a52337115102804b3b144e9bb31747578acbc656:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2Y0OGRkZTY1Zjc0ZTY1NGM5NjY5NDVjNWQxMGE3Mjk1Yzg2MWRhYzBlODFhZGE0YzIwZjNiNGY4NGEzZDVjZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDJkNWVmMjk0ZTFhYmU3MmFiMTRmYjgyOWY5NGZlMzdiOWM5N2E2NWM4ZjliMzYzZTIxOWVlMTdiOWIxMjc2OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWNmMGMzOTg1YWVlOWJmYzg0ZTNkMmQyNzI5ZDI3MjljNjhhZjY1NzkyMDkxNjIwMjI1MWVkZTM1NDk2OWM3NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/protocol.py#L144-L155",
+          "version": "repo-lines-v1:sha256:bac2a29a6cffccfde5358ca0890dcdf06d1eaf94919a143dd2fe9de6f45efd57:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJkOTYwZmIwMTMzYjJmOTBjZGEyMDg0OTIyZWEzNDIxNmM4MzU1YmYwNDUyYjJiNDc5MDQ4Yjc5ZDdmYTZjMmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg5MzAwNjRhZmExZjk0M2JhZDAwYjY1OTA1Nzc5OTVjMDI3MGQ2NGEwOWJjNTUyZDk2ZjE0ZGMxYTNmN2RiYzUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI1MzRkZGJhNDlmNDZiZTNiYzlkMWQwNGIyYmVjMTE0NWY2ZjNlNTRkNTg1MzRlMGQ4Nzk5ZGIxMTNhNGFmMDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://src/agent_verifier/protocol.py#L17-L17",
+          "version": "repo-lines-v1:sha256:57ac285226402e7515380b41cdce64cf568e85d63ebf08f0bcfb873cf08a3605:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTdhYzI4NTIyNjQwMmU3NTE1MzgwYjQxY2RjZTY0Y2Y1NjhlODVkNjNlYmYwOGYwYmNmYjg3M2NmMDhhMzYwNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTdhYzI4NTIyNjQwMmU3NTE1MzgwYjQxY2RjZTY0Y2Y1NjhlODVkNjNlYmYwOGYwYmNmYjg3M2NmMDhhMzYwNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWU3ODc5OWNlMmY4MmU2OTAyMzJkYzhiMTkzOGU0MDdiZGU4ZDUxZjY3YWVlY2YwMzc2ZjJlNDgzZTk4ZmNmMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDVlNmViOWMzYjIzNDM5MWMyZWNlOTIzNTY3MjUzM2UwN2M4MDcyMDE5ZmUwNGM5ODg1NTMyMjQ4MjhmMTZmZCJ9"
+        },
+        {
+          "resource": "repo://src/agent_verifier/serve.py#L209-L219",
+          "version": "repo-lines-v1:sha256:a9a9c3cd303b512dcbdc2e06eceeba0c07df325cec873d32ea34b226675d211c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFjYWMwMDg5ZGJjYjYyYzYxMTA1ZGFkYzM3Y2I5ZTE2NzVjNmZjYjY5ZmYyMzI2MmMyZGM2MjdjY2RlZGU0ODQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmYzdlNjZmZWJmYzVkMjMxZDVmZDY0NmY3MTkyZGFkYzI3ZGU2ZWI5NmYzY2M5YjY5MDNhMTA4MjI0NDc0YmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVkY2U3YWJmNmQzMzY5MDg5OGJlMDcwNWIzOWI0YWQwZDcyYmRhNjU4MmUyN2QyZTMyNzdmNWY2MzE4NThmMzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFiNTlmNjcyYjM1ZmM1YzVhODE5YjdiMjM2ZTFhY2U5MTkzNGZlNDQyODRjYWM1Yzc1N2ZhZTA0YzkyNTQwN2MifQ"
+        },
+        {
+          "resource": "repo://src/agent_verifier/serve.py#L84-L108",
+          "version": "repo-lines-v1:sha256:2695b729d79450cc6017b9aca050a70ee9ac43735f1477d0f4d512e8416cc38c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdhOTg5ZTk4OWQ1ZDhmMjU5ZDRlYTE1MmFjZDhkYTBmYmI2ZTAyZGEzNGE5MDgyMzM4ZDAxNTA2NmMyNWMyZGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJjZTlkYzc0OGYyYmJiMGI4NDExMGUzMmQ1MDYyODc2ZTM0YjY3MzhmMTFjYmI0MmJjNWYzNGEyNjQ4MGYzNDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYxNzc3NWEyMzZhMzkyODg2ZGEyMDZiZWY2YmFlMmMzNTJmMzFlODVhZjBhZjgxMDEzZTAwMzFkZmYyYTg4YjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJiNDUyMDMwMWRmY2YwNzhkNTUzZjJhMzhkOTU5OGZiN2YxODgxOTNjYjYzZDhlZDRhOWUxY2M0MjRiNzFhZWYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0fd58dc648b74ffab3e1cfcf4761daca",
+      "statement": "The core can cut a message into items and read the kind that each declares, and a pack can declare what an item of a kind must hold, but no run uses either.",
+      "evidence": [
+        {
+          "resource": "repo://docs/PACKS.md#L103-L103",
+          "version": "repo-lines-v1:sha256:1ed82a213df730a57b4d6a833c5eb2f4ea2526fd30ad09da4abf6c5afcf539f8:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWVkODJhMjEzZGY3MzBhNTdiNGQ2YTgzM2M1ZWIyZjRlYTI1MjZmZDMwYWQwOWRhNGFiZjZjNWFmY2Y1MzlmOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWVkODJhMjEzZGY3MzBhNTdiNGQ2YTgzM2M1ZWIyZjRlYTI1MjZmZDMwYWQwOWRhNGFiZjZjNWFmY2Y1MzlmOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDIzMzhjNjE1MDZjOTJjZDFkODVmZGRhZmRlZmUwOGE5OGYwNzllODY1OTM5OTE2NzZhNTI5MzM2OTIzODI3YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTNkMGIyMzU4ZjBkOTY1NjIwNzZkZDRhNGVlMmMwYjQxMDNmNzcwNzNkMDk0YjhmMTE3NjQ3ZTNmN2FlYzAyOSJ9"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-22T14:36:41.751Z"
+    "at": "2026-12-27T11:22:51.993Z"
   }
 }
