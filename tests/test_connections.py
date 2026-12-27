@@ -1,4 +1,5 @@
 """The loop in docs/CONNECTIONS.md is run as it stands there, because people will copy it."""
+import importlib.util
 import os
 import re
 import sys
@@ -31,19 +32,22 @@ def loop(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with open(os.path.join(ROOT, 'docs', 'CONNECTIONS.md'), encoding='utf-8') as f:
         code, = re.findall(r'```python\n(.*?)```', f.read(), re.S)
-    names = {}
-    exec(compile(code, 'docs/CONNECTIONS.md', 'exec'), names)
+    (tmp_path / 'guide.py').write_text(code, encoding='utf-8')
+    spec = importlib.util.spec_from_file_location('guide', tmp_path / 'guide.py')
+    assert spec and spec.loader
+    guide = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(guide)
     ran, asked = [], []
 
     def use(line, agrees=False, output='done', **more):
         ran.clear()
-        given = names['use'](lambda line: ran.append(line) or output, lambda text: asked.append(text) or agrees, name='terminal', input={'line': line},
+        given = guide.use(lambda line: ran.append(line) or output, lambda text: asked.append(text) or agrees, name='terminal', input={'line': line},
                              **more or {'profile': {'name': 'shell', 'input': {'command': line}}})
         return bool(ran), given
-    use.verifier, use.asked = names['verifier'], asked
+    use.verifier, use.asked = guide.verifier, asked
     yield use
-    names['verifier'].stdin.close()
-    names['verifier'].wait(20)
+    guide.verifier.stdin.close()
+    guide.verifier.wait(20)
 
 
 def test_the_loop_in_the_guide(loop):

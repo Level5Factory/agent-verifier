@@ -60,10 +60,10 @@ class Agent(NamedTuple):
     log: Log | None = None
 
 
-def _tools(other='', **kinds):
+def _tools(shell, other='', **kinds):
     """{the name of a tool: (what it is, the field)}. Each kind is given as 'the field: the names of the tools'."""
     out = dict.fromkeys(other.split(), ('other', ''))
-    for kind, text in kinds.items():
+    for kind, text in {'shell': shell, **kinds}.items():
         for some in text.split(', '):
             key, _, names = some.partition(': ')
             out.update(dict.fromkeys(names.split(), (kind, key)))
@@ -74,7 +74,7 @@ TURNS = {'UserPromptSubmit': 'message', 'PreToolUse': 'before', 'PostToolUse': '
 AGENTS = {
     'claude-code': Agent(
         {**TURNS, 'PreSkillShellCommand': 'command'},
-        _tools(shell='command: Bash PowerShell Monitor', read='file_path: Read', write='file_path: Write', edit='file_path: Edit, notebook_path: NotebookEdit',
+        _tools('command: Bash PowerShell Monitor', read='file_path: Read', write='file_path: Write', edit='file_path: Edit, notebook_path: NotebookEdit',
                fetch='url: WebFetch', search='query: WebSearch',
                other='Agent Artifact AskUserQuestion CodeHost CronCreate CronDelete CronList EndConversation EnterPlanMode EnterWorktree ExitPlanMode ExitWorktree Glob Grep '
                      'ListAgents ListConnectors ListMcpResourcesTool ListPlugins ListSkills LSP McpEvents propose_skills PushNotification ReadMcpResourceTool ReadNotifications '
@@ -85,7 +85,7 @@ AGENTS = {
         log=Log('prompt_id', '"promptId":%s', '"type":"hook_additional_context","content":[%s]', '"subtype":"compact_boundary"')),
     'codex': Agent(
         {k: v for k, v in TURNS.items() if v != 'failed'},
-        _tools(shell='command: Bash', patch='command: apply_patch', read='path: view_image', web='search_query: webrun',
+        _tools('command: Bash', patch='command: apply_patch', read='path: view_image', web='search_query: webrun',
                other='clockcurr_time clocksleep collaborationfollowup_task collaborationinterrupt_agent collaborationlist_agents collaborationsend_message '
                      'collaborationspawn_agent collaborationwait_agent create_goal get_goal list_agent_models list_mcp_resource_templates list_mcp_resources '
                      'multi_agent_v1close_agent multi_agent_v1resume_agent multi_agent_v1send_input multi_agent_v1wait_agent read_mcp_resource request_permissions request_user_input '
@@ -93,7 +93,7 @@ AGENTS = {
         log=Log('turn_id', '"turn_id":%s', '"role":"developer","content":[{"type":"input_text","text":%s}]', '"type":"compacted"')),
     'gemini-cli': Agent(
         {'BeforeAgent': 'message', 'BeforeTool': 'before', 'AfterTool': 'after', 'AfterAgent': 'end'},
-        _tools(shell='command: run_shell_command', read='file_path: read_file', write='file_path: write_file', edit='file_path: replace', page='prompt: web_fetch',
+        _tools('command: run_shell_command', read='file_path: read_file', write='file_path: write_file', edit='file_path: replace', page='prompt: web_fetch',
                search='query: google_web_search',
                other='activate_skill ask_user complete_task enter_plan_mode exit_plan_mode get_internal_docs glob grep_search invoke_agent list_background_processes '
                      'list_directory list_mcp_resources read_background_output read_mcp_resource tracker_add_dependency tracker_create_task tracker_get_task tracker_list_tasks '
@@ -101,7 +101,7 @@ AGENTS = {
         mcp=r'(?!)', folder='GEMINI_PROJECT_DIR', hears=('message', 'after'), seeks=True, deny='deny', echoes=True),
     'qwen-code': Agent(
         TURNS,
-        _tools(shell='command: run_shell_command monitor', read='file_path: read_file zoom_image', write='file_path: write_file', edit='file_path: edit, notebook_path: notebook_edit',
+        _tools('command: run_shell_command monitor', read='file_path: read_file zoom_image', write='file_path: write_file', edit='file_path: edit, notebook_path: notebook_edit',
                fetch='url: web_fetch', search='query: web_search',
                other='agent ask_user_question ask_user_question_async cron_create cron_delete cron_list enter_plan_mode enter_worktree exit_plan_mode exit_worktree get_goal glob '
                      'grep_search list_agents list_directory list_sub_sessions loop_wakeup lsp propose_goal prune_tool_result read_mcp_resource record_artifact report_findings '
@@ -110,7 +110,7 @@ AGENTS = {
         folder='QWEN_PROJECT_DIR', asks=True, sorts=True),
     'grok-build': Agent(
         TURNS,
-        _tools(shell='command: run_terminal_command monitor', read='target_file: read_file', write='file_path: write', edit='file_path: search_replace', fetch='url: web_fetch',
+        _tools('command: run_terminal_command monitor', read='target_file: read_file', write='file_path: write', edit='file_path: search_replace', fetch='url: web_fetch',
                search='query: web_search',
                other='ask_user_question enter_plan_mode exit_plan_mode get_command_or_subagent_output grep image_edit image_gen image_to_video kill_command_or_subagent list_dir lsp '
                      'reference_to_video scheduler_create scheduler_delete scheduler_list search_tool send_feedback send_subagent_message spawn_subagent todo_write '
