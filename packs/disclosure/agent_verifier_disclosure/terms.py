@@ -23,15 +23,31 @@ WIDE = re.compile('[^\0-\u2dff\ufb00-\uffef]')            # what no alphabet wit
 NEAR = re.compile('[\0-\t\x0b-\u2dff\ufb00-\uffef]{2,}')
 PAIRS = re.compile('(?:[^\0]\0){3,}|(?:\0[^\0]){3,}')      # text in UTF-16, read as something else
 # what can divide a short word: a sign that joins two lines, or the end of one quoted part and the start of the next
-BREAK = r'''(?:[-\\=][ \t]*[\n\v][ \t#*/>|]*|["'`][\s+.,&\\]*["'`])?'''
+BREAK = r'''(?:[-\\=][ \t]*[\n\v]-?[ \t#*/>|+]*|["'`][\s+.,&\\]*["'`])?'''
 CLOSE = r'(?:[ \t]*[\n\v][ \t#*/>|]*)?'                      # and where a line ends in a script that has no spaces
 RAISED = str.maketrans('¹²³⁰⁴⁵⁶⁷⁸⁹', '1230456789')
 SHORT = {'prof', 'univ', 'dept', 'corp'}                   # words that end in a dot, beside those of fewer than four letters
 LIKE = {'0': 'o', '1': 'l', 'i': 'l', '3': 'e', '4': 'a', '5': 's', '7': 't'}           # digits that look like letters, and an i like an l
 ALIKE = str.maketrans(LIKE)
+SHAPED = {'o': '0', 'i': '1', 'l': '1', 'e': '3', 'a': '4', 's': '5', 't': '7'}
 SPELT = {ord(x): y for x, y in zip('äöüÄÖÜøØåÅ', 'ae oe ue Ae Oe Ue oe Oe aa Aa'.split(), strict=True)}
+# what stands between an owner and a repository that a program, a setting or a command names apart, in this order or the other one
+APART = r'''["'\s,;&)]{1,40}+(?:--(?:[a-z]{1,12}-)?%s[\s=]{1,9}|(?:(?:-{1,2}[a-z]{1,12}|export|const|let|var|set)\s{1,9})?(?:[a-z]{1,12}_){0,2}%s["']?\s{0,9}[:=]\s{0,9})["']?'''
+OWNERS, NAMES = '(?:owner|org(?:ani[sz]ation)?)', '(?:repo(?:sitory)?(?:[_-]?name)?|name|project)'
+THEN_NAME, THEN_OWNER = APART % (NAMES, NAMES), APART % (OWNERS, OWNERS)
+# the same for an owner alone, and here a person can have an organization and a name
+WHOSE = [('owner', NAMES), ('org(?:ani[sz]ation)?', '(?:repo(?:sitory)?(?:[_-]?name)?|project)')]
+NAME = r'(?!\d{1,4}(?:\.\d{1,4}){1,3}(?![\w-]))[a-z0-9_.-]{0,100}[a-z0-9_]'                      # of a repository, but not the version of a program
+ELSE = ('orgs', 'users', 'sponsors', 'home', 'heads', 'tree')          # what stands before such a name where no repository follows
+DASH = re.compile('[\u2012-\u2015]')                     # it looks like a hyphen, but no name holds one
+# in what git and its hosts write for a merge, a branch of an owner follows, and no repository
+MERGED = re.compile(r'''Merge (?:pull request #\d{1,9} from |(?:remote-tracking )?(?:branch|tag|commit)(?:e?s)? (?:[^\n]{0,150} )?(?:into '?|')(?:[\w.-]{1,60}/)?)\Z''')
 TURNS, SPELLED, SPLIT, SURE = 5, 4, 8, 6        # how many letters a term needs to be found in a name such as getBlue; as B-l-u-e; split
                                                 # anywhere, and with digits for letters; and in data that is no text, in any spelling
+
+
+# what a short word with digits is, too: a number on the base 16, a name with a number behind it, and one such as l10n
+_OTHER = r'(?!(?:[0-9a-f]++|[a-z]++\d++|[a-z]\d\d[a-z])(?!%s))' % WORD
 
 
 class Pattern:
@@ -71,18 +87,28 @@ class Term:
         if not self.words:
             raise ValueError('%s has no sign that can be seen' % which)
         self.alike = self.letters.translate(ALIKE)
+        self.names = [x for x in shown.lower().split() if letters(x)]
+        self.behind = letters(self.names[-1] + ''.join(self.names[:-1])) if len(self.names) > 1 else ''        # Heron, Blue
+        self.halves = [letters(x) for x in shown.split('/')] if re.fullmatch(r'[^\s/]+/[^\s/]+', shown) else []
         # a short word can be cut with a dot of its own, as in Dr. Wren
         self.gap = ANY if re.search(r'[.!?;]\s', shown) or any(len(x) < 4 or x in SHORT for x in self.words[:-1]) else GAP
 
     def find(self, t):
-        if t.wide:
-            yield from [(t.own, self.plain)] if WIDE.search(self.term) else []
+        if t.wide or self.size < t.least:
+            yield from [(t.own, self.plain)] if t.wide and WIDE.search(self.term) else []
             return
         if t.data and self.size < SURE:                 # among other bytes, a few letters come together by accident
             if letters(self.own) in t.raw:
                 yield t.own, self.plain
         elif self.letters in t.low or self.size >= SPLIT and self.alike in t.alike:
             yield t.one, self.loose if t.data else self.made
+        # where a word stands both ways, the one above finds only the first
+        if SPELLED <= self.size < SPLIT and not (t.data and self.size < SURE) and t.alike.count(self.alike) > t.low.count(self.letters):
+            yield t.one, self.digits
+        if self.behind and self.behind in t.low and not t.data:
+            yield t.one, self.turned
+        if self.halves and all(x in t.low for x in self.halves):
+            yield t.one, self.divided
         if self.twice and letters(self.own) in t.raw:   # one form for all that look alike can miss a word in other letters
             yield t.own, self.plain if t.data else self.native
 
@@ -101,6 +127,24 @@ class Term:
         return re.compile('|'.join(self.forms), re.I)
 
     @cached_property
+    def digits(self):
+        """A short term with digits for some of its letters, which has to stand alone. None of its words can be a number on the base 16, or
+        one such as sha1 or l10n."""
+        words = (_OTHER + ''.join('[%s%s]' % (x, SHAPED[x]) if x in SHAPED else re.escape(x) for x in letters(word)) for word in self.words)
+        return re.compile(r'(?<!%s)%s(?!%s)' % (WORD, _sequence(words, self.gap), WORD), re.I)
+
+    @cached_property
+    def turned(self):
+        """The last word first, as a list of people has it."""
+        *first, last = (r'[\W_]{0,3}'.join(map(re.escape, filter(None, re.split(r'[\W_]+', x)))) for x in self.names)
+        return re.compile(r'(?<!%s)%s,\s{0,9}%s(?!%s)' % (WORD, last, r'\s{1,9}'.join(first), WORD), re.I)
+
+    @cached_property
+    def divided(self):
+        owner, name = map(re.escape, fold(self.term).split('/'))
+        return re.compile(r'(?<!%s)(?:%s|%s)(?!%s)' % (WORD, owner + THEN_NAME + name, name + THEN_OWNER + owner, WORD), re.I)
+
+    @cached_property
     def made(self):
         first, last = (self.ends[0] + self.words[0])[0], (self.words[-1] + self.ends[1])[-1]
         return re.compile(_whole(first + last, '|'.join(self.forms), TURN if self.size >= TURNS else '', _like(first)), re.I)
@@ -116,6 +160,42 @@ class Term:
         if SPELLED <= self.size < SPLIT:
             forms += [_spelled(self.words), _sequence((BREAK.join(word) for word in self.words), self.gap)]
         return [start + form + end for form in forms]
+
+
+class Owner:
+    """Each repository of an owner that no line calls public: also one that is newer than the list."""
+
+    def __init__(self, which, owner, public):
+        self.which, self.owner, self.name = which, letters(fold(owner)), re.escape(fold(owner))
+        self.known = '|'.join(re.escape(fold(name)) for name in public) or '/'
+        self.made = self.pattern(r'(?:\.wiki)?(?:\.git|\.svg)?(?!_{0,9}[a-z0-9]|-{1,9}[a-z0-9_]|\.[a-z0-9_])')
+        self.joined = self.pattern('')                  # where something was put together, more can follow the name of a public one
+
+    def pattern(self, end):
+        name, given = '(?!(?:%s)%s)%s' % (self.known, end, NAME), r'''%s["']?(?:\s{0,9}[:=]\s{0,9}|\s{1,9})["']?'''
+        # in a path, but not where another sign follows a backslash, as `\\n` does behind the name of the owner, or `\\.` in a pattern
+        path = r'(?<!{0})(?<!{0}_)(?<![.@-])(?<!{1}/){2}{1}(?:/|\\{{1,2}}(?!u[0-9a-f]{{4}}|x[0-9a-f]{{2}})(?:(?![nt])|(?<=\\{1}\\)|(?<=\\{1}\\\\))(?=[^\W_][\w.-]{{3}}))'.format(
+            WORD, self.name, ''.join(r'(?<!%s[/\\])(?<!%s\\\\)' % (x, x) for x in ELSE))
+        ways = [path + name]
+        for owner, names in WHOSE:
+            ways += [given % owner + self.name + APART % (names, names) + name, given % names + name + APART % (owner, owner) + self.name + r'(?![\w-])']
+        return re.compile('|'.join(ways), re.I)
+
+    def find(self, t):
+        if self.owner in t.low:
+            dash = DASH.search(t.text)
+            yield t.one, _But(self.joined if t.least else self.made, lambda m: MERGED.search(m.string, max(0, m.start() - 200), m.start())
+                              or dash and not self.made.search(fold(DASH.split(t.said(m, 0))[0])))
+
+
+class _But:
+    """The matches of a pattern but for some."""
+
+    def __init__(self, made, other):
+        self.made, self.other = made, other
+
+    def finditer(self, text):
+        return (m for m in self.made.finditer(text) if not self.other(m))
 
 
 def _like(sign):
@@ -157,6 +237,7 @@ class List:
     zones: list = field(default_factory=list)
     authors: list = field(default_factory=list)
     homes: list = field(default_factory=list)
+    public: list = field(default_factory=list)          # [owner, name] of a repository that anybody may see
 
     def holds(self, to):
         """Whether the list holds for a push to this address: not where it names it as private, with the host or without."""
@@ -171,7 +252,7 @@ def address(url):
 
 def read(name, lines):
     """The list of these lines. ValueError when one cannot be used. It names the line and does not give its text."""
-    out = List(name)
+    out, owners = List(name), []
     for n, line in enumerate(lines, 1):
         line, which = unicodedata.normalize('NFC', line.replace('\ufeff', '').strip()), '%s, line %d' % (name, n)
         if not line or line.startswith('#'):
@@ -185,9 +266,9 @@ def read(name, lines):
             if not re.search(r'(?<!\\)(?:\\\\)*\\(?!\\)', line):           # as a JSON writes each of them
                 line = line.replace('\\\\', '\\')
         word, colon, rest = line.partition(':')
-        if not colon or word.lower() not in ('re', 'zone', 'author', 'private'):
+        if not colon or word.lower() not in ('re', 'zone', 'author', 'private', 'owner', 'public'):
             word, rest = '', bare
-            if re.match(r'\W+(?:re|zone|author|private):', rest, re.I):
+            if re.match(r'\W+(?:re|zone|author|private|owner|public):', rest, re.I):
                 raise ValueError('%s has a sign before its first word, which so means nothing' % which)
         word, rest = word.lower(), rest.strip()
         if not rest:
@@ -205,12 +286,21 @@ def read(name, lines):
             out.homes.append(address(rest))
             if len(out.homes[-1]) < 2:
                 raise ValueError('%s needs an owner and a name, such as kitchen/recipes' % which)
+        elif word == 'public':
+            out.public.append(address(rest))
+            if len(out.public[-1]) != 2:
+                raise ValueError('%s needs an owner and a name, such as kitchen/menu' % which)
+        elif word == 'owner':
+            if not re.fullmatch(r'[\w-][\w.-]*', rest):
+                raise ValueError('%s needs only the name of an owner, such as kitchen' % which)
+            owners.append((which, rest))
         elif word == 're':
             out.terms.append(Pattern(which, rest))
         elif re.search(r';\s|\t', rest):
             raise ValueError('%s holds more than one term: give each a line of its own' % which)
         else:                                           # and as those write it who lack the letters
             out.terms += [Term(which, x) for x in dict.fromkeys((rest, rest.translate(SPELT)))]
+    out.terms += [Owner(which, owner, [name for whose, name in out.public if whose == owner.lower()]) for which, owner in owners]
     if lines and not (out.terms or out.zones or out.authors):
         raise ValueError('%s asks for nothing' % name)
     return out
@@ -228,11 +318,13 @@ class Reading:
     """One reading of a text, with what the search needs of it. `one` is the text in one spelling. A `wide` one is only for terms in
     a script that other data gives by accident, and another one of the same text has the rest."""
 
-    def __init__(self, text, kind='text', lines=None):
+    def __init__(self, text, kind='text', lines=None, how=''):
         self.starts = {}                                # of the parts that a line is made of, in each form
         self.text, self.lines, self.data, self.sealed = text, lines, kind == 'data', lines if kind in ('sealed', 'cut') else ()
         self.cut = kind == 'cut'                        # there is more in it than was read
         self.wide = kind == 'wide'
+        # how long a term is, at least, that counts in what was put together: two short words can meet there by accident
+        self.least = {'joined': SPELLED, 'broken': TURNS}.get(how or kind, 0)
 
     @cached_property
     def low(self):
@@ -305,6 +397,11 @@ def read_as(text, data=False):
     return _read_as(text, data) if len(text) < 10_000 else _read_as.__wrapped__(text, data)
 
 
+@lru_cache(maxsize=1)                                   # other data comes in several codes, and what can be read in it is the same in most
+def _printed(plain, at):
+    return [Reading(some, 'data', at if lines is None else [(at[a - 1][0], at[b - 1][1]) for a, b, *_ in lines], how) for some, how, lines in readings(plain) if some]
+
+
 @lru_cache(maxsize=64)                                  # the same names come again and again
 def _read_as(text, data):
     if not data:
@@ -312,16 +409,22 @@ def _read_as(text, data):
     out, (plain, at) = [Reading(text, 'data')], strings(text)
     if WIDE.search(text):
         out = [Reading('\n'.join(NEAR.findall(text)), 'data', lambda: strings(text, NEAR)[1]), Reading(text, 'wide')]
-    return out + [Reading(some, 'data', at if lines is None else [(at[a - 1][0], at[b - 1][1]) for a, b, *_ in lines]) for some, _, lines in readings(plain) if some]
+    return out + _printed(plain, tuple(at))
 
 
-def hits(read, lists):
-    """(first line, last line, which term, its text) for each place in the readings of a text where a term is, once."""
-    done = set()
+def plain(text):
+    """Whether what is one of several readings can be a text too, as in a code that nothing names."""
+    return text.count('\0') * 4 < len(text) and not WIDE.search(text)
+
+
+def hits(read, lists, path=lambda line: False):
+    """(first line, last line, which term, its text) for each place in the readings of a text where a term is, once. `path` says of a
+    line whether it names a file or a branch: a folder there can have the name of an owner, and what is in it is no repository."""
+    done, terms = set(), [term for x in lists for term in x.terms]
     for t in read:
-        for term in (term for x in lists for term in x.terms):
+        for term in terms:
             for text, made, *lined in term.find(t):
                 for first, last, m in t.places(text, made.finditer(*lined or [text])):
-                    if (term, first, last) not in done:
+                    if (term, first, last) not in done and not (isinstance(term, Owner) and path(first)):
                         done.add((term, first, last))
                         yield first, last, term.which, m.group()
