@@ -7,7 +7,8 @@
                           each licence was read at the version that is in use, so a new version asks for a new reading
 
 A package's licence is an SPDX expression that someone read at its source and wrote under `packages`: soup = "MIT", or with
-the version that they read, soup = { licence = "MIT", version = "1.2.0" }. A version can be a list, and "*" stands for any.
+the version that they read, soup = { licence = "MIT", version = "1.2.0" }. A version can be a range, such as ">=1.2, <2", for
+which that person decided, and a list of versions and ranges. "*" stands for any.
 The version in use is the one in a lock file (uv.lock, poetry.lock, Cargo.lock, package-lock.json), or in a pin of Python's
 (soup==1.2.0). Nothing is looked up on the network, so an unknown package is a finding, not a guess. Manifests read:
 pyproject.toml, requirements files (*requirements*.txt, or a .txt in a folder `requirements`), package.json and Cargo.toml.
@@ -15,6 +16,7 @@ Packages outside Python are named `npm:NAME` and `cargo:NAME`. A package that a 
 that address, up to a `#`, because the licence of another package of its name says nothing about it."""
 import ast
 import json
+import operator
 import posixpath
 import re
 import sys
@@ -55,6 +57,8 @@ DOT = re.compile(r'(?<![ \t\f\n])(?:[ \t\f]|\\\r?\n)*\.(?:[ \t\f]|\\\r?\n)*')   
 ENDLESS = re.compile(r'(?<![\w.])(?:from)?\.*(?:\w+\.){1000}')       # Python itself takes time with the square of the parts of such a name
 # soup[hot]==1.2 ; python_version > "3", or soup (==1.2)
 PIN = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*\s*(?:\[[^\]]*\]\s*)?\(?={2,3}\s*([^\s;,*()|]+)\s*(?:\)\s*)?(?:(?:;|--).*)?', re.S)
+SIGNS = {'<': operator.lt, '<=': operator.le, '>': operator.gt, '>=': operator.ge}
+BOUND = re.compile(r'\s*([<>]=?)\s*(\S+)\s*')
 FIX = 'read the licence at the package\'s own source, and add the package under [pack.licences] settings.packages'
 LOCK = 'keep a lock file, or pin the version. For a package of any version, write version = "*" beside its licence'
 PIN_IT = 'pin the version, as pip reads no lock file. For a package of any version, write version = "*" beside its licence'
@@ -249,6 +253,31 @@ def _short(version):
     return '.'.join(parts) if re.fullmatch('v?[0-9.]+', version) else version
 
 
+def _numbers(version):
+    """A version of numbers and dots as something to compare, in which 1.2 and 1.2.0 are the same. None for any other, such as
+    2.0rc1 or 1.2+hot, because each language has rules of its own for the order of those."""
+    if not re.fullmatch(r'v?[0-9]{1,999}(?:\.[0-9]{1,999})*', version):        # Python refuses to read much longer numbers
+        return None
+    parts = [int(x) for x in version.removeprefix('v').split('.')]
+    while len(parts) > 1 and not parts[-1]:
+        parts.pop()
+    return tuple(parts)
+
+
+def _range(entry):
+    """The bounds, as (sign, numbers), of a range of versions such as ">=1.2, <2", or None for an entry that is one version.
+    ValueError for one that is neither, and for a range with no version in it."""
+    if entry == '*' or not re.search(r'[<>=~^*,]|\S\s+\S', entry):
+        return None
+    bounds = [(m[1], _numbers(m[2])) if m else ('', None) for m in map(BOUND.fullmatch, entry.split(','))]
+    if any(at is None for _, at in bounds):
+        raise ValueError('is neither one version nor a range such as ">=1.2, <2", with numbers and dots alone after each sign')
+    low = max([((0,), False), *((at, sign == '>') for sign, at in bounds if sign[0] == '>')])
+    if any(at < low[0] or at == low[0] and (low[1] or sign == '<') for sign, at in bounds if sign[0] == '<'):
+        raise ValueError('leaves no version in its range')
+    return bounds
+
+
 def _taken(address):
     """The address of a git repository in a lock file, without what follows it, and the commit that it names."""
     where, _, commit = address.partition('#')
@@ -404,7 +433,7 @@ def modules_of(text):
 
 def checks(s):
     allowed = set(s['allowed'])
-    packages, at = {}, {}               # name -> the licence, and the versions that it was read at
+    packages, at, ranges = {}, {}, {}   # name -> the licence, the versions that it was read at, and the ranges among them
     for name, given in s['packages'].items():
         known = given if isinstance(given, dict) else {'licence': given}
         read = known.get('version', [])
@@ -412,8 +441,16 @@ def checks(s):
         if set(known) - {'licence', 'version'} or not isinstance(known.get('licence'), str) or not isinstance(read, list) or not all(isinstance(x, str) for x in read):
             raise ValueError('packages.%s must be an SPDX expression, or { licence = "...", version = "..." }' % name)
         name = name if ':' in name else plain(name)
-        packages[name], at[name] = known['licence'], set(read)
+        packages[name], at[name], ranges[name] = known['licence'], set(read), []
         allows(known['licence'], allowed)
+        for x in read:
+            try:
+                bounds = _range(x)
+            except ValueError as e:
+                raise ValueError('packages.%s: the version "%s" %s' % (name, x, e)) from None
+            if bounds and re.match('(?!npm:|cargo:).*:', name):
+                raise ValueError('packages.%s: the version "%s" is a range, and what comes from an address, such as a commit, has no order' % (name, x))
+            ranges[name] += [bounds] if bounds else []
     own = {x if ':' in x else plain(x) for x in s['own']}
     if idle(s['sources']):              # the check would look at nothing, and pass
         raise ValueError('sources: %s matches no file' % ', '.join(idle(s['sources'])))
@@ -490,10 +527,12 @@ def checks(s):
 
     def aged(name, version):
         """Why the licence of a package has to be read for this version, or None."""
-        same = str if ':' in name else _short
-        if '*' in at[name] or same(version) in map(same, at[name]):
+        same, numbers = str if ':' in name else _short, _numbers(version)
+        if '*' in at[name] or same(version) in map(same, at[name]) or numbers and any(all(SIGNS[sign](numbers, x) for sign, x in bounds) for bounds in ranges[name]):
             return None
-        return '%s %s is in use, and its licence was read %s' % (name, version, 'at ' + ', '.join(sorted(at[name])) if at[name] else 'for no version')
+        return '%s %s is in use, and its licence was read %s%s' % (
+            name, version, 'at ' + ', '.join(re.sub(r'\s', '', x) if _range(x) else x for x in sorted(at[name])) if at[name] else 'for no version',
+            '; a range holds only for versions of numbers and dots' if ranges[name] and not numbers else '')
 
     def versions(i):
         locked = {}                     # folder -> the names that its lock files cover
@@ -569,6 +608,7 @@ READ = {'versions': True, 'packages': {'left-pad-py': {'licence': 'MIT', 'versio
                                        'any': {'licence': 'MIT', 'version': '*'}, 'cargo:soup': {'licence': 'MIT', 'version': '1.0.0'}, 'copyleaf': 'GPL-3.0-only',
                                        **dict.fromkeys(('stew', 'npm:leek'), {'licence': 'MIT', 'version': '3'}), 'npm:stew': {'licence': 'MIT', 'version': '*'},
                                        TGZ: {'licence': 'MIT', 'version': '2.0.0'},
+                                       **dict.fromkeys(('basil', 'cargo:basil', 'npm:basil'), {'licence': 'MIT', 'version': ['1.0', '>=1.2, <2', '>3.1,<=4']}),
                                        'old': 'MIT', 'github:home/stew': 'MIT', 'git+https://git.example/stew.git@feature/x': 'MIT', 'git+https://git.example/salt.git@feature/x': 'MIT', **dict.fromkeys(('https://git.example/stew', 'git+ssh://git@git.example/stew.git'), {'licence': 'MIT', 'version': 'ab12'})}}
 KNOWN = {'packages': {'left-pad-py': 'MIT OR GPL-3.0-only', 'copyleaf': 'GPL-3.0-only', 'npm:tidy': 'ISC'}}
 FIXTURES = [
@@ -706,6 +746,14 @@ FIXTURES = [
         'left_pad.py==1.2.10\n', 'left_pad.py (==1.2,<2)\n', 'left_pad.py==1.2 ; python_version < "3"\nleft_pad.py>=1.2 ; python_version >= "3"\n',
         'left_pad.py==1.3\n', 'left_pad.py>=1.2\n', 'left_pad.py==1.*\n', 'left_pad.py==1.2,<2\n', 'old==1\n', 'left_pad.py==1.2\nleft_pad.py==1.3; python_version < "3"\n')],
     Fixture('licences.versions', True, _change('pyproject.toml', '[build-system]\nrequires = ["left-pad-py==1.3"]\n'), READ),
+    *[Fixture('licences.versions', bad, _change('requirements.txt', 'basil==%s\n' % x), READ) for bad, versions in (
+        (False, ('1', '1.0.0', '1.2', '1.2.0', '1.10', '1.99.7', '1.5.0.0.1', '1.7.1735312345678901234', '3.1.0.1', '4.0')),
+        (True, ('1.1.9', '2', '2.0.0', '3.1', '4.0.1', '20', '1.5rc1', '1.5.post1', '1.5+hot', '1.5-1', '1.\u0665', '1!1.5', 'ab12'))) for x in versions],
+    *[Fixture('licences.versions', bad, _locked('Cargo.lock', '[[package]]\nname = "basil"\nversion = "%s"\nsource = "registry+https://index.example"\n' % x), READ)
+      for bad, x in ((False, '1.2.0'), (False, '1.10.3'), (True, '2.0.0'), (True, '1.5.0-rc.1'), (True, '1.5.0-0'), (True, '1.5.0+hot'))],
+    *[Fixture('licences.versions', bad, _locked('package-lock.json', '{"packages": {"node_modules/basil": {"version": "%s"}}}\n' % x), READ)
+      for bad, x in ((False, '1.5.0'), (True, '2.0.0'), (True, '1.5.0-0'))],
+    Fixture('licences.versions', True, _change('requirements.txt', 'basil>=1.2,<2\n'), READ),
     *[Fixture('licences.versions', bad, _locked('uv.lock', GIT % 'source = { git = "https://git.example/stew?rev=main#ab12" }', (
         'pyproject.toml', NEEDS % ('stew @ git+https://git.example/%s.git@feature/x' % x))), READ) for x, bad in (('stew', False), ('salt', True))],
     *[Fixture('licences.versions', bad, _change('pyproject.toml', POETRY % x), READ) for bad, x in (
