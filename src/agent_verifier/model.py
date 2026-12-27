@@ -120,9 +120,9 @@ class Before:
 class Finding:
     """One thing wrong: the rule, where, why it holds, and the fix. `level` None takes the level of its check. `hides` is a
     name that must not be printed, such as that of a file: the command leaves it out of all that it says. `words` are parts
-    of the text that no other check may quote. `state` says that this is so of the files as they stand, whatever the change does to
-    them, and that no other fault can hide behind it: the check looked on, and found all else. Only such a one can be an old one, which
-    `new` leaves out."""
+    of the text that no other check may quote. `about` is all of the text that this is about, such as a
+    sentence, if the check says it of each such text, whatever else it finds. Only a finding that has it, and a line, can be an old one,
+    which `new` leaves out."""
     rule: str
     where: str
     why: str
@@ -131,7 +131,7 @@ class Finding:
     level: int | None = None
     hides: str = ''
     words: tuple[str, ...] = ()
-    state: bool = False
+    about: str = ''
 
     def key(self):
         return (self.where, self.line, self.rule, self.why, self.fix, -1 if self.level is None else self.level, self.hides, self.words)

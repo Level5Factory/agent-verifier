@@ -236,40 +236,33 @@ def _lines(text):
 
 
 def _unseen(now, look, i):
-    """The report without the findings that the check, which is `look`, had of the files as they were, and with those as `known`. Only
-    one with `state` can be old, and none about a file that nobody could read. It was there before if the check said the same of the
-    same file, and of a line with the same text. So a line may move, and where the same line comes twice, only the second one is new.
-    Nobody knows what a finding without a line is about in its file, so it is new where the change touches that. One that hides a word
-    which it did not hide before is new. Whatever else one is about, such as a commit, the branch or a folder, is new with the
-    change."""
+    """The report without the findings that the check, which is `look`, had of the files as they were, and with those as `known`. One
+    was there before if the check said the same about the same text of the same file, at a line with the same text. So a line may move,
+    and where the same line comes twice, only the second one is new. All else is new: what says not which text it is about, what names
+    no line, and what is about a file that nobody could read or that was not there, a commit, the branch or a folder."""
     was, texts, others = i.was, {p.name: p.text for p in i.parts}, {*i.unread, *i.still_unread, *(p.name for p in i.parts if p.kind != 'file')}
     lines = {}
 
     def key(f, late):
         """What two findings share that say the same, or None for one that is new in any case."""
-        if not f.state or f.where not in was.files or f.where in others:
+        if not f.about or f.line < 1 or f.where not in was.files or f.where in others:
             return None
-        if f.line > 0 and (late, f.where) not in lines:
+        if (late, f.where) not in lines:
             part = was.parts.get(f.where)
             text = texts.get(f.where, part and part.before if f.where not in was.changed else None) if late else part and part.text
             lines[late, f.where] = _lines(text) if text else ()
-        line = tuple(x[f.line - 1] if f.line <= len(x) else None for x in lines[late, f.where]) if f.line > 0 else ()
-        if not any(x is not None for x in line):
-            return None if f.where in was.changed else (replace(f, fix='', words=()), ())
-        return replace(f, fix='', line=0, words=()), line
+        line = tuple(x[f.line - 1] if f.line <= len(x) else None for x in lines[late, f.where])
+        return (replace(f, line=0, about=' '.join(f.about.split())), line) if any(x is not None for x in line) else None
     found = [(key(f, True), f) for f in sorted(now.findings, key=lambda f: f.key())]
     if all(same is None for same, _ in found):          # nothing can be an old one
         return now
-    before, old, words, out, known = Report(), Counter(), {}, [], []
+    before, out, known = Report(), [], []
     look(was.of(i), before)
     if before.errors:                                   # nobody knows all that it would have said, so everything counts
         return replace(now, errors=now.errors or [(name, 'on the files before the change: ' + e) for name, e in before.errors])
-    for f in before.findings:
-        same = key(f, False)
-        old[same] += 1
-        words.setdefault(same, set()).update(f.words)
+    old = Counter(key(f, False) for f in before.findings)
     for same, f in found:
-        there = same is not None and old[same] > 0 and words[same].issuperset(f.words)
+        there = same is not None and old[same] > 0
         old[same] -= there
         (known if there else out).append(f)
     return replace(now, findings=out, known=known)

@@ -380,23 +380,23 @@ def look(name, run, **more):
 
 
 def _lead_nowhere(i):
-    return [Finding('t.links', p.name, 'leads nowhere', '', n, state=True) for p in i.parts if p.kind == 'file'
+    return [Finding('t.links', p.name, 'leads nowhere', '', n, about=line) for p in i.parts if p.kind == 'file'
             for n, line in enumerate(p.text.split('\n'), 1) if line.startswith('to ') and line[3:] not in i.tree]
 
 
-SALTS = look('salt', lambda i: [Finding('t.salt', p.name, 'has salt', '', n, state=True) for p in i.parts if p.kind != 'branch'
+SALTS = look('salt', lambda i: [Finding('t.salt', p.name, 'has salt', '', n, about=line) for p in i.parts if p.kind != 'branch'
                                for n, line in enumerate(p.text.split('\n'), 1) if 'salt' in line], level=ENFORCE)
 LEADS = look('links', _lead_nowhere, needs=('*.md',))
-NAMES = look('names', lambda i: [Finding('t.names', x, 'has a capital letter', state=True) for x in sorted(i.tree) if x != x.lower()])
-PLAN = look('plan', lambda i: [] if any(p.name == 'plan' and p.text for p in i.parts) else [Finding('t.plan', 'plan', 'is missing or unreadable', state=True)], needs=('plan',))
-UNREAD = look('unread', lambda i: [Finding('t.unread', x, 'is no text', state=True) for x in i.unread])
+NAMES = look('names', lambda i: [Finding('t.names', x, 'has a capital letter', line=1, about=x) for x in sorted(i.tree) if x != x.lower()])
+PLAN = look('plan', lambda i: [] if any(p.name == 'plan' and p.text for p in i.parts) else [Finding('t.plan', 'plan', 'is missing or unreadable', line=1, about='plan')], needs=('plan',))
+UNREAD = look('unread', lambda i: [Finding('t.unread', x, 'is no text', line=1, about=x) for x in i.unread])
 GROWN = look('grown', lambda i: [Finding('t.grown', p.name, 'grew') for p in i.parts if p.kind == 'file' and len(p.text) > len(p.before or '')])
-PAGES = look('pages', lambda i: [Finding('t.pages', p.name, 'has salt', '', n, state=True) for p in i.parts for n, x in enumerate(p.text.splitlines(), 1) if 'salt' in x])
-ISSUE = look('issue', lambda i: [Finding('t.issue', p.name, 'names no issue', state=True) for p in i.parts if p.kind == 'commit'])
+PAGES = look('pages', lambda i: [Finding('t.pages', p.name, 'has salt', '', n, about=x) for p in i.parts for n, x in enumerate(p.text.splitlines(), 1) if 'salt' in x])
+ISSUE = look('issue', lambda i: [Finding('t.issue', p.name, 'names no issue', line=1, about='x') for p in i.parts if p.kind == 'commit'])
 # these are about what the change does, and would have said the same of an untouched file before it
 FORGOTTEN = look('forgotten', lambda i: [Finding('t.forgotten', p.name, 'has no new line') for p in i.parts if p.name == 'log' and p.text == p.before], needs=('log',))
 MISSING = look('missing', lambda i: [Finding('t.missing', 'log', 'was not touched')] if 'log' in i.tree and not any(p.name == 'log' for p in i.parts) else [])
-WHOLE = look('whole', lambda i: [Finding('t.whole', 'change', 'names no issue', state=True)])
+WHOLE = look('whole', lambda i: [Finding('t.whole', 'change', 'names no issue', line=1, about='x')])
 
 
 @pytest.mark.parametrize(('suite', 'before', 'after', 'found', 'known'), [
@@ -418,10 +418,10 @@ WHOLE = look('whole', lambda i: [Finding('t.whole', 'change', 'names no issue', 
     (when_(lambda i: 'p' in i.unread, LEADS), {'n.md': 'to a', 'p': 'x'}, {'p': b'\0'}, [], 1),
     (first(when_(lambda i: any(p.name == 'd' for p in i.parts), LEADS), NAMES), {'n.md': 'to a', 'B': 'x'}, {'d': 'x'}, [], 1),
     # names, and what is no text
-    (NAMES, {'A': 'x'}, {'B': b'\0', 'C/d': 'x'}, [('B', 0), ('C', 0), ('C/d', 0)], 1), (NAMES, {'A/b': 'x'}, {'A/c': 'x'}, [('A', 0), ('A/c', 0)], 1),
-    (PLAN, {'plan': 'x'}, {'plan': b'\0'}, [('plan', 0)], 0), (PLAN, {'plan': 'x'}, {'plan': None}, [('plan', 0)], 0), (PLAN, {'plan': b'\0'}, {'plan': b'\0\0'}, [('plan', 0)], 0),
-    (PLAN, {'plan': b'\0'}, {'a': 'x'}, [('plan', 0)], 0), (PLAN, {'plan': ''}, {'a': 'x'}, [], 1), (PLAN, {}, {'a': 'x'}, [('plan', 0)], 0), (UNREAD, {'p': b'\0', 'q': 'x'}, {'p': b'\0\0', 'q': b'\0'}, [('p', 0), ('q', 0)], 0),
-    (each(config._parts, UNREAD), {'p': b'\0', 'q': 'x'}, {'p': b'\0\0', 'q': b'\0'}, [('p', 0), ('q', 0)], 0),
+    (NAMES, {'A': 'x'}, {'B': b'\0', 'C/d': 'x'}, [('A', 1), ('B', 1), ('C', 1), ('C/d', 1)], 0), (NAMES, {'A/b': 'x'}, {'A/c': 'x'}, [('A', 1), ('A/b', 1), ('A/c', 1)], 0),
+    (PLAN, {'plan': 'x'}, {'plan': b'\0'}, [('plan', 1)], 0), (PLAN, {'plan': 'x'}, {'plan': None}, [('plan', 1)], 0), (PLAN, {'plan': b'\0'}, {'plan': b'\0\0'}, [('plan', 1)], 0),
+    (PLAN, {'plan': b'\0'}, {'a': 'x'}, [('plan', 1)], 0), (PLAN, {'plan': ''}, {'a': 'x'}, [('plan', 1)], 0), (PLAN, {}, {'a': 'x'}, [('plan', 1)], 0), (UNREAD, {'p': b'\0', 'q': 'x'}, {'p': b'\0\0', 'q': b'\0'}, [('p', 1), ('q', 1)], 0),
+    (each(config._parts, UNREAD), {'p': b'\0', 'q': 'x'}, {'p': b'\0\0', 'q': b'\0'}, [('p', 1), ('q', 1)], 0),
     # what is about the change is new with it
     (GROWN, {'a': 'x'}, {'a': 'xx'}, [('a', 0)], 0), (each(config._parts, GROWN), {'a': 'x', 'b': 'y'}, {'a': 'xx', 'b': 'z'}, [('a', 0)], 0),
     (FORGOTTEN, {'a': 'x', 'log': 'x'}, {'a': 'y'}, [('log', 0)], 0), (FORGOTTEN, {'a': 'x', 'log': 'x'}, {'a': 'y', 'log': 'y'}, [], 0),
@@ -429,7 +429,7 @@ WHOLE = look('whole', lambda i: [Finding('t.whole', 'change', 'names no issue', 
     # the other ways to count lines
     (PAGES, {'a': 'x\x0c\n\nsalt\n\ny\n\n'}, {'a': 'x\x0c\n\ny\n\nmore salt\n\n'}, [('a', 6)], 0), (PAGES, {'a': 'x\rsalt\ry'}, {'a': 'x\rmore salt\ry'}, [('a', 2)], 0), (PAGES, {'a': 'x\rsalt'}, {'a': 'x\ry\rsalt'}, [], 1),
     (SALTS, {'a': 'x\nsalt\n'}, {'a': 'x\r\nsalt\r\n'}, [], 1),
-    (ISSUE, {'a': 'x'}, {'a': 'y'}, [('commit', 0)], 0), (WHOLE, {'a': 'x'}, {'a': 'y'}, [('change', 0)], 0),
+    (ISSUE, {'a': 'x'}, {'a': 'y'}, [('commit', 1)], 0), (WHOLE, {'a': 'x'}, {'a': 'y'}, [('change', 1)], 0),
     # each is counted once, and not at all where it is named anyway
     (all_(SALTS, SALTS, each(config._parts, LEADS), at(1, SALTS)), {'a': 'salt', 'n.md': 'to b'}, {'a': 'salt\n', 'b.md': 'x'}, [], 3)])
 def test_only_what_a_change_brings_is_new(tmp_path, suite, before, after, found, known):
@@ -464,7 +464,7 @@ def checks(s):
     def salt(i):
         if any('BREAK' in p.text for p in i.parts):
             raise RuntimeError('broken')
-        return [Finding('kitchen.salt', p.name, 'has salt', 'use less', 2, state=True) for p in i.parts if 'Salt' in p.text]
+        return [Finding('kitchen.salt', p.name, 'has salt', 'use less', 2, about='Salt') for p in i.parts if 'Salt' in p.text]
     return [Check('kitchen.salt', salt, frozenset({'change', 'message'}))]
 def change(text):
     return Input('change', (Part('f', text),))

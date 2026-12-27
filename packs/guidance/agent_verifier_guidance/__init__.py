@@ -51,7 +51,7 @@ def statements(text, shortest):
 
 
 def sentences(text):
-    """(line, words) of each sentence of the prose: code blocks, tables and headings are left out."""
+    """(line, words, sentence) of each sentence of the prose: code blocks, tables and headings are left out."""
     prose = re.sub(r'^[ \t]*(?:\||#).*$', '', without_code(text), flags=re.M)
     line, counted = 1, 0
     for m in re.finditer(r'\S(?:(?!\n\s*(?:\n|[-*+] |\d+\. ))[\s\S])*', prose):
@@ -59,7 +59,7 @@ def sentences(text):
         for sentence in re.split(r'(?<=[.!?])(?=\s)', m.group(0)):
             starts = at + len(sentence) - len(sentence.lstrip())
             line, counted = line + prose.count('\n', counted, starts), starts
-            yield line, [w for w in sentence.split() if WORD.search(w)]
+            yield line, [w for w in sentence.split() if WORD.search(w)], sentence
             at += len(sentence)
 
 
@@ -121,7 +121,7 @@ def checks(s):
                     # seen from the top, a path that climbs would always lead out of the repository, and so be excused
                     if not reachable(from_here) and (from_top.startswith('..') or not reachable(from_top)):
                         yield Finding('guidance.references', p.name, '%s leads nowhere' % x,
-                                      'correct the path, or say in the same line that it is gone', n, state=True)
+                                      'correct the path, or say in the same line that it is gone', n, about=x)
 
     def losses(i):
         given = documents(i)
@@ -143,18 +143,18 @@ def checks(s):
         yield from unread(i, 'guidance.prose')
         for p in documents(i):
             found = list(sentences(p.text))
-            for line, words in found:
+            for line, words, sentence in found:
                 if len(words) > s['sentence']:
                     yield Finding('guidance.prose', p.name, 'a sentence of %d words, more than %d' % (len(words), s['sentence']),
-                                  'split it', line, state=True)
-            flat = [(w.lower(), line) for line, words in found for w in words]
+                                  'split it', line, about=sentence)
+            flat = [(w.lower(), line) for line, words, _ in found for w in words]
             for one, two in repeats([w for w, _ in flat], s['passage']):
-                yield Finding('guidance.prose', p.name, 'the passage "%s ..." says again what stands above' % ' '.join(w for w, _ in flat[two:two + 6]),
-                              'say it once: line %d says it too' % flat[one][1], flat[two][1], state=True)
+                yield Finding('guidance.prose', p.name, 'the passage "%s ..." says again what line %d says' % (
+                    ' '.join(w for w, _ in flat[two:two + 6]), flat[one][1]), 'say it once', flat[two][1])
             total = sum(1 for w in p.text.split() if WORD.search(w))
             if s['words'] and total > s['words']:
                 yield Finding('guidance.prose', p.name, '%d words, more than %d' % (total, s['words']),
-                              'move what is seldom needed into a file of its own', state=True)
+                              'move what is seldom needed into a file of its own')
 
     reads, files = frozenset({'change'}), tuple(s['documents'])
     return [Check('guidance.references', references, reads, WARN, 'textual', files),

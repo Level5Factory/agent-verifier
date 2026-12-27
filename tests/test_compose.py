@@ -12,9 +12,9 @@ from agent_verifier.model import Before
 CHANGE = frozenset({'change'})
 
 
-def word(name, level, state=True):
+def word(name, level, about=True):
     def run(i):
-        return [Finding('t.' + name, p.name, 'has ' + name, level=level, state=state) for p in i.parts if name in p.text]
+        return [Finding('t.' + name, p.name, 'has ' + name, level=level, line=1, about=name * about) for p in i.parts if name in p.text]
     return Check('t.' + name, run, CHANGE, alone=True)
 
 
@@ -22,7 +22,7 @@ def broken(i):
     raise RuntimeError('broken')
 
 
-LEAVES = [word('a', SHADOW), word('b', WARN), word('c', ASK, state=False), word('d', ENFORCE), word('e', ENFORCE, state=False),
+LEAVES = [word('a', SHADOW), word('b', WARN), word('c', ASK, about=False), word('d', ENFORCE), word('e', ENFORCE, about=False),
           Check('t.broken', broken, CHANGE, alone=True), Check('t.other', lambda i: [], frozenset({'message'}))]
 
 
@@ -244,9 +244,9 @@ def test_new_stands_at_each_check_and_changes_nothing_else():
     for _ in range(300):
         a, i = suite(r), change(r)
         i = replace(i, tree=frozenset(p.name for p in i.parts))
-        assert seen(new(a), i) == seen(a, i) == seen(new(a), before(i)) == seen(new(a), before(i, frozenset(), parts=())) and new(new(a)) == new(a)
+        assert seen(new(a), i) == seen(a, i) == seen(new(a), before(i, parts=())) == seen(new(a), before(i, frozenset(), parts=())) and new(new(a)) == new(a)
         assert normal(new(a)) == normal(new(normal(a))) and seen(normal(new(a)), before(i, STILL)) == seen(new(a), before(i, STILL))
-        assert {f.rule for f in as_written(new(a))(before(i, STILL)).findings} <= {'t.c', 't.e'}        # which do not say that they can be old
+        assert {f.rule for f in as_written(new(a))(before(i, STILL)).findings} <= {'t.c', 't.e'}        # which do not say what they are about
         for other in (all_, gate, first):
             b = suite(r)
             assert new(other(a, b)) == other(new(a), new(b))
@@ -254,7 +254,7 @@ def test_new_stands_at_each_check_and_changes_nothing_else():
 
 def test_a_check_that_could_not_look_at_the_base_leaves_nothing_out():
     def run(i):
-        yield from (Finding('t.x', p.name, 'x', state=True) for p in i.parts)
+        yield from (Finding('t.x', p.name, 'x', line=1, about='x') for p in i.parts)
         if any(p.text == 'broken' for p in i.parts):
             raise ValueError('broken')
     now = Input('change', (Part('f', 'x'), Part('g', 'x')), tree=frozenset({'f', 'g'}))
@@ -268,7 +268,7 @@ def test_a_check_that_could_not_look_at_the_base_leaves_nothing_out():
 def test_where_all_is_new_nobody_looks_at_the_base():
     """A check can refuse a repository that lacks the file which a change adds."""
     def run(i):
-        return [Finding('t.x', i.parts[0].name, 'x', state=True)]
+        return [Finding('t.x', i.parts[0].name, 'x', line=1, about='x')]
     now = Input('change', (Part('f', 'x'),), tree=frozenset({'f'}))
     for parts in ((), (Part('f', 'x'),)):
         report = compile_plan(new(Check('t.x', run, CHANGE)))(before(now, STILL, parts=parts))
@@ -276,28 +276,29 @@ def test_where_all_is_new_nobody_looks_at_the_base():
 
 
 def test_the_same_fault_in_other_words_is_new():
-    def run(level, why, fix):
-        return lambda i: [Finding('t.x', 'f', why if i.was else 'why', fix if i.was else 'fix', level=level if i.was else WARN, state=True)]
+    def run(level, why, fix, about):
+        return lambda i: [Finding('t.x', 'f', why if i.was else 'why', fix if i.was else 'fix', 1, level if i.was else WARN, about=about if i.was else 'x')]
     now = before(Input('change', (Part('f', 'x'),), tree=frozenset({'f'})), STILL)
-    for *said, count in ((WARN, 'why', 'fix', 0), (ENFORCE, 'why', 'fix', 1), (WARN, 'other', 'fix', 1), (WARN, 'why', 'other', 0)):
+    for *said, count in ((WARN, 'why', 'fix', 'x', 0), (ENFORCE, 'why', 'fix', 'x', 1), (WARN, 'other', 'fix', 'x', 1), (WARN, 'why', 'other', 'x', 1), (WARN, 'why', 'fix', 'xx', 1)):
         assert len(compile_plan(new(Check('t.x', run(*said), CHANGE)))(now).findings) == count
 
 
 def test_a_finding_counts_unless_it_was_there_as_often():
-    """Equal ones are counted before they are made one. In a file that the change touches, one without a line always counts."""
+    """Equal ones are counted before they are made one. One that names no line, or a line that is not there, always counts."""
     def words(i):
-        return [Finding('t.x', p.name, 'has salt', '', n * p.name.startswith('line'), state=True) for p in i.parts for n, x in enumerate(p.text.split(), 1) if x == 'salt'] + [
-            Finding('t.x', p.name, 'has no text', line=1, state=True) for p in i.parts if not p.text]
-    for name, old, now, touched, counts in (('f', 'salt', 'salt salt', STILL, 1), ('f', 'salt', 'salt', STILL, 0), ('f', 'salt', 'salt', {'f'}, 1), ('line', 'salt', 'pepper salt', {'line'}, 1), ('none', '', '', {'none'}, 1), ('none', '', '', STILL, 0)):
+        return [Finding('t.x', p.name, 'has salt', line=n * p.name.startswith('line'), about=x) for p in i.parts for n, x in enumerate(p.text.split('\n'), 1) if x == 'salt'] + [
+            Finding('t.x', p.name, 'has no text', line=1, about='x') for p in i.parts if not p.text]
+    for name, old, now, touched, counts in (('line', 'salt', 'pepper\nsalt', {'line'}, 0), ('line', 'salt', 'salt\nsalt', {'line'}, 1), ('line', 'salt', 'salt', STILL, 0), ('f', 'salt', 'salt', STILL, 1), ('f', 'salt', 'salt', {'f'}, 1),
+                                            ('none', '', '', {'none'}, 1), ('none', '', '', STILL, 1)):
         i = before(Input('change', (Part(name, now),)), touched, parts=(Part(name, old),))
         report = compile_plan(new(Check('t.x', words, CHANGE)))(i)
-        assert (len(report.findings), len(report.known)) == ((counts, 0) if touched or counts else (0, 1)), (name, old, now)
+        assert (len(report.findings), len(report.known)) == (counts, name == 'line'), (name, old, now)
 
 
 def test_a_finding_that_hides_another_word_is_new():
     """What it says and the line that it names can be the same for each secret."""
     def secret(i):
-        return [Finding('t.key', p.name, 'holds a key', line=n, words=(p.text.split('\n')[n],), state=True) for p in i.parts for n, x in enumerate(p.text.split('\n'), 1) if x == 'KEY']
+        return [Finding('t.key', p.name, 'holds a key', line=n, words=(p.text.split('\n')[n],), about=x) for p in i.parts for n, x in enumerate(p.text.split('\n'), 1) if x == 'KEY']
     for old, now, lines in (('KEY\none', 'KEY\none\nmore', []), ('KEY\none', 'KEY\ntwo', [1]), ('KEY\none\nKEY\ntwo', 'KEY\ntwo\nKEY\nsix', [3]), ('KEY\none\nKEY\ntwo', 'KEY\ntwo', []),
                             ('KEY\none\nKEY\ntwo', 'KEY\ntwo\nKEY\none', [])):
         report = compile_plan(new(Check('t.key', secret, CHANGE)))(before(Input('change', (Part('f', now),)), {'f'}, parts=(Part('f', old),)))
@@ -308,12 +309,12 @@ def test_what_a_finding_was_about_is_a_file_and_no_other_part():
     now = Input('change', (Part('branch', 'x', 'branch'), Part('f', 'x')), tree=frozenset({'branch', 'commits', 'f'}))
     now = before(now, STILL, parts=(Part('branch', 'x'), Part('f', 'x')))
     for where, counts in (('branch', 1), ('commits', 1), ('f', 0)):
-        assert len(compile_plan(new(Check('t.x', lambda i, where=where: [Finding('t.x', where, 'x', state=True)], CHANGE)))(now).findings) == counts
+        assert len(compile_plan(new(Check('t.x', lambda i, where=where: [Finding('t.x', where, 'x', line=1, about='x')], CHANGE)))(now).findings) == counts
 
 
 def test_many_files_one_by_one_take_no_long_time():
     """Four times as many take four times as long, and not sixteen times."""
-    salty = Check('t.salt', lambda i: [Finding('t.salt', p.name, 'has salt', '', n, state=True) for p in i.parts for n, x in enumerate(p.text.split('\n'), 1) if x == 'salt'], CHANGE)
+    salty = Check('t.salt', lambda i: [Finding('t.salt', p.name, 'has salt', '', n, about=x) for p in i.parts for n, x in enumerate(p.text.split('\n'), 1) if x == 'salt'], CHANGE)
 
     def seconds(many):
         names = ['f%d' % n for n in range(many)]
@@ -326,15 +327,16 @@ def test_many_files_one_by_one_take_no_long_time():
     assert min(seconds(4000) for _ in range(3)) < 9 * few
 
 
-def test_only_a_finding_that_says_so_can_be_an_old_one():
-    """And none can about a file that nobody could read, or that the check did not get."""
-    def run(state, where):
-        return lambda i: [Finding('t.x', where, 'x', state=state)]
-    now = Input('change', (Part('f', 'x'),), tree=frozenset({'f', 'g', 'h'}), unread=('g',))
-    now = before(replace(now, still_unread=('h',)), STILL, parts=tuple(Part(x, 'x') for x in 'fgh'))
-    for state, where, counts in ((True, 'f', 0), (False, 'f', 1), (True, 'g', 1), (True, 'h', 1)):
+def test_only_a_finding_that_says_what_it_is_about_can_be_an_old_one():
+    """And none can about a file that nobody could read, that the check did not get, or that the change takes away."""
+    def run(about, line, where):
+        return lambda i: [Finding('t.x', where, 'x', line=line, about=about)]
+    now = Input('change', (Part('f', 'x'),), tree=frozenset({'f', 'g', 'h', 'i'}), unread=('g',))
+    now = before(replace(now, still_unread=('h',)), STILL, parts=tuple(Part(x, 'x') for x in 'fghj'))
+    now = replace(now, was=replace(now.was, files=frozenset('fghij'), changed=frozenset('j')))
+    for about, line, where, counts in (('x', 1, 'f', 0), ('', 1, 'f', 1), ('x', 0, 'f', 1), ('x', 2, 'f', 1), ('x', 1, 'g', 1), ('x', 1, 'h', 1), ('x', 1, 'i', 1), ('x', 1, 'j', 1)):
         for needs in ((), ('h',)):
-            assert len(compile_plan(new(Check('t.x', run(state, where), CHANGE, needs=needs)))(now).findings) == counts
+            assert len(compile_plan(new(Check('t.x', run(about, line, where), CHANGE, needs=needs)))(now).findings) == counts, (about, line, where)
 
 
 def test_a_check_is_for_another_kind_of_input_only_if_it_reads_none():

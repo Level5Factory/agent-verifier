@@ -11,7 +11,7 @@ def checks(settings):
                 for word in settings['words']:
                     if word in text:
                         yield Finding('my-pack.placeholders', part.name, 'the placeholder %s is still here' % word,
-                                      'fill it in', line, state=True)
+                                      'fill it in', line, about=word)
 
     return [Check('my-pack.placeholders', placeholders, frozenset({'change', 'message', 'tool'}), WARN)]
 

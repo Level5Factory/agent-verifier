@@ -59,7 +59,7 @@ def checks(s):
                     if sum(parts) != number(m.group('total')):
                         yield Finding('records.totals', p.name, '%s is not the sum of its parts, which is %d: "%s"' % (
                             m.group('total'), sum(parts), m.group(0)), 'count again, and record what was counted',
-                            line, state=True)
+                            line, about=m.group(0))
 
     def numbering(i):
         yield from unread(i, 'records.numbering')
@@ -71,7 +71,7 @@ def checks(s):
                     if n != last + 1:
                         yield Finding('records.numbering', p.name, '%s comes after %s' % (
                             m.group(0).strip(), last or 'nothing, so the series does not start at 1'),
-                            'number the series without a gap', line, state=True)
+                            'number the series without a gap', line, about=m.group(0))
                     last = n
 
     def copies(i):

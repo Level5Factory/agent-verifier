@@ -603,18 +603,17 @@ def checks(s):
     if not files:                       # the checks would look at nothing. The core refuses a pattern that matches no file.
         raise ValueError("files: name the life cycle")
 
-    def found(rule, part, problems, state=False):
-        """The problems as findings. A file that is not laid out as the format says is one more finding, and always a new one."""
-        whys, more = [], []
+    def found(rule, part, problems):
+        """The problems as findings. A file that is not laid out as the format says is one more finding."""
+        whys = []
         try:
             for why in islice(problems(), MOST + 1):
                 whys.append(why)
         except SHAPE as e:
-            more.append(f"not laid out as expected ({type(e).__name__}: {e})")
+            whys.append(f"not laid out as expected ({type(e).__name__}: {e})")
         if len(whys) > MOST:
-            whys, more = whys[:MOST], [f"there are more problems than these {MOST}"]
-        return [Finding(rule, part.name, why if len(why) <= LONGEST_PROBLEM else why[:LONGEST_PROBLEM] + "...", state=state and n < len(whys))
-                for n, why in enumerate(whys + more)]
+            whys[MOST] = f"there are more problems than these {MOST}"
+        return [Finding(rule, part.name, why if len(why) <= LONGEST_PROBLEM else why[:LONGEST_PROBLEM] + "...") for why in whys]
 
     def named(i, patterns):
         """The files of these names. A deleted one has no text and is not in the tree."""
@@ -650,7 +649,7 @@ def checks(s):
                 def problems(p=p):
                     doc = read(p.text)
                     return look(doc, all_steps(doc))
-                yield from found(rule, p, problems, state=True)
+                yield from found(rule, p, problems)
             all_there(i, "files")
             if name == "core-rules":
                 all_known(i)
@@ -788,7 +787,7 @@ FIXTURES = [
     Fixture("lifecycle-definition.steps", True, Input("change", (), unread=("lifecycle.yaml",))),
 ]
 
-pack = Pack("lifecycle-definition", (1, 4), checks, {
+pack = Pack("lifecycle-definition", (1, 0), checks, {
     "files": ["lifecycle.yaml"],
     "adoption": [],
 }, FIXTURES)

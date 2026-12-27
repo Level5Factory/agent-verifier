@@ -122,14 +122,14 @@ def checks(s):
                 continue
             ids, line = collections.Counter(x['id'] for x in d['packages']), _lines_of(p.text)
             for x in sorted(x for x, n in ids.items() if n > 1):
-                yield Finding(rule, p.name, '%d packages have the id %s' % (ids[x], x), line=line(x), state=True)
+                yield Finding(rule, p.name, 'two packages have the id %s' % x, line=line(x))
             outside = set(s['outside'])
             for x in d['packages']:
                 for n in x.get('needs', []):
                     if n not in ids and n not in outside:
-                        yield Finding(rule, p.name, '%s needs %s, which is no package' % (x['id'], n), line=line(x['id']), state=True)
+                        yield Finding(rule, p.name, '%s needs %s, which is no package' % (x['id'], n), line=line(x['id']))
             found = circle({x['id']: x.get('needs', []) for x in d['packages']})
-            if found:                                       # the others are not named, so this one always counts
+            if found:
                 yield Finding(rule, p.name, 'the needs go round in a circle: %s' % ' -> '.join(found),
                               'none of these packages can start: take one need out', line(found[0]))
 
@@ -154,13 +154,13 @@ def checks(s):
             for x in d['packages']:
                 covered |= set(x.get('goals', []))
                 for g in sorted(set(x.get('goals', [])) - set(known)):
-                    yield Finding(rule, p.name, '%s covers %s, which is no goal' % (x['id'], g), line=line(x['id']), state=True)
+                    yield Finding(rule, p.name, '%s covers %s, which is no goal' % (x['id'], g), line=line(x['id']))
             for g in sorted(set(d.get('standing', {})) - set(known)):
-                yield Finding(rule, p.name, '%s stands for every package, and is no goal' % g, line=line(g), state=True)
+                yield Finding(rule, p.name, '%s stands for every package, and is no goal' % g, line=line(g))
             for g in sorted(set(known) - covered):
                 where, at = known[g]
                 yield Finding(rule, where, 'no package covers the goal %s' % g,
-                              'give it to a package, or take the goal out', at, state=True)
+                              'give it to a package, or take the goal out', at)
 
     def issues(i):
         rule = 'plans.issues'
@@ -173,7 +173,7 @@ def checks(s):
                 key = json.dumps(x['issue'], sort_keys=True, default=str) if x.get('issue') else None
                 if key and seen.setdefault(key, x['id']) != x['id']:
                     yield Finding(rule, p.name, '%s and %s have the same issue, %s' % (seen[key], x['id'], x['issue']),
-                                  'give each package its own', line(x['id']), state=True)
+                                  'give each package its own', line(x['id']))
 
     reads, files = frozenset({'change'}), tuple(s['files'])
     return [Check('plans.needs', needs, reads, ENFORCE, 'structural', files),
@@ -228,7 +228,7 @@ FIXTURES = [
     ('plans.issues', True, _plan([{**BED, 'issue': 4}, {**SEED, 'issue': 4}])),
 )]]
 
-pack = Pack('plans', (1, 4), checks, {
+pack = Pack('plans', (1, 0), checks, {
     'files': [],                        # the plans
     'documents': [],                    # Markdown documents whose tables hold goals
     'goal': r'[A-Z]\d+',                # what a goal's id looks like in a document
