@@ -408,8 +408,8 @@ def chain(levels, times):
     'a: &a x\nb: &a [*a]\n', chain(48, 25), chain(49, 2), bomb(6) + 'x: [%s]\n' % ', '.join(['*x5'] * 9), 'a: &a %s\nb: [%s]\n' % ('x' * 30_000, ', '.join(['*a'] * 20)),
     ('[' + 'a,' * 120_000) * 16], ids=range(14))
 def test_a_hostile_file_is_a_finding_and_takes_no_long_time(text):
-    start = time.perf_counter()                 # one that is nested so deep crashes Python in PyYAML's own parser
-    assert all('nested' in why or 'alias' in why for why in found(text)) and found(text)
+    start = time.perf_counter()                 # one that is nested so deep crashes Python in PyYAML's own parser, or is refused there
+    assert all('nested' in why or 'nesting' in why or 'alias' in why for why in found(text)) and found(text)
     assert time.perf_counter() - start < 1
 
 

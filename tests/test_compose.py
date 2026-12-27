@@ -108,6 +108,7 @@ def test_a_nested_suite_compiles_to_the_flat_one():
     assert normal(gate(gate(a, b), gate(c, d))) == gate(a, b, c, d)
     assert normal(first(first(a, b), first(c, d))) == first(a, b, c, d)
     assert normal(when(P, when(Q, all_(a)))) == normal(when(P, when(Q, a)))
+    assert normal(when(P, all_())) == normal(at(WARN, each(parts, empty))) == empty
 
 
 def nested(make, items, r):
@@ -241,3 +242,38 @@ def test_inputs_that_are_no_pieces_get_a_report_each():
 def test_a_guard_that_asks_for_the_text_of_a_piece_is_not_a_pass():
     pieces = [Input('change', (Part('f0', 'd'),), piece=True)] * 2
     assert over(when(has('d'), LEAVES[3]), pieces).outcome() == 'unchecked'
+
+
+@pytest.mark.parametrize('still, unread', [(('a.md', 'b.md'), ('a.png', 'b.png')), (('a.md',), ()), ((), ('a.png',)), ((), ())])
+def test_a_check_gets_the_files_that_it_needs_and_no_others(still, unread):
+    """A file that nobody could read must reach the check too, or it would pass as if the file were not there."""
+    i = Input('change', (Part('c.md', 'x'),), unread=('c.png',), still=tuple(Part(n, 'x') for n in still), still_unread=unread)
+    got = []
+    checks = [Check('t.' + str(n), lambda i: got.append(i) or [], CHANGE, needs=needs) for n, needs in enumerate([('a.*',), ()])]
+    assert compile_plan(all_(*checks))(i).errors == []
+    assert [[p.name for p in x.parts] for x in got] == [['c.md', *(n for n in still if n == 'a.md')], ['c.md']]
+    assert [x.unread for x in got] == [('c.png', *(n for n in unread if n == 'a.png')), ('c.png',)]
+    assert not any(x.still or x.still_unread for x in got)
+
+
+def test_a_guard_sees_all_the_pieces_of_a_whole():
+    pieces = [Input('change', (Part('f%d' % n, 'd'),), tree=frozenset({'f%d' % n}), unread=('u%d' % n,), piece=True) for n in range(3)]
+    asked = []
+    assert over(when(lambda i: asked.append(i) or True, LEAVES[3]), pieces).outcome() == 'fail'
+    [whole] = asked
+    assert (whole.tree, whole.unread, whole.piece) == ({'f0', 'f1', 'f2'}, ('u0', 'u1', 'u2'), False)
+
+
+@pytest.mark.parametrize('wrong', [{'why': 1}, {'line': '3'}, {'level': '2'}, {'level': 4}, {'level': -1}])
+def test_a_finding_that_is_not_made_as_it_should_be_is_an_error(wrong):
+    made = Check('t.x', lambda i: [Finding(**{'rule': 't.x', 'where': 'f', 'why': 'w', **wrong})], CHANGE)
+    out = compile_plan(made)(Input('change', (Part('f', 'x'),)))
+    assert (len(out.errors), out.findings, out.outcome()) == (1, [], 'unchecked')
+
+
+def test_a_person_can_always_interrupt():
+    def stop(i):
+        raise KeyboardInterrupt
+    for c in (Check('t.x', stop, CHANGE), when(stop, LEAVES[0]), each(stop, LEAVES[0])):
+        with pytest.raises(KeyboardInterrupt):
+            compile_plan(c)(Input('change', (Part('f', 'x'),)))
