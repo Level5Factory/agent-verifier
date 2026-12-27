@@ -267,7 +267,7 @@ def _numbers(version):
 def _range(entry):
     """The bounds, as (sign, numbers), of a range of versions such as ">=1.2, <2", or None for an entry that is one version.
     ValueError for one that is neither, and for a range with no version in it."""
-    if entry == '*' or not re.search(r'[<>=~^*,]|\S\s+\S', entry):
+    if entry == '*' or not re.search(r'[<>=~^*,|]|\S\s+\S|^\s*v?(?:[0-9]+\.)*[xX]?\s*(?:\.|$)', entry):
         return None
     bounds = [(m[1], _numbers(m[2])) if m else ('', None) for m in map(BOUND.fullmatch, entry.split(','))]
     if any(at is None for _, at in bounds):
@@ -433,7 +433,7 @@ def modules_of(text):
 
 def checks(s):
     allowed = set(s['allowed'])
-    packages, at, ranges = {}, {}, {}   # name -> the licence, the versions that it was read at, and the ranges among them
+    packages, at, ranges = {}, {}, {}   # name -> the licence, the versions that it was read at, and the ranges beside them, by their text
     for name, given in s['packages'].items():
         known = given if isinstance(given, dict) else {'licence': given}
         read = known.get('version', [])
@@ -441,16 +441,19 @@ def checks(s):
         if set(known) - {'licence', 'version'} or not isinstance(known.get('licence'), str) or not isinstance(read, list) or not all(isinstance(x, str) for x in read):
             raise ValueError('packages.%s must be an SPDX expression, or { licence = "...", version = "..." }' % name)
         name = name if ':' in name else plain(name)
-        packages[name], at[name], ranges[name] = known['licence'], set(read), []
+        packages[name], at[name], ranges[name] = known['licence'], set(), {}
         allows(known['licence'], allowed)
         for x in read:
             try:
                 bounds = _range(x)
             except ValueError as e:
                 raise ValueError('packages.%s: the version "%s" %s' % (name, x, e)) from None
-            if bounds and re.match('(?!npm:|cargo:).*:', name):
+            if not bounds:
+                at[name].add(x)
+            elif re.match('(?!npm:|cargo:).*:', name):
                 raise ValueError('packages.%s: the version "%s" is a range, and what comes from an address, such as a commit, has no order' % (name, x))
-            ranges[name] += [bounds] if bounds else []
+            else:
+                ranges[name][re.sub(r'\s', '', x)] = bounds
     own = {x if ':' in x else plain(x) for x in s['own']}
     if idle(s['sources']):              # the check would look at nothing, and pass
         raise ValueError('sources: %s matches no file' % ', '.join(idle(s['sources'])))
@@ -528,10 +531,11 @@ def checks(s):
     def aged(name, version):
         """Why the licence of a package has to be read for this version, or None."""
         same, numbers = str if ':' in name else _short, _numbers(version)
-        if '*' in at[name] or same(version) in map(same, at[name]) or numbers and any(all(SIGNS[sign](numbers, x) for sign, x in bounds) for bounds in ranges[name]):
+        if '*' in at[name] or same(version) in map(same, at[name]) or numbers and any(all(SIGNS[sign](numbers, x) for sign, x in bounds) for bounds in ranges[name].values()):
             return None
+        read = ', '.join(sorted([*at[name], *ranges[name]]))
         return '%s %s is in use, and its licence was read %s%s' % (
-            name, version, 'at ' + ', '.join(re.sub(r'\s', '', x) if _range(x) else x for x in sorted(at[name])) if at[name] else 'for no version',
+            name, version, 'at ' + read if read else 'for no version',
             '; a range holds only for versions of numbers and dots' if ranges[name] and not numbers else '')
 
     def versions(i):
@@ -608,7 +612,7 @@ READ = {'versions': True, 'packages': {'left-pad-py': {'licence': 'MIT', 'versio
                                        'any': {'licence': 'MIT', 'version': '*'}, 'cargo:soup': {'licence': 'MIT', 'version': '1.0.0'}, 'copyleaf': 'GPL-3.0-only',
                                        **dict.fromkeys(('stew', 'npm:leek'), {'licence': 'MIT', 'version': '3'}), 'npm:stew': {'licence': 'MIT', 'version': '*'},
                                        TGZ: {'licence': 'MIT', 'version': '2.0.0'},
-                                       **dict.fromkeys(('basil', 'cargo:basil', 'npm:basil'), {'licence': 'MIT', 'version': ['1.0', '>=1.2, <2', '>3.1,<=4']}),
+                                       **dict.fromkeys(('basil', 'cargo:basil', 'npm:basil'), {'licence': 'MIT', 'version': ['1.0', '>=1.2, <2', '>3.1,<=4']}), 'mint': {'licence': 'MIT', 'version': '>=1.2'},
                                        'old': 'MIT', 'github:home/stew': 'MIT', 'git+https://git.example/stew.git@feature/x': 'MIT', 'git+https://git.example/salt.git@feature/x': 'MIT', **dict.fromkeys(('https://git.example/stew', 'git+ssh://git@git.example/stew.git'), {'licence': 'MIT', 'version': 'ab12'})}}
 KNOWN = {'packages': {'left-pad-py': 'MIT OR GPL-3.0-only', 'copyleaf': 'GPL-3.0-only', 'npm:tidy': 'ISC'}}
 FIXTURES = [
@@ -753,7 +757,9 @@ FIXTURES = [
       for bad, x in ((False, '1.2.0'), (False, '1.10.3'), (True, '2.0.0'), (True, '1.5.0-rc.1'), (True, '1.5.0-0'), (True, '1.5.0+hot'))],
     *[Fixture('licences.versions', bad, _locked('package-lock.json', '{"packages": {"node_modules/basil": {"version": "%s"}}}\n' % x), READ)
       for bad, x in ((False, '1.5.0'), (True, '2.0.0'), (True, '1.5.0-0'))],
-    Fixture('licences.versions', True, _change('requirements.txt', 'basil>=1.2,<2\n'), READ),
+    *[Fixture('licences.versions', True, x, READ) for x in (                # the text of a range is no version
+        _change('requirements.txt', 'basil>=1.2,<2\n'), _change('requirements.txt', 'mint==>=1.2\n'), _change('pyproject.toml', POETRY % ('', '"1.2"\nmint = ">=1.2"')),
+        _locked('uv.lock', '[[package]]\nname = "mint"\nversion = ">=1.2"\n'))],
     *[Fixture('licences.versions', bad, _locked('uv.lock', GIT % 'source = { git = "https://git.example/stew?rev=main#ab12" }', (
         'pyproject.toml', NEEDS % ('stew @ git+https://git.example/%s.git@feature/x' % x))), READ) for x, bad in (('stew', False), ('salt', True))],
     *[Fixture('licences.versions', bad, _change('pyproject.toml', POETRY % x), READ) for bad, x in (

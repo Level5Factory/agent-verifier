@@ -155,8 +155,8 @@ def test_a_fault_of_a_plan_is_reported_on_its_own_line():
     ('records', {'series': ['Loaf \\d+']}), *[('records', {'copies': [x]}) for x in ('ab', ['a'], ['a', 1])],
     ('licences', {'packages': {'soup': 5}}), ('licences', {'packages': {'soup': 'MIT AND'}}),
     *(('licences', {'packages': {'soup': x}}) for x in ({'version': '1'}, {'licence': 'MIT', 'version': 1}, {'licence': 'MIT', 'version': [1]}, {'licence': 'MIT', 'at': '1'}, {'licence': 'MIT AND'},
-        *({'licence': 'MIT', 'version': x} for x in ('>', '>=1.2rc1', '>=1.2 <2', '>=1.2,', '>=1.2,2', '>=1,<two', '>=1.2,!=1.3', '>==1', '>=2,<1', '>2,<2.0', '>=2,<2', '>2,<=2', '>=2,<3,<1', '<0', ['1', '<1,>3'],
-                                                         '!=1.3,>=1.2', '^1.2', '~1.2', '~=1.2', '==1.2', '=1.2', '1.2,<2', '1.*', '1.2 - 2', '**')))),
+        *({'licence': 'MIT', 'version': x} for x in ('>', '>=1.2rc1', '>=1.2 <2', '>=1.2,', '>=1.2,2', '>=1,<two', '>=1.2,!=1.3', '>==1', '>=2,<1', '>2,<2.0', '>=2,<2', '>2,<=2', '>=2,<3,<1', '<0', ['1', '<1,>3'], ['*', '^1.2'],
+                                                         '!=1.3,>=1.2', '^1.2', '~1.2', '~=1.2', '==1.2', '=1.2', '1.2,<2', '1.*', '1.2 - 2', '**', '1.x', '1.X.2', 'x', '1.2||1.3', '1.2|1.3', 'v1.x', '', ' ', '1.', '1..2')))),
     *(('licences', {'packages': {x: {'licence': 'MIT', 'version': '>=1'}}}) for x in ('https://git.example/soup', 'github:home/soup', 'git@git.example:home/soup')),
     ('test-reports', {'skipped': -1}), ('test-reports', {'least': 0}),
     ('lifecycle-definition', {'files': []}), ('lifecycle-definition', {'files': ['./lifecycle.yaml']}), ('lifecycle-definition', {'adoption': ['/a.yaml']}),
@@ -344,11 +344,11 @@ def test_a_new_version_asks_for_its_licence_again():
     assert found(read, None) == ['no lock file and no pin says which version of soup is in use']
     read = {'licence': 'MIT', 'version': ['1.0', ' >= 1.2, <2 ']}
     assert found(read, '1.0') == found(read, '1.2.0') == found(read, 'v1.10') == found({'licence': 'MIT', 'version': '<2'}, '0.1') == []
-    assert found(read, '2') == ['soup 2 is in use, and its licence was read at >=1.2,<2, 1.0'] and found({'licence': 'MIT', 'version': '>=2,<=2.0'}, '2') == []
-    assert found(read, '1.5rc1') == ['soup 1.5rc1 is in use, and its licence was read at >=1.2,<2, 1.0; a range holds only for versions of numbers and dots']
+    assert found(read, '2') == ['soup 2 is in use, and its licence was read at 1.0, >=1.2,<2'] and found({'licence': 'MIT', 'version': '>=2,<=2.0'}, '2') == []
+    assert found(read, '1.5rc1') == ['soup 1.5rc1 is in use, and its licence was read at 1.0, >=1.2,<2; a range holds only for versions of numbers and dots']
     assert found(read, '1.' + '5' * 5000) and found(read, None) == ['no lock file and no pin says which version of soup is in use']
     assert found({'licence': 'MIT', 'version': '1.0'}, '2', ('Soup', {'licence': 'MIT', 'version': '>=1'}))      # the last record of a package counts
-    assert found({'licence': 'MIT', 'version': '<=0'}, '0') == found({'licence': 'MIT', 'version': '1!1.5'}, '1!1.5') == []
+    assert found({'licence': 'MIT', 'version': '<=0'}, '0') == found({'licence': 'MIT', 'version': '1!1.5'}, '1!1.5') == found({'licence': 'MIT', 'version': '1.0-a.x'}, '1.0-a.x') == []
     assert found({'licence': 'MIT', 'version': ' 1.5'}, '1.5') == ['soup 1.5 is in use, and its licence was read at  1.5']     # so that the blank shows
     assert found({'licence': 'MIT'}, '1.3') and found({'licence': 'GPL-3.0-only', 'version': '1.3'}, '1.3') == ['soup is under GPL-3.0-only, which is not allowed']
 
