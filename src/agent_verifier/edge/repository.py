@@ -36,8 +36,9 @@ SPARSE = 100_000                        # bytes of the lines with other letters 
 FAR = 60                                # signs that can stand between two words of a term, and so lines too
 ALIKE = re.compile(rb'(?<![\0-\t\v-\x7f])[\0-\t\v-\x7f]{700,}+')        # signs that each code reads alike, in one line
 OTHER = re.compile('[\x80-\xff]{4}|[^\0-\xa0\xab\xbb\u0100-\U0010ffff]{3}')                  # a word in another script than Latin, in one of too many codes
-TAKEN = re.compile('[\x80-\x9f\xc0-\xff]{4,}')          # the same in UTF-8, as git writes each byte of a message for Latin-1 where it is none
-ROWS = re.compile('(?i:äöüß?|åäö|æøå|áéíóú|àèìòù|âêîôû|äëïöü|éèàùç?)+')         # but these are lists of letters, as a test has them
+TAKEN = re.compile('[\x80-\x9f]|[\xa0-\xff]{3}')            # what such a word can have in UTF-8, as git writes each byte of a message for Latin-1 where it is none
+ROW, SIDE = re.compile('[\x80-\xff]{4,}'), '\xa0\xab\xb7\xbb'           # what can be too much of a guess there, without the signs that stand around a word
+SURE = re.compile('(?i:äöüß?|ääööüüß?|åäö|æøå|áéíóú[ñü]?|àèìòù|âêîôû|äëïöü|éèàùç?)+')         # lists of letters, as a test has them
 MARKS = ((b'\xff\xfe\0\0', 'utf-32'), (b'\0\0\xfe\xff', 'utf-32'), (b'\xff\xfe', 'utf-16'), (b'\xfe\xff', 'utf-16'))    # at a text's start
 KINDS = ('commit', 'tag', 'tree', 'blob')   # of the objects that git keeps
 PERSON = re.compile(r'(.*?)(?: -?\d+ ([+-]\d+))?', re.S)                  # who, when and the time zone
@@ -408,12 +409,32 @@ def _head(name, data, commit):
 
 
 def _spelled(name, data, commit):
-    """(a part for each way to read a name or a message that is no UTF-8 and does not say what it is, whether it is in one of too many codes)."""
+    """(a part for each way to read a name or a message that does not say in which code it is, whether that is one of too many codes).
+    It can be good UTF-8, because git makes each byte that is none into the letter that it stands for in Latin-1."""
+    try:
+        text = data.decode()
+    except UnicodeDecodeError:
+        unknown = bool(OTHER.search(data.decode('utf-8', LOOSE)))
+    else:
+        if not TAKEN.search(text):
+            return [], False
+        unknown = any(map(_foreign, ROW.findall(text)))
+        data = re.sub('[^\0-\xff]+', lambda m: m[0].encode().decode('latin-1'), text).encode('latin-1')
+    read = _in_each(data)
+    return [Part(name, x.strip('\n'), 'header', commit=commit) for x in read or ()], unknown or read is None or _no_text(data)
+
+
+def _foreign(row):
+    """Whether such letters side by side can be a word in another script than Latin. The usual codes for these tell."""
     with contextlib.suppress(UnicodeDecodeError):
-        words = TAKEN.findall(data.decode())            # but some are UTF-8 themselves, which a check can see
-        return [], any('\ufffd' in x.encode('latin-1').decode('utf-8', 'replace') for x in words if not ROWS.fullmatch(x))
-    near = _nearly(data)
-    return [Part(name, text.strip('\n'), 'header', commit=commit) for text in near[1]] if near else [], near is None
+        row.encode('latin-1').decode()                  # it was UTF-8 before, which a check can see
+        return False
+    row = row.strip(SIDE)
+    if len(row) < 4 or len(set(row)) == 1 or SURE.fullmatch(row):
+        return False
+    data = row.encode('latin-1')
+    return bool(re.search('[\x80-\x9f\xc0-\xff]{4}', row)) or data.decode('cp866').isalpha() or bool(
+        re.search(r'[^\W\d_]{2}', data.decode('euc-jp', 'replace')))          # two signs in the codes for Chinese or Korean are nearly always two there as well
 
 
 def _changed(root, commits, strange):
@@ -440,23 +461,41 @@ def _changed(root, commits, strange):
 
 def _nearly(data):
     """(the text that data is but for a few signs, such as a zero between two names, what its lines with other letters say in each code
-    that it can be in, where it is no UTF-8). None where it is something else."""
-    if data.count(0) * 4 > len(data) or data.startswith(b'%PDF') or any(data.startswith(sign, at) for at, sign, _ in archives.KINDS):
-        return None
-    if (len(data) - len(data.translate(None, PLAIN_ODD)) - 1) * 20 > len(data):          # the same as below, without a text of a large picture
-        return None
-    text = data.decode('utf-8', LOOSE)
-    if (len(re.findall('[%s]' % ODD, text)) - 1) * 20 > len(text) or MUCH.search(text):
+    that it can be in, where it is no UTF-8). None where it is something else, or has a word that can be in one of too many codes."""
+    if _no_text(data):
         return None
     with contextlib.suppress(UnicodeDecodeError):
         return data.decode(), []
-    rows = ALIKE.sub(lambda m: m[0][:300] + b' ' * (FAR + 4) + m[0][-300:], data).split(b'\n')           # no term reaches over that
+    text = data.decode('utf-8', LOOSE)
+    read = None if OTHER.search(text) else _in_each(data)
+    return read and (text, read)
+
+
+def _no_text(data):
+    """Whether data is something else than a text in which a few signs are odd."""
+    if data.count(0) * 4 > len(data) or data.startswith(b'%PDF') or any(data.startswith(sign, at) for at, sign, _ in archives.KINDS):
+        return True
+    if (len(data) - len(data.translate(None, PLAIN_ODD)) - 1) * 20 > len(data):          # the same as below, without a text of a large picture
+        return True
+    text = data.decode('utf-8', LOOSE)
+    return (len(re.findall('[%s]' % ODD, text)) - 1) * 20 > len(text) or bool(MUCH.search(text))
+
+
+def _in_each(data):
+    """What the lines with other letters, and the ones beside them, say in each code. None where they are too much to read so often."""
+    rows = ALIKE.sub(_cut, data).split(b'\n')
     some = [n for n, row in enumerate(rows) if not row.isascii()]
-    if OTHER.search(text) or sum(len(rows[n]) for n in some) > SPARSE:
+    if sum(len(rows[n]) for n in some) > SPARSE:
         return None
     near = {m for n in some for step in (-1, 1) for m in _beside(rows, n, step)}
     rows = [row if n in near else b'' for n, row in enumerate(rows)]
-    return text, list(dict.fromkeys(b'\n'.join(rows).decode(x, 'replace') for x in CODES))
+    return list(dict.fromkeys(b'\n'.join(rows).decode(x, 'replace') for x in CODES))
+
+
+def _cut(m):
+    """What reads alike in each code, without its middle where it is long. No term reaches over what stands there instead."""
+    said = re.sub(rb'[ \t]+', b' ', m[0])
+    return said if len(said) < 700 else said[:300] + b' -' * FAR + said[-300:]
 
 
 def _beside(rows, n, step):
@@ -467,7 +506,7 @@ def _beside(rows, n, step):
         if size >= FAR or not 0 <= m < len(rows):
             break
         yield m
-        size += len(rows[m].strip())
+        size += len(b' '.join(rows[m].split()))         # a row of spaces is one sign
 
 
 def _readings(data):

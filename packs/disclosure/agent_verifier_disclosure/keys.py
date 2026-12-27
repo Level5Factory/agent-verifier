@@ -102,8 +102,9 @@ WORDS = re.compile(r'(?i:(?:(?:%s)[_-]?)++([\d!.*]{0,6}))' % '|'.join(sorted(
     'removed redacted masked hidden postgres postgresql mysql mongo redis rabbitmq guest foo bar baz x'.split(), key=len, reverse=True)))
 SAYS = re.compile('(?i:pass|pw|secret|token|key|test|example|sample|dummy|change|your|foo|bar)')       # `Admin2024!` does not say that it is made up
 # a server that is not on this computer or beside it. A password there is a real one, whatever its letters, unless it is a word in the place of one
-SERVER = re.compile(r'@(?!(?:127\.|0\.0\.0\.0)[\d.]*(?![\w.-]))(?:(?:[\w-]+\.)+[a-z][\w-]*(?<!\.localhost)(?<!\.local)(?<!\.docker\.internal)(?<!\.example)(?<!\bexample\.(?:com|net|org))(?<!\.test)(?<!\.invalid)|'
-                    r'\d{1,3}(?:\.\d{1,3}){3})(?![\w.-])', re.I)
+SERVER = re.compile(r'@(?!(?:127\.|0\.0\.0\.0)[\d.]*+(?![a-z0-9-]))(?:(?:[\w-]+\.)+(?:[a-z][a-z0-9-]*|[^\W\d_a-z][\w-]*)'
+                    r'(?<!\.localhost)(?<!\.local)(?<!\.docker\.internal)(?<!\.example)(?<![.@]example\.(?:com|net|org))(?<!\.test)(?<!\.invalid)|'
+                    r'\d{1,3}(?:\.\d{1,3}){3})(?![a-z0-9_-]|\.[a-z0-9_-])', re.I)          # the end of a sentence can follow, and a word in Japanese
 INSTEAD = re.compile(r'(?i:(?:[a-z]+[_-])*(?:(?:my|your|the|some|new|old|user|super|access|api|auth|private|personal|secret|db|pg)[_-]?)*'
                      r'(?:pass|password|passwd|pwd|pw|secret|token|key|credentials?|here|me|basic)\d{0,4})')
 SHOWS = re.compile(r'(?i:example|sample|dummy|fake|your|change|redact|remov|mask|hidden|placeholder|xxx|\.{3}|\*{3})')

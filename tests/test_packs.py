@@ -107,6 +107,18 @@ def test_no_new_fault_hides_behind_an_old_one(name, settings, before, after, fou
     assert not report.errors and [f.rule for f in report.findings] == [name + '.' + x for x in found] and len(report.known) == known
 
 
+def test_a_name_that_holds_a_term_in_another_encoding_is_not_printed():
+    name, terms = '\xd1\xee\xeb\xfc.md', {'terms': ['\u0421\u043e\u043b\u044c'], 'required': False}         # as cp1251 has it
+    given = Input('commits', (Part(name, '', 'file', None, 'c1'), Part(name, '\u0421\u043e\u043b\u044c.md', 'header', commit='c1')), to='x')
+    for show in (False, True):
+        report = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {**terms, 'show': show})))(given)
+        [f] = output.without_hidden(report)[0].findings
+        assert ('in the name' in f.why, name in str(f), f.line) == (True, show, 0)
+    [terms, _] = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['owner:kitchen'], 'required': False})
+    given = Input('commits', (Part('kitchen/\xe9.md', 'kitchen/\xe9.md', 'header', commit='c1'), Part('kitchen/\xe9.md', '', 'file', None, 'c1')), to='x')
+    assert not compile_plan(terms)(given).findings      # a folder is no owner
+
+
 def test_two_findings_that_print_the_same_are_one():
     """Such as those on two long sentences of one line. And what they are about is not handed on to be printed."""
     prose = next(c for c in ext.checks_of(ext.find('guidance', folder('guidance'))) if c.name == 'guidance.prose')
@@ -876,10 +888,13 @@ def _rules(text, terms=(), before=None, surface='message', **settings):
 
 
 @pytest.mark.parametrize(('host', 'real'), [('db.kitchen.dev', True), ('db.prod.internal:5432', True), ('10.0.0.5', True), ('db', False), ('localhost', False), ('menu.localhost', False), ('127.0.0.1', False),
-                                            ('0.0.0.0:5432', False), ('db.kitchen.example', False), ('example.com', False), ('host.docker.internal', False), ('menu.svc.cluster.local', False)])
+                                            ('0.0.0.0:5432', False), ('db.kitchen.example', False), ('example.com', False), ('host.docker.internal', False), ('menu.svc.cluster.local', False),
+                                            ('db.kitchen.dev.', True), ('db.kitchen.dev\u306b', True), ('\u6599\u7406.\u65e5\u672c', True), ('db.my-example.com', True), ('127.0.0.1.kitchen.dev', True), ('db.kitchen.example.', False), ('db.kitchen.example\u306b', False),
+                                            ('127.0.0.1.', False), ('127.0.0.1\u306b', False), ('menu.localhost.', False)])
 def test_a_usual_password_is_a_real_one_at_a_real_server(host, real):
     for word in ('postgres', 'rootpassword', 'admin' + '123', 'soupandbread'):
-        assert _rules('postgres://cook:%s@%s/menu' % (word, host)) == [('keys', 1)] * real, word
+        for text in ('postgres://cook:%s@%s/menu', 'It is postgres://cook:%s@%s'):
+            assert _rules(text % (word, host)) == [('keys', 1)] * real, (word, text)
     for word in ('password', 'my-secret-password', 'GITLAB_TOKEN', 'accesskey', 'yourpassword', 'token1234', '[password]', 'x-oauth-basic', 'testtest'):
         assert _rules('postgres://cook:%s@%s/menu' % (word, host)) == [], word
 
@@ -1602,3 +1617,12 @@ def test_skipped_tests_are_named_as_far_as_there_is_room():
     found, = compile_plan(check)(Input('message', (Part('report.xml', report, 'message'),))).findings
     assert found.why.startswith('500 of 501 tests were skipped, and at most 0 may be, such as soup.test_0, soup.test_1, ')
     assert len(found.why) <= output.LONGEST
+
+
+@pytest.mark.parametrize(('text', 'found'), [
+    ('caf\xe9 Sea%sHeron' % (' ' * 900), True), ('caf\xe9 Sea\n"%s"\nHeron' % (' ' * 90), True), ('caf\xe9 %s Sea%s Heron %s' % ('x' * 295, ' soup' * 200, 'x' * 294), False)])
+def test_what_is_left_out_of_a_text_in_an_unknown_encoding_joins_no_term(text, found):
+    pack = ext.find('disclosure', folder('disclosure')).checks.__globals__
+    more = [x for kind, x in repository._readings(text.encode('latin-1')) if kind == 'data' and x.isprintable() or '\n' in x]
+    some = [x for x in more if '\u0439' in x]              # as cp1251 has it
+    assert some and {any(pack['hits'](pack['read_as'](pack['even'](x)), [pack['read']('a list', ['Sea Heron'])])) for x in some} == {found}

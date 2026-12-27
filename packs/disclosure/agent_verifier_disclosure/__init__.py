@@ -138,10 +138,10 @@ def checks(s):
         """The readings of a part's name. That of what a tool is given holds the keys that lead there, as a JSON Pointer writes them."""
         return read_as(even(name.replace('~1', '/').replace('~0', '~') if name.startswith('tool/') else name))
 
-    def found(rule, name, why, fix, line=0, after=''):
+    def found(rule, name, why, fix, line=0, after='', holds=False):
         """A finding at a part of this name, which nothing may print when it holds a term or a key itself."""
         read = called(name)
-        hidden = name if any(hits(read, () if s['show'] else lists, _never if name.startswith('tool/') else _always)) or any(keys(read, samples)) else ''
+        hidden = name if holds or any(hits(read, () if s['show'] else lists, _never if name.startswith('tool/') else _always)) or any(keys(read, samples)) else ''
         return Finding(rule, (SOME if hidden else name) + after, why, fix, line, hides=hidden)
 
     def hide(texts):
@@ -201,8 +201,11 @@ def checks(s):
             text, before = even(p.text), before if (p.before or '') == before.text else Before(p.before or '')
             other = p.kind == 'data' and not ((p.name, p.commit) in clean and plain(text))
             read, lines, after = read_as(text, other), text.split('\n'), within(p.commit) if p.kind in ('file', 'data') else ''
-            for rule, first, stop, why in places(read, _always if p.kind == 'branch' else _never):
+            for rule, first, stop, why in places(read, _always if p.kind == 'branch' or p.kind == 'header' and p.name in files else _never):
                 if before.has(lines[first - 1:stop]):
+                    continue
+                if p.kind == 'header' and p.name in files:              # the name of a file, as another encoding has it
+                    yield found(rule, p.name, why % 'in the name', REVOKE if rule == KEYS else 'rename the file', 0, within(p.commit), rule == KEYS or not s['show'])
                     continue
                 f = found(rule, p.name, why % PLACES.get(p.kind, 'here'), REVOKE if rule == KEYS else SAY, first, after)
                 # another check can name it
