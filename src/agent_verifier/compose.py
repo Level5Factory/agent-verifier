@@ -156,7 +156,7 @@ def checks_in(c):
     return checks_in(c.item)
 
 
-def _with_needs(i, needs):
+def with_needs(i, needs):
     """The input as a check with these needs sees it: with the files that it needs, and none that only others need."""
     if not i.still and not i.still_unread:
         return i
@@ -193,7 +193,7 @@ def _leaf(c):
             return
         out.ran += 1
         try:
-            for f in run(_with_needs(i, needs)):
+            for f in run(with_needs(i, needs)):
                 out.findings.append(_sound(f, level))   # at once: what it found holds even if it breaks later
         except BaseException as e:                  # a broken check is reported, and never taken for a pass
             out.errors.append((name, _told(e)))

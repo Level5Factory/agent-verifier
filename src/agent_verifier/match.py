@@ -29,6 +29,19 @@ def matches(path, globs):
     return any(pattern(g).fullmatch(path) for g in globs)
 
 
+def there(i, globs):
+    """The files of an input that fit one of these patterns, readable or not. A folder is no file, and one that the change
+    deletes is not there. A link and a submodule look like files here. A check whose setting names no such file has looked at
+    nothing."""
+    yield from (x for x in (*i.unread, *(p.name for p in i.parts if p.kind == 'file' and p.text)) if matches(x, globs))
+    folders = None
+    for x in i.tree:
+        if matches(x, globs):
+            folders = folders or {y.rpartition('/')[0] for y in i.tree}
+            if x not in folders:
+                yield x
+
+
 def named(name, globs):
     """The same for a name that is no path, such as a tool's: there `*` crosses a slash too."""
     return matches(name.replace('/', '\0'), [g.replace('/', '\0') for g in globs])
