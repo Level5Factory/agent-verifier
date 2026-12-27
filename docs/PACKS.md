@@ -141,7 +141,7 @@ There are many slow texts, so they stop after 20 seconds for each pack, or after
 
 Without a problem a check can still be wrong. The command tries only what your fixtures lead to, and it doesn't know what the check should find. It sees no slowness that begins only beyond a few thousand signs, that needs another sign or word than those above, or two runs at once. A check that works in a thread of its own, or that catches every exception for ever, can't be stopped, and the command then hangs with it.
 
-**Versions.** A pack states the version of the interface it was written for, now `(1, 5)`. `(1, 1)` added the surface `tool`, `(1, 2)` the surface `commits` and the notes of git, `(1, 3)` the types that a pack declares (`Pack.types`, section 2), `(1, 4)` the text that a finding is about (`about`) and `match.there`, and `(1, 5)` the reader of shell commands, `agent_verifier.shell`. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
+**Versions.** A pack states the version of the interface it was written for, now `(1, 6)`. `(1, 1)` added the surface `tool`, `(1, 2)` the surface `commits` and the notes of git, `(1, 3)` the types that a pack declares (`Pack.types`, section 2), `(1, 4)` the text that a finding is about (`about`) and `match.there`, `(1, 5)` the reader of shell commands, `agent_verifier.shell`, and `(1, 6)` the kind of tool that an agent calls (`tool.profile`). It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
 
 ## 3. The packs here
 

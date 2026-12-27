@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from agent_verifier import ASK, ENFORCE, SHADOW, WARN, Finding, Part, Prompt, Report, ToolCall, cli, protocol
+from agent_verifier.model import Profile
 from agent_verifier.protocol import EventError, as_input, read
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -34,6 +35,63 @@ def test_what_a_tool_gave_back():
     for more, failed in (({}, None), ({'failed': None}, None), ({'failed': True}, True), ({'failed': False}, False)):
         i, _ = as_input({**SENT, 'tool': {**SENT['tool'], **more}})
         assert i.parts[-1] == Part('tool/output', 'sent', 'output') and len(i.parts) == 4 and i.tool == ToolCall('mail_send', failed)
+
+
+def shell(line):
+    return {'event': 'before-tool', 'tool': {'name': 'terminal', 'input': {'line': line}, 'profile': {'name': 'shell', 'input': {'command': line}}}}
+
+
+def test_what_kind_of_tool_it_is():
+    edits = {'operations': [{'kind': 'edit', 'path': '/a'}, {'kind': 'move', 'from': 'C:\\a', 'to': '/b..'}]}
+    for name, given in (('shell', {'command': 'ls'}), ('file.read', {'path': '/a'}), ('file.modify', edits), ('web.fetch', {'url': 'https://example.com'}),
+                        ('web.search', {'queries': ['a', 'b']}), ('mcp', {'name': 'send', 'arguments': {'to': ['ana']}}), ('other', {})):
+        for event in (MAIL, SENT):
+            i, ignored = as_input({**event, 'tool': {**event['tool'], 'profile': {'name': name, 'input': given}}})
+            assert i.tool and i.tool.kind() == name and ignored == () and hash(i) == hash(i) and i.parts == as_input(event)[0].parts
+            got = i.tool.given(name)
+            assert json.loads(json.dumps(got, default=lambda x: dict(x))) == given and i.tool.given('mcp' if name == 'shell' else 'shell') is None
+            with pytest.raises(TypeError):              # what one check does to it must not reach the next
+                got['command'] = 'rm'
+    assert as_input({**MAIL, 'tool': {**MAIL['tool'], 'profile': {'name': 'other'}}})[0].tool == ToolCall('mail_send', None, Profile('other'))
+    for tool in (MAIL['tool'], {**MAIL['tool'], 'profile': None}):                  # the harness does not say, and nobody may guess
+        for ask in (ToolCall.kind, lambda tool: tool.given('shell')):
+            with pytest.raises(ValueError, match='does not say what kind of tool mail_send is'):
+                ask(as_input({**MAIL, 'tool': tool})[0].tool)
+    odd = {'name': 'file.modify', 'input': {'operations': [{'kind': 'edit', 'path': '/a', 'line': 5}], 'x': 1}, 'y': 1}
+    assert as_input({**MAIL, 'tool': {**MAIL['tool'], 'profile': odd}})[1] == ('tool.profile.input.operations.line', 'tool.profile.input.x', 'tool.profile.y')
+
+
+@pytest.mark.parametrize('profile, why', [
+    ('shell', 'tool.profile must be an object'), ({}, 'tool.profile.name is missing'), ({'name': 'Shell'}, 'tool.profile.name: unknown Shell .known: shell, file.read'),
+    ({'name': 'shell', 'input': 'ls'}, 'tool.profile.input must be an object'), ({'name': 'shell', 'input': {}}, 'tool.profile.input.command is missing'),
+    ({'name': 'shell', 'input': {'command': ['ls']}}, 'tool.profile.input.command must be a string'),
+    ({'name': 'web.search', 'input': {'queries': [1]}}, 'tool.profile.input.queries: each must be a string'),
+    ({'name': 'file.modify', 'input': {'operations': ['a']}}, 'tool.profile.input.operations: each must be an object'),
+    ({'name': 'file.modify', 'input': {'operations': [{'kind': 'burn'}]}}, 'tool.profile.input.operations.kind: unknown burn .known: edit, write, delete, move'),
+    ({'name': 'file.modify', 'input': {'operations': [{'kind': 'move', 'from': '/a'}]}}, 'tool.profile.input.operations.to is missing'),
+    *(({'name': 'file.read', 'input': {'path': path}}, 'tool.profile.input.path must be the whole path') for path in ('a', '', './a', '/b/../a', 'C:\\b\\..\\a', '~/a')),
+    ({'name': 'file.modify', 'input': {'operations': [{'kind': 'move', 'from': '/a', 'to': 'b'}]}}, 'tool.profile.input.operations.to must be the whole path'),
+    ({'name': 'mcp', 'input': {'name': 'a', 'arguments': []}}, 'tool.profile.input.arguments must be an object'),
+])
+def test_a_kind_of_tool_that_cannot_be_used(profile, why):
+    with pytest.raises(EventError, match=why):
+        as_input({**MAIL, 'tool': {**MAIL['tool'], 'profile': profile}})
+
+
+@pytest.mark.parametrize('said, name, same', [
+    ('send', 'send', True), ('send_mail', 'send.mail', True), ('send-mail', 'send-mail', True), ('mail__send-mail', 'send-mail', True), ('mail__a__b', 'a__b', True),
+    ('page_delete_1un4bi4', 'page.delete', True), ('mail__a__b_0123456789ab', 'a__b', True), ('send_0abc123', 'send', True),              # as Qwen Code and Codex write them
+    ('page_get_0g1pkj4', 'page.get', True), ('page_get_0g1pkj4', 'page.get_all', False), ('sync_1234567', 'sync_1234567', True),
+    ('delete_every_record_of_the_customer_and_all__1f00nt6', 'delete_every_record_of_the_customer_and_all_of_the_invoices', True),
+    ('mail__send_a_long_letter_to_all_of_our_custo_0abc123', 'send_a_long_letter_to_all_of_our_customers', True),
+    ('send_mail', 'send', False), ('mail_send', 'send', False), ('resend', 'send', False), ('send_receipt', 'send', False), ('send', 'send_mail', False),
+    ('mail__send_a_long_letter_to_all_of_our_custo_0abc123', 'receive', False), ('mail__send_lo_0abc123', 'send_long', False), ('send', '', False),
+])
+def test_a_tool_of_an_mcp_server_under_the_name_that_an_agent_gives_it(said, name, same):
+    assert ToolCall('mcp__mail__' + said, None, Profile('mcp', {'name': said, 'arguments': {'to': 'ana'}})).mcp(name) == ({'to': 'ana'} if same else None)
+    assert ToolCall('x', None, Profile('other')).mcp(name) is None
+    with pytest.raises(ValueError, match='does not say what kind of tool'):
+        ToolCall('x').mcp(name)
 
 
 def test_messages():
@@ -117,6 +175,7 @@ def test_the_decision(report, decision, outcome):
     assert bool(out['why']) == (decision is None)
     assert [f['level'] for f in out['shadow']] == ['shadow'] * sum(f.level == SHADOW for f in report.findings)
     assert len(out['findings']) + len(out['shadow']) == len(report.findings) and len(out['errors']) == len(report.errors)
+    assert out['text'].splitlines() == ['text: %s: %s [t.x]' % (f['level'], f['why']) for f in reversed(out['findings'])]
 
 
 def test_what_else_the_answer_says():
@@ -228,6 +287,19 @@ def test_which_tools_a_guard_means(decide):
     assert decide({**SENT, 'tool': {**SENT['tool'], 'output': 'a secret'}}, CONF.replace('path = "docs/**"', 'kind = "output"') % 'post.sent')[1]['decision'] == 'deny'
 
 
+def test_a_guard_by_the_kind_of_tool(decide):
+    """It holds for the shell of any agent. Where nobody says what a tool is, the step was not checked, and is not passed over."""
+    for guard, event, decision in (('shell', shell('a secret'), 'deny'), ('s*', shell('a secret'), 'deny'), ('file.*', shell('a secret'), 'allow')):
+        code, answer = decide(event, CONF.replace('tool = "mail_*"', 'profile = "%s"' % guard) % 'post.sent')
+        assert (code, answer['decision'], answer['skipped']) == (0, decision, int(decision == 'allow'))
+    code, answer = decide(MAIL, CONF.replace('tool = "mail_*"', 'profile = "shell"') % 'post.sent')
+    assert (code, answer['decision'], answer['outcome']) == (3, None, 'unchecked') and 'does not say what kind of tool mail_send is (tool.profile)' in answer['why']
+    both = CONF.replace('tool = "mail_*"', 'tool = "clock", profile = "shell"') % 'post.sent'                       # the name settles it already
+    assert decide(MAIL, both)[1]['decision'] == 'allow'
+    turn_end = '[pack.post]\npath = "post.py"\n[suite.turn-end]\nall = [{ when = { profile = "shell" }, run = "post.sent" }]'
+    assert decide({**DONE, 'text': 'a secret'}, turn_end)[1]['skipped'] == 1
+
+
 def test_a_broken_check_costs_no_finding_of_another_or_of_its_own(decide):
     for text, error in (('object', 'TypeError'), ('break', 'RuntimeError: broken'), ('cancel', 'CancelledError')):
         code, answer = decide({**DONE, 'text': text}, CONF % 'post.sent", "post.deny')
@@ -319,15 +391,15 @@ def test_the_examples_in_the_guide():
     with open(os.path.join(ROOT, 'docs', 'PROTOCOL.md'), encoding='utf-8') as f:
         event, decision = (json.loads(block) for block in re.findall(r'```json\n(.*?)```', f.read(), re.S))
     assert as_input(event)[1] == ()
-    made = protocol.answer(Report([Finding('t.x', 'text', 'odd', level=ENFORCE)], ran=1))
-    assert list(decision) == list(made) and list(decision['findings'][0]) == list(made['findings'][0])
+    told = {**decision['findings'][0], 'level': ENFORCE}
+    assert protocol.answer(Report([Finding(**told)], ran=1)) == decision and list(protocol.answer(Report())) == list(decision)
 
 
 def from_the_guide(tmp_path, n, check):
     with open(os.path.join(ROOT, 'docs', 'PROTOCOL.md'), encoding='utf-8') as f:
         code = re.findall(r'```python\n(.*?)```', f.read(), re.S)[n]
     (tmp_path / 'post.py').write_text('from agent_verifier import ASK, Check, Finding, Pack\n%s\n' % code
-                                      + "pack = Pack('post', (1, 5), lambda s: [Check('post.sent', %s, frozenset({'tool'}))])\n" % check)
+                                      + "pack = Pack('post', (1, 6), lambda s: [Check('post.sent', %s, frozenset({'tool'}))])\n" % check)
 
 
 @pytest.mark.parametrize('line, decision', [
@@ -336,7 +408,7 @@ def from_the_guide(tmp_path, n, check):
 ])
 def test_the_check_of_commands_in_the_guide(decide, tmp_path, line, decision):
     from_the_guide(tmp_path, 1, 'no_deletions')
-    _, answer = decide({'event': 'before-tool', 'tool': {'name': 'mail_send', 'input': {'command': line}}})
+    _, answer = decide(shell(line), CONF.replace('tool = "mail_*"', 'event = "before-tool"') % 'post.sent')
     assert answer['decision'] == decision
 
 

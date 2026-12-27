@@ -204,7 +204,7 @@ FIXTURES = [
     Fixture('guidance.losses', True, _guide('Water the plants.', RULE)),
     Fixture('guidance.losses', True, _guide('', RULE)),
     Fixture('guidance.losses', False, _guide('- ' + RULE.replace(', ', ',\n  '), RULE)),
-    Fixture('guidance.losses', False, _guide('Moved.', RULE, Part('CLAUDE.md', RULE))),
+    *[Fixture('guidance.losses', False, _guide('Moved.', RULE, Part(x, RULE))) for x in ('CLAUDE.md', 'GEMINI.md', '.github/copilot-instructions.md')],
     Fixture('guidance.losses', False, _guide('Early: ' + RULE[:-1] + ' and warms it.', RULE)),
     Fixture('guidance.losses', False, _guide('Rest.', 'Water them.\n\n' + '1, 2, 3, ' * 9)),
     Fixture('guidance.losses', False, _guide('', None, Part('menu.md', '', before=RULE))),
@@ -219,7 +219,7 @@ FIXTURES = [
 ]
 
 pack = Pack('guidance', (1, 4), checks, {
-    'documents': ['**/AGENTS.md', '**/CLAUDE.md', '**/SKILL.md'],
+    'documents': ['**/AGENTS.md', '**/CLAUDE.md', '**/GEMINI.md', '**/QWEN.md', '**/copilot-instructions.md', '**/SKILL.md'],
     'past': ['removed', 'renamed', 'retired', 'deleted', 'formerly', 'no longer'],     # words that excuse a dead path
     'shortest': 55,                     # the shortest statement, in characters, that losses looks for
     'intended': [],                     # words of the statements that a change means to drop

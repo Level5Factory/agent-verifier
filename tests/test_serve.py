@@ -292,6 +292,23 @@ def test_the_folder_it_was_started_in_may_go(home, tmp_path_factory, monkeypatch
         server.end()
 
 
+@pytest.mark.skipif(sys.platform == 'win32', reason='a folder in use stays there')
+def test_a_configuration_that_was_found_from_a_folder_that_is_gone(home, monkeypatch):
+    here = home / 'here'
+    here.mkdir()
+    monkeypatch.chdir(here)
+    server = serve.Server(os.pardir, limit=5)
+    try:
+        assert json.loads(server.answer(CALL))['decision'] == 'deny'
+        here.rmdir()
+        for _ in range(2):                              # in the process that is there, and in one that would have to start
+            answer = json.loads(server.answer(CALL))
+            assert answer['decision'] is None and 'No such file or directory' in answer['why']
+            server.end()
+    finally:
+        server.end()
+
+
 @pytest.mark.skipif(not hasattr(signal, 'SIGSTOP'), reason='only POSIX can stop a process')
 def test_a_worker_that_reads_nothing(ask):
     assert ask('Hi')[0] == 'allow'

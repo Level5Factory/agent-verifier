@@ -8,13 +8,20 @@ The surface `commits` is what a push sends, commit by commit, or all that a repo
 is there though a later one takes it out. It has a part for each version of a file (`data` where it is no text), message (of
 a commit or of a tag with one), person (who made it: `name <address> +0200`), other line of its header, and name of a branch
 or tag. A change that several commits make alike comes once, with the last of them."""
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from typing import Any
 
 SHADOW, WARN, ASK, ENFORCE = 0, 1, 2, 3
 LEVELS = ('shadow', 'warn', 'ask', 'enforce')
 SURFACES = ('change', 'push', 'message', 'tool', 'commits')
 KINDS = ('file', 'commit', 'branch', 'message', 'ref', 'root', 'input', 'output', 'data', 'person', 'header')               # of the parts
+# The kinds of tools, and what a tool of each is to do. All but `other` are the words of an open standard, Agent Plugins 1.1
+# (docs/PROTOCOL.md, section 2), so that they mean the same for every agent.
+PROFILES = {'shell': {'command': str}, 'file.read': {'path': str}, 'file.modify': {'operations': list}, 'web.fetch': {'url': str},
+            'web.search': {'queries': list}, 'mcp': {'name': str, 'arguments': dict}, 'other': {}}
+SUMMED = re.compile('(.+)_(?:[01][0-9a-z]{6}|[0-9a-f]{12})')                    # a name with a sum after it, in the two forms that we know
 
 
 def level_number(name):
@@ -38,11 +45,49 @@ class Part:
 
 
 @dataclass(frozen=True, slots=True)
+class Profile:
+    """What kind of tool it is and what it is to do, in words that are the same for every agent: `shell` with its `command`. `given`
+    is None when the harness knows the kind alone."""
+    name: str
+    given: Mapping[str, Any] | None = field(default_factory=dict, hash=False)
+
+
+@dataclass(frozen=True, slots=True)
 class ToolCall:
     """A tool that an agent calls, by the name that its harness gives it. `failed` is None before the tool ran, and when
-    the harness does not say. What goes into the tool and what comes out are the parts of the input."""
+    the harness does not say. `profile` is None when it does not say what kind of tool it is. What goes into the tool and
+    what comes out are the parts of the input."""
     name: str
     failed: bool | None = None
+    profile: Profile | None = None
+
+    def kind(self):
+        """The name of its profile. ValueError if nobody knows it: to take it for another kind would pass over a check."""
+        if self.profile is None:
+            raise ValueError('the event does not say what kind of tool %s is (tool.profile)' % self.name)
+        return self.profile.name
+
+    def given(self, kind):
+        """What a tool of this kind is to do, such as {'command': ...} for `shell`, and None for a tool of another kind. ValueError
+        if nobody knows it."""
+        if self.kind() != kind:
+            return None
+        if self.profile.given is None:
+            raise ValueError('the event does not say what %s is to do (tool.profile.input)' % self.name)
+        return self.profile.given
+
+    def mcp(self, name):
+        """What the tool `name` of an MCP server is to do, and None if this is another tool. It takes `name` as the server
+        writes it. Some harnesses write `_` for its other signs, put the server's name before it or a sum after it, and cut the
+        end if all of that is long, which means over 60 signs. Two such names that begin alike are then the same here."""
+        given = self.given('mcp')
+        if given is None:
+            return None
+        want, have = (re.sub('[^A-Za-z0-9]', '_', x) for x in (name, given['name']))
+        begin = m[1] if (m := SUMMED.fullmatch(have)) else ''
+        same = any(('__' + x).endswith('__' + want) for x in (have, begin) if x) or len(self.name) > 60 and any(
+            x and want.startswith(x) for x in (begin, begin.rpartition('__')[2]))
+        return given['arguments'] if same else None
 
 
 @dataclass(frozen=True, slots=True)

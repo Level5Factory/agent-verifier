@@ -68,7 +68,7 @@ def test_a_planted_breach_is_caught(name, text):
     assert list(breaches(name, text))
 
 
-WORDS = re.compile(r'level5|git(hub|lab)|bitbucket|claude|codex|cursor|copilot|openai|anthropic|licen[cs]es?\b|secret', re.I)
+WORDS = re.compile(r'level5|git(hub|lab)|bitbucket|claude|codex|gemini|qwen|grok|cursor|copilot|openai|anthropic|google|licen[cs]es?\b|secret', re.I)
 
 
 def test_the_core_names_no_team_host_harness_or_area():

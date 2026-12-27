@@ -4,17 +4,21 @@ An event is one step of an agent's work: a message, a tool call before it runs a
 it into an input for the suite of its name, and `answer` turns that suite's report into a decision. The names of the fields
 belong to no harness: whoever connects one translates its own."""
 import json
+import ntpath
+import posixpath
+import re
 from collections import Counter
 from dataclasses import replace
 from types import MappingProxyType
 
-from agent_verifier.model import ASK, SHADOW, Input, Part, Prompt, ToolCall
-from agent_verifier.output import finding
+from agent_verifier.model import ASK, PROFILES, SHADOW, Input, Part, Profile, Prompt, ToolCall
+from agent_verifier.output import finding, for_agent
 
 VERSION = 1
 EVENTS = ('message', 'before-tool', 'after-tool', 'turn-end')
 ROLES = ('user', 'agent')
 DECISIONS = ('allow', 'warn', 'ask', 'deny')            # by the level of the gravest finding
+OPERATIONS = {'edit': ('path',), 'write': ('path',), 'delete': ('path',), 'move': ('from', 'to')}
 NAMES = {str: 'a string', int: 'a whole number', bool: 'true or false', list: 'a list', dict: 'an object'}
 REQUIRED = object()
 
@@ -67,6 +71,51 @@ def _prompt(value, ignored):
     return prompt
 
 
+def _frozen(value):
+    """The same value, which no check can change for the next one."""
+    if isinstance(value, dict):
+        return MappingProxyType({key: _frozen(x) for key, x in value.items()})
+    return tuple(map(_frozen, value)) if isinstance(value, list) else value
+
+
+def _whole_path(path, where):
+    """Refuse a path that does not say where the file is. A rule would pass over it, or say something else for each agent."""
+    if not (posixpath.isabs(path) or ntpath.isabs(path)) or '..' in re.split(r'[/\\]', path):
+        raise EventError('%s must be the whole path, without ..' % where)
+
+
+def _profile(value, ignored):
+    """What kind of tool it is. A kind that is not known is refused: a guard would pass over it, and nobody would notice."""
+    if value is None:
+        return None
+    where = 'tool.profile.input.'
+    fields = _Fields(_typed(value, dict, 'tool.profile'), 'tool.profile.', ignored)
+    name = fields.take('name', str)
+    if name not in PROFILES:
+        raise EventError('tool.profile.name: unknown %s (known: %s)' % (name, ', '.join(PROFILES)))
+    given = fields.take('input', dict, {} if name == 'other' else None)
+    if given is None:                                   # the harness knows the kind alone, so a check of this kind cannot answer
+        fields.end()
+        return Profile(name, None)
+    given = _Fields(given, where, ignored)
+    out = {key: given.take(key, kind) for key, kind in PROFILES[name].items()}
+    for query in out.get('queries', ()):
+        _typed(query, str, where + 'queries: each')
+    for step in out.get('operations', ()):
+        does = _Fields(_typed(step, dict, where + 'operations: each'), where + 'operations.', ignored)
+        kind = does.take('kind', str)
+        if kind not in OPERATIONS:
+            raise EventError('%soperations.kind: unknown %s (known: %s)' % (where, kind, ', '.join(OPERATIONS)))
+        for key in OPERATIONS[kind]:
+            _whole_path(does.take(key, str), where + 'operations.' + key)
+        does.end()
+    if 'path' in out:
+        _whole_path(out['path'], where + 'path')
+    given.end()
+    fields.end()
+    return Profile(name, _frozen(out))
+
+
 def _leaves(value, where, kind):
     """One part per value inside a tool's input or output, named by its place in the event as a JSON Pointer (RFC 6901)
     names it, without the first slash. What is not text is written as JSON."""
@@ -88,11 +137,12 @@ def _step(event, fields, ignored):
     name, parts, failed = tool.take('name', str), _leaves(tool.take('input'), 'tool/input', 'input'), None
     if not name:
         raise EventError('tool.name is empty')
+    profile = _profile(tool.take('profile', default=None), ignored)
     if event == 'after-tool':
         parts += _leaves(tool.take('output'), 'tool/output', 'output')
         failed = tool.take('failed', bool, None)
     tool.end()
-    return Input('tool', tuple(parts), tool=ToolCall(name, failed))
+    return Input('tool', tuple(parts), tool=ToolCall(name, failed, profile))
 
 
 def as_input(value, now=0):
@@ -132,7 +182,7 @@ def read(text, now=0):
 
 
 def _record(decision, outcome, why='', **more):
-    return {'version': VERSION, 'decision': decision, 'outcome': outcome, 'why': why,
+    return {'version': VERSION, 'decision': decision, 'outcome': outcome, 'why': why, 'text': '',
             'findings': [], 'shadow': [], 'errors': [], 'ran': 0, 'skipped': 0, 'other': 0, 'ignored': [], **more}
 
 
@@ -148,7 +198,7 @@ def answer(report, ignored=()):
     if outcome == 'unchecked':
         why = '; '.join('%s could not finish: %s' % e for e in report.errors) or 'no check of the suite reads this kind of input'
     gravest = max((f.level for f in report.findings), default=SHADOW)
-    return _record(None if outcome == 'unchecked' else DECISIONS[gravest], outcome, why,
+    return _record(None if outcome == 'unchecked' else DECISIONS[gravest], outcome, why, text=for_agent(report),
                    findings=[finding(f) for f in report.findings if f.level > SHADOW],
                    shadow=[finding(f) for f in report.findings if f.level == SHADOW],
                    errors=[{'check': c, 'error': e} for c, e in report.errors],

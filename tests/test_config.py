@@ -105,6 +105,7 @@ def test_a_configuration_that_cannot_be_read(make, text, why):
     ('all = [{ when = { path = "a//b.md" }, run = "kitchen" }]', 'a//b.md matches no file'),
     ('all = [{ when = { surface = "changes" }, run = "kitchen" }]', 'surface: unknown changes .known: change, push, message'),
     ('all = [{ when = { kind = ["file", "fil"] }, run = "kitchen" }]', 'kind: unknown fil '),
+    ('all = [{ when = { profile = ["file.*", "bash"] }, run = "kitchen" }]', 'profile: bash matches no kind of tool .known: shell, file.read'),
     ('all = [{ when = { event = "y" }, run = "kitchen" }]', 'event: unknown y .known: x'),
     ('all = ["kitchen"]\n[pack.kitchen.settings]\nsalt = 1', "no setting 'salt'"),
     ('all = ["kitchen"]\n[pack.kitchen.settings]\nwords = "chilli"', 'words must be a list'),

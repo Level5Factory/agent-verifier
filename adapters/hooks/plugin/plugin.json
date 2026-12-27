@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "agent-verifier",
+  "version": "0.1.0",
+  "description": "Has the steps of an agent checked by the packs that the project's verifier.toml names."
+}

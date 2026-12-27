@@ -211,6 +211,7 @@ def test_what_a_command_starts(line, found):
     ('a | ' * 1500 + 'b', 'too many commands that hand something on'), ('bash' + ' <<< a' * 20000, 'too much to read'),
     # These would fill the memory first if they were counted only once they are written out.
     ('a' * 100000 + '{1..1000}', 'too much to read'), ('{' + 'b' * 100000 + ',c}{1..500}', 'too much to read'), ('${a:-b}' * 8 + ' c' * 10000, 'too much to read'),
+    ('timeout 5 ' + '${a:-b}' * 8 + 'c' * 100000, 'too much to read'), ('timeout 5 ' + 'c' * 100000 + '${a:-b}' * 8, 'too much to read'),
     ('[[ a', 'the end is not expected'), ('[[ a =~ (b ]]', 'a bracket or a quote has no end'), ('[[ a =~ \t#b ]]\n x ]]', 'a # that not every shell reads'),
     ('[[ a =~ (<(b)) ]]', 'brackets in a pattern that not every shell reads'), ('[[ !(a # b) ]]', 'brackets in a pattern that not every shell reads'),
     ("[[ 1 -eq 2*('a[$(b)]') ]]", '[[ may run'), ('[[ 1 -eq 2*(a\\\n[\\$(b)]) ]]', '[[ may run'),

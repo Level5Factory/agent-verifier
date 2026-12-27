@@ -9,8 +9,12 @@ Versions follow [Semantic Versioning](https://semver.org). While the version is 
 - The core: the check interface, the combinators and their laws, suites from `verifier.toml`, packs found by path or by entry point, and the command `verify`.
 - The harness protocol and the command `verify decide`: an agent's messages and tool calls are judged before and after they happen.
 - `verify serve` stays running and answers one event after another, a tool call in about a millisecond. A check that crashes or never ends costs one answer.
+- Each answer holds the findings as short text too, ready for the agent: the field `text`.
+- One hook, `verify-hook`, for the programs that run an agent: Claude Code, Codex, Gemini CLI, Qwen Code, Grok Build, and those that take the hooks of Agent Plugins 1.1 (`adapters/hooks`). [`docs/CONNECTIONS.md`](docs/CONNECTIONS.md) says how to connect any other agent.
+- An event can say what kind of tool it is (`tool.profile`), in words that mean the same for every agent, and `when = { profile = "shell" }` is a guard by it. `i.tool.mcp(name)` finds a tool of an MCP server under the name that each program gives it. The pack interface is 1.6 with it.
+- `guidance` reads the instruction files of Gemini CLI, Qwen Code and GitHub Copilot too, unless `documents` says otherwise.
 - Checks can read the surface `tool`, and `when = { tool = ... }` is a guard by the tool's name. A pack that states 1.0 still loads.
-- `agent_verifier.shell` finds the commands that a line for the shell runs, also behind `sudo`, `find -exec`, `$(...)` or `sh -c`. The pack interface is 1.5 with it. What it does not follow is in [the guide](docs/PROTOCOL.md).
+- `agent_verifier.shell` finds the commands that a line for the shell runs, also behind `sudo`, `find -exec`, `$(...)` or `sh -c`. The pack interface was 1.5 with it. What it does not follow is in [the guide](docs/PROTOCOL.md).
 - What `verify run` does too: a check that breaks keeps the findings that it already gave, a finding that is not made as it should be is a fault of its check, and a guard is not asked when no check under it reads the input.
 - The level `ask` means that a person must agree. The design said before that the agent must confirm.
 - A third outcome beside pass and fail: "could not check". It is never a pass.

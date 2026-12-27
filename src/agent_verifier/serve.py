@@ -3,7 +3,10 @@
 `Judge` answers one event after another by the `verifier.toml` of a folder. `verify decide` asks it once. `verify serve`
 keeps it in a worker process, which the packs share with nobody: whatever a check does there, be it a crash, a loop or a
 print, it costs at most the answer to its own event. That one then says that there is no decision."""
+import atexit
 import contextlib
+import gc
+import io
 import json
 import os
 import signal
@@ -153,7 +156,7 @@ def _restore(before):
         os.environ[SAFE_PATH] = before
 
 
-def _work(pipe, home, named, limit, before):
+def _work(pipe, home, named, limit, before, once=False):
     """The worker. It ends when nobody can ask any more, and when a file that it has loaded is no longer the same."""
     if hasattr(os, 'setsid'):
         os.setsid()                                     # a group of its own, so that what a check starts can be ended with it
@@ -166,23 +169,41 @@ def _work(pipe, home, named, limit, before):
     signal.signal(signal.SIGINT, signal.SIG_IGN)        # an interruption is for the process that serves
     _restore(before)
     os.dup2(os.open(os.devnull, os.O_RDONLY), 0)        # the events are not for a command that a check starts
+    if once:                                            # whoever asks only once may wait until nobody can write there any more
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 2)
     quiet()
     if sys.stdout:                                      # what a check says must not be lost when the process is ended
         sys.stdout.reconfigure(line_buffering=True)
     judge, here = Judge(home, named, Watch()), os.getcwd()
     with contextlib.suppress(EOFError, OSError):
         while True:
-            _bell(0)
+            _bell(once and limit + 1)
             data = pipe.recv_bytes()
             _bell(limit + 1)
             if judge.watch.changed():
                 pipe.send_bytes(AGAIN)
                 return
-            with contextlib.suppress(OSError) if os.path.isabs(home) else contextlib.nullcontext():      # that folder may be gone
+            line = None
+            try:
                 os.chdir(here)                          # a check may have gone elsewhere
-            line, _, _ = judge.answer(data)
+            except OSError as e:                        # that folder is gone, and `home` may be found from there
+                line = None if os.path.isabs(home) else failed(e)[0]
+            line = line or judge.answer(data)[0]
             judge.watch.note()
             pipe.send_bytes(line.encode('ascii'))
+            if once:
+                _end_well()
+                return
+
+
+def _end_well():
+    """What Python does as it ends, and leaves out in a process that was split off from another: call what the packs have registered
+    for the end, and write out what open files still hold in memory."""
+    atexit._run_exitfuncs()
+    for x in gc.get_objects():
+        if issubclass(type(x), io.IOBase):
+            with contextlib.suppress(Exception):
+                x.flush()
 
 
 def _hang_up(pipe):
@@ -194,12 +215,12 @@ def _hang_up(pipe):
 
 
 class Worker:
-    def __init__(self, home, named, limit):
+    def __init__(self, home, named, limit, once=False):
         import multiprocessing                          # here, because `verify decide` would pay for it at each start
-        context = multiprocessing.get_context('spawn')
+        context = multiprocessing.get_context('fork' if once and hasattr(os, 'fork') else 'spawn')      # which is quicker, and safe without threads
         self.pipe, there = context.Pipe()
         with there, _safe_path() as before:
-            self.process = context.Process(target=_work, args=(there, home, named, limit, before))
+            self.process = context.Process(target=_work, args=(there, home, named, limit, before, once))
             self.process.start()
         self.talk = None
 
@@ -249,18 +270,20 @@ class Worker:
 
 
 class Server:
-    """Keeps one worker, and another one when that has ended."""
+    """Keeps one worker, and another one when that has ended. Say `once` to ask only once, which starts faster."""
 
-    def __init__(self, home, named=False, limit=LIMIT):
-        self.home, self.named, self.limit, self.worker = home, named, limit, None
+    def __init__(self, home, named=False, limit=LIMIT, once=False):
+        self.home, self.named, self.limit, self.once, self.worker = home, named, limit, once, None
 
     def start(self):
         if self.worker is None:
             try:
                 os.getcwd()
             except OSError:                             # the folder that this was started in is gone, and no process starts there
+                if not os.path.isabs(self.home):        # it was found from there
+                    raise
                 os.chdir(self.home)
-            self.worker = Worker(self.home, self.named, self.limit)
+            self.worker = Worker(self.home, self.named, self.limit, self.once)
 
     def end(self, patience=0.0):
         worker, self.worker = self.worker, None

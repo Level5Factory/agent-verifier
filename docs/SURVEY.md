@@ -34,7 +34,7 @@ Verifier-agent extensions: no project of that name was found to read. A later en
 | [AI-XF](https://github.com/DavidROliverBA/ai-xf-format) (Q8) | `2a283a0c1309` | v0.6.2 (latest tag) | MIT | a strict superset of OKF v0.3: every OKF rule, then its own additions (V24) |
 | [A2A](https://github.com/a2aproject/A2A) | `bdd9c9edfaeb` | v1.0.1 (latest release tag; v1.1.0 is a candidate) | Apache-2.0 | agent cards, tasks and their states, messages and parts against the specification; a task's states in order, under a monitor (V25, V5) |
 | [A2UI](https://github.com/google/A2UI) | `918498f292a1` | v0.14 (latest tags) | Apache-2.0 | the user interface that an agent sends, against its schema: components known, references that resolve (V25) |
-| [MCP](https://github.com/modelcontextprotocol/modelcontextprotocol) | `fb2bcf7ed6be` | 2026-07-28 | Apache-2.0 for new code and the specification; MIT for older contributions not yet relicensed; CC-BY-4.0 for documentation | tool calls and results through a server: the call against the tool's declared input schema, before it runs; an MCP gateway is the second adapter of V16, after Codex and Gemini CLI (section 4) |
+| [MCP](https://github.com/modelcontextprotocol/modelcontextprotocol) | `fb2bcf7ed6be` | 2026-07-28 | Apache-2.0 for new code and the specification; MIT for older contributions not yet relicensed; CC-BY-4.0 for documentation | tool calls and results through a server: the call against the tool's declared input schema, before it runs; an MCP gateway is the third step of V16 (section 4) |
 | [AG-UI](https://github.com/ag-ui-protocol/ag-ui) | `3e07a3de4f5c` | 1.0 (its README's specification link) | MIT | the stream of events between an agent and its interface: events in their allowed order, a run that starts ends (V25, V5) |
 
 Orchestrators and sandboxes, read for V26 and V27:
@@ -49,6 +49,8 @@ Orchestrators and sandboxes, read for V26 and V27:
 
 ## 3. Harnesses and their hook points
 
+This table is from the first reading. On 27 December 2026 we read the documentation or the source of 46 programs and frameworks, and ran five of them. [How to connect an agent](CONNECTIONS.md) has what came of it, and is the page to go by. Three things changed since the table was made: GitHub Copilot and Cursor, which is now a part of Grok Build, have hooks that can hold a step. opencode has a hook for each tool in its plugins. And several makers now share one format for hooks, [Agent Plugins 1.1](https://github.com/agentplugins/agent-plugins-spec).
+
 | Harness | Read at | Licence | Hook points, as read | Fit with the harness protocol |
 | --- | --- | --- | --- | --- |
 | Claude Code ([hooks](https://code.claude.com/docs/en/hooks)) | `c0b4966359f4` (its repository) | all rights reserved; its documentation describes the interface | `PreToolUse`, `PermissionRequest`, `PostToolUse`, `PostToolUseFailure`, `UserPromptSubmit`, `Stop`, `SubagentStart`, `SubagentStop`, `SessionStart`, `SessionEnd`, `PreCompact`, `Notification`: a command gets JSON on standard input and answers on standard output | the first adapter (V6): `before-tool`, `after-tool`, `message`, `turn-end` map onto its events, `after-tool` onto two (`PostToolUse`, `PostToolUseFailure`) |
@@ -61,20 +63,9 @@ Orchestrators and sandboxes, read for V26 and V27:
 
 ## 4. The order of V16's adapters
 
-The harness protocol (V6) is an event in and a decision out, as JSON over standard input and output. The survey ranks the adapters by how little each adds to it, then by how many agents each reaches:
+The harness protocol (V6) is an event in and a decision out, as JSON over standard input and output. The survey ranks the adapters by how little each adds to it, then by how many agents each reaches. The hooks of Claude Code, Codex, Gemini CLI, Qwen Code and Grok Build, and those of Agent Plugins, are done with V6 ([`adapters/hooks`](../adapters/hooks/README.md)). These come next:
 
-1. **Codex and Gemini CLI.** Both have the four events of the harness protocol, though not every event that Claude Code has:
-
-   | Protocol event | Claude Code | Codex | Gemini CLI |
-   | --- | --- | --- | --- |
-   | `before-tool` | `PreToolUse` | `preToolUse` | `BeforeTool` |
-   | `after-tool` | `PostToolUse`, `PostToolUseFailure` | `postToolUse` (no event of its own for a failed call) | `AfterTool` (none for a failed call) |
-   | `message` | `UserPromptSubmit` | `userPromptSubmit` | `BeforeAgent` |
-   | `turn-end` | `Stop` | `stop` | `AfterAgent` |
-
-   Codex has no `Notification`; Gemini CLI has no `PermissionRequest`, `SubagentStart` or `SubagentStop`. Whether either fires its after-tool event for a failed call, and what the result then carries, is still to be read (for Codex with how a command reads its event); its rules that ask about permission requests or subagents do not apply. Gemini CLI's hooks are commands that read JSON on standard input and answer on standard output; Codex's handlers can be commands (`HookHandlerType`), and how a command reads its event is to be read before its adapter. If those hold, each adapter mostly maps names and fields. Both are open source, under Apache-2.0.
-2. **An MCP gateway.** It sits between any MCP client and its servers, so one adapter reaches every harness that speaks MCP, and each MCP tool call can be checked against its declared schema before it runs. It sees only the calls that go to MCP servers: not a harness's built-in shell or file tools, its messages or the end of its turns, which only that harness's own hooks show. It is more work than a hook: it is a proxy that has to pass everything else through unchanged.
-3. **Plugins of coding agents:** Cline, then opencode once its hook points are read again. A plugin can call `verify serve`, which exists, so it adds little to the protocol.
-4. **Agent frameworks' guardrails:** the OpenAI Agents SDK's guardrails, then NeMo Guardrails' rails. Each is a function in the framework's language that calls the library, so it waits for the library surface (`agent_verifier.check`, planned in ARCHITECTURE section 6).
-
-This puts other coding agents' hooks ahead of the MCP gateway, which V16's title had first. V16's title now points here.
+1. **The hooks of GitHub Copilot, Antigravity and the Agents Window of Grok Build,** which was Cursor. Each needs an entry of its own in that table: the names of the hooks and the tools, and the form of the answer. The shared format may reach some of them already, but it cannot ask a person. None of them is open source, so a person has to accept their terms before anybody can try them.
+2. **Plugins for opencode and Kilo Code.** Both are open source, and it should be possible to try both without an account. The function that asks `verify serve` can be the same, and each needs its own few lines around it: opencode changed its plugins with version 2, and Kilo Code still has the form from before.
+3. **An MCP gateway.** It sits between any MCP client and its servers, so one adapter reaches every harness that speaks MCP, and each MCP tool call can be checked against its declared schema before it runs. It sees only the calls that go to MCP servers: not a harness's built-in shell or file tools, its messages or the end of its turns, which only that harness's own hooks show. It is more work than a hook: it is a proxy that has to pass everything else through unchanged.
+4. **Agent frameworks' guardrails.** Each has one place for a function that can hold a tool. `CONNECTIONS.md` shows the function, which asks `verify serve` and so waits for nothing. A package for a framework is worth its upkeep once somebody uses it.
