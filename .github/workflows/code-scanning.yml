@@ -1,0 +1,13 @@
+name: code scanning
+on:
+  pull_request:
+  push: # what GitHub compares a pull request with
+    branches: [main]
+  schedule: # new rules find faults in code that nobody has changed
+    - cron: "41 5 * * 2"
+permissions: # as many as the called job has, or GitHub refuses to start it
+  contents: read
+  security-events: write
+jobs:
+  scan:
+    uses: Level5Factory/agent-infrastructure-operations/.github/workflows/code-scanning.yml@main
