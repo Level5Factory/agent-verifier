@@ -1,0 +1,13 @@
+# The structure of a real life cycle, with every sentence taken out. ../test_port.py says where it comes from.
+lifecycle: {source: 'https://github.com/Level5Factory/agentic-lifecycle', version: 4.0.0, ref: ''}
+project: {name: '', human_operator: '', leak_check: '', keep_branches: null}
+profile: full
+model_map:
+  L: {model: '', effort: ''}
+  M: {model: '', effort: ''}
+  H: {model: '', effort: ''}
+  MAX: {model: '', effort: ''}
+automated_checks: {2.2.1: '', 2.2.2: '', 2.3.1: '', 2.3.2: '', 2.3.3: '', 2.3.4: '', 2.3.5: ''}
+other_machines: []
+layout_overrides: {}
+tailoring: []

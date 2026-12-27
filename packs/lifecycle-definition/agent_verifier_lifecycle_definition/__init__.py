@@ -7,14 +7,18 @@ fills in its adoption record.
   lifecycle-definition.artifacts     every input comes from somewhere, every output is used, every file has one owner
   lifecycle-definition.permissions   each folder is writable by its owner alone, and the budget shares fit
   lifecycle-definition.policy        every failure has a route
-  lifecycle-definition.references    the steps that the text names exist
+  lifecycle-definition.references    the steps and the rules that the text names exist
+  lifecycle-definition.practices     how agents choose their work, review, clean up and improve is said, and the gates ask for it
+  lifecycle-definition.prompts       each prompt says where an agent stands, and which of its lines belong to which step
   lifecycle-definition.adoption      a project's record fits the life cycle it copied, where `adoption` names the record
 
-The format is the one of Level5Factory/agentic-lifecycle, versions 2 and 3. The checks are ported from its
-scripts/validate_lifecycle.py at a07e4d3 and ca3f4dd, with the wording of its findings kept. They are stricter in some
-places, and follow the core rules through each profile. They read structure: whether a rule is a good one is left to people."""
+The format is the one of Level5Factory/agentic-lifecycle, versions 2 to 4. The checks are ported from its
+scripts/validate_lifecycle.py at a07e4d3, ca3f4dd and cefe22d, with the wording of its findings kept. They are stricter in
+some places, and follow the core rules through each profile. They read structure: whether a rule is a good one is left to
+people. What only version 4 has is in `practices.py`, and the examples of all checks are in `examples.py`."""
 import posixpath
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Hashable
 from functools import lru_cache
@@ -27,8 +31,12 @@ try:
 except ImportError:
     from yaml import SafeLoader
 
-from agent_verifier import ENFORCE, Check, Finding, Fixture, Input, Pack, Part
+from agent_verifier import ENFORCE, Check, Finding, Pack
 from agent_verifier.match import matches
+
+from . import practices
+from .examples import fixtures
+from .practices import has_practices
 
 AUTOMATED = "automated_check"
 HUMAN = "Human_Operator"
@@ -38,11 +46,13 @@ REQUIRED_PHASES = {"0", "4"}
 ROLLBACK = ("3.1.2", "3.2.2")  # the one failed gate that leads forward: a rolled-back release
 CORE_RULES = {f"CR-{number:02}" for number in range(1, 9)}
 MERGE_RULES = {"CR-09", "CR-10", "CR-11"}       # since version 3: how a change reaches the main branch
+KNOWN_RULES = CORE_RULES | MERGE_RULES | {practices.NEW_RULE}
 MERGE_STEPS = ("2.3.2", "2.3.3")                # the review and the merge, which every change needs, whatever the profile
 # Steps that nothing may go around: the step, what lies behind it, and the core rule.
 BARRIERS = [("2.4.1", {"2.4.2", "3.1.1", "3.1.2"}, "CR-03")]
 MERGE_BARRIERS = [("2.3.2", {"2.3.3"}, "CR-10"), ("2.3.3", {"2.4.1"}, "CR-09")]
 PROTECTED = {"/governance/*", ".github/"}
+WITH_TEXT = ("roles", "escalation_and_retry_policy", "flow_rules", "adoption", "lifecycle", "system_prompts")       # that names steps
 RECORDS = {"!/governance/control_actions.yaml", "!/governance/alignment_audit_report.md"}       # what agents write there as they work
 # Two-part ids such as 4.2 look like ordinary numbers in prose, so only longer ones are checked.
 STEP_REFERENCE = re.compile(r"(?<![\w.])[0-4](?:\.[1-9]){2,3}(?!\w|\.\d)")
@@ -51,6 +61,7 @@ NO_CHECK = {"", ":", "true", "/bin/true", "exit 0"}
 SHAPE = (AttributeError, IndexError, KeyError, TypeError, ValueError)          # what a file with another layout leads to
 NUMBERS = {"tag:yaml.org,2002:int", "tag:yaml.org,2002:float"}
 ROOT_FILES = "./*"
+PLAIN_NAME = re.compile(r"\.?[\w@+](?:[\w@+.-]*[\w@+-])?")
 # What a file may hold, so that a hostile one can neither crash a run nor stall it. agentic-lifecycle itself has 30 steps.
 DEEPEST, LARGEST = 50, 250_000           # levels, and signs with every alias written out
 WIDEST, LONGEST_NAME = 500, 200          # names in one mapping, and signs in a name
@@ -130,11 +141,13 @@ def check_steps(doc, steps):
         yield f"step {step_id} is defined twice"
 
     roles, kinds = set(doc["roles"]), set(doc["participation_types"])
-    tiers = set(doc["routing_rubric"]["tiers"])
+    tiers, newer = set(doc["routing_rubric"]["tiers"]), has_practices(doc)
     for step_id, step in steps.items():
         taking_part = participants(step)
         yield from (f"{step_id}: unknown participation type '{kind}'" for kind in step["roles"] if kind not in kinds)
         yield from (f"{step_id}: unknown role '{name}'" for name in taking_part if name not in roles)
+        if newer:
+            yield from (f"{step_id}: {name} takes part in more than one way" for name, kinds_of in taking_part.items() if len(kinds_of) > 1)
 
         lead = step["roles"].get("lead")
         if not isinstance(lead, str):
@@ -157,6 +170,8 @@ def check_steps(doc, steps):
 
         if "runs_from" in step and step["runs_from"] not in steps:
             yield f"{step_id}: runs_from names unknown step {step['runs_from']}"
+    if newer:
+        yield from practices.check_levels(doc, steps)
 
 
 def next_steps(step, inside, flow):
@@ -184,7 +199,7 @@ def ways(doc, steps):
 
 def check_flow(doc, steps):
     end, resume = doc["flow_rules"]["end"], doc["flow_rules"]["resume"]
-    order, targets = list(steps), {end, resume, *steps}
+    order, targets, newer = list(steps), {end, resume, *steps}, has_practices(doc)
     for step_id, step in steps.items():
         if not step.get("transitions"):
             yield f"{step_id}: has no transitions"
@@ -199,6 +214,8 @@ def check_flow(doc, steps):
             if gate == "any" and "runs_until" not in step:
                 yield f"{step_id}: only a step with runs_until may move on without its gate"
             back = order.index(transition["to"]) <= order.index(step_id) if transition["to"] in steps else False
+            if newer and practices.endless(transition, back):
+                yield f"{step_id}: nothing says what ends the way back to {transition['to']} (flow_rules.loops)"
             if gate == "failed" and not back and (step_id, transition["to"]) != ROLLBACK:
                 yield f"{step_id}: a failed gate leads forward to {transition['to']}"
         if step.get("transitions") and all(t.get("gate") == "failed" for t in step["transitions"]):
@@ -246,7 +263,9 @@ def reachable_unpassed(step_id, doc, inside, edges):
 
 
 def has_merge_rules(doc, steps):
-    """Whether a life cycle says how a change reaches the main branch, as version 3 does. One that has a part of it needs all."""
+    """Whether a life cycle says how a change reaches the main branch, as it does since version 3. One that has a part of it needs all."""
+    if has_practices(doc):
+        return True
     return bool(MERGE_RULES & set(doc["adoption"]["core_rules"])) or "isolation" in steps.get("2.3.2", {}) or any(name in section for name, section in (
         ("qa_policy", doc["artifact_templates"]), ("Independent_Review", doc["system_prompts"]),
         ("Class_E_Broken_Main", doc["escalation_and_retry_policy"]["failure_taxonomy"])))
@@ -254,12 +273,12 @@ def has_merge_rules(doc, steps):
 
 def check_core_rules(doc, steps):
     """The core rules that show in the structure. CR-01 is in check_steps."""
-    merging = has_merge_rules(doc, steps)
+    merging, newer = has_merge_rules(doc, steps), has_practices(doc)
     phase_0 = {name for step_id in ("0.1", "0.2", "0.3") for name in steps[step_id]["outputs"]}
     unsigned = (phase_0 | {"lifecycle.yaml", "lifecycle-adoption.yaml"}) - set(doc["flow_rules"]["signed_files"])
     if unsigned:
         yield f"signed_files leaves out {sorted(unsigned)} (CR-02)"
-    left_out = (CORE_RULES | MERGE_RULES if merging else CORE_RULES) - set(doc["adoption"]["core_rules"])
+    left_out = (KNOWN_RULES if newer else CORE_RULES | MERGE_RULES if merging else CORE_RULES) - set(doc["adoption"]["core_rules"])
     if left_out:
         yield f"core_rules leaves out {sorted(left_out)}"
     if steps["0.3"].get("gate_decided_by") != [HUMAN]:
@@ -284,12 +303,14 @@ def check_core_rules(doc, steps):
         yield f"only {HUMAN} may allow work to resume after a Class D breach (CR-05)"
     if merging:
         yield from check_merging(doc, steps)
+    if newer:
+        yield from practices.check_policy_in_full(doc, steps)
 
 
 def check_merging(doc, steps):
     """The rest of CR-09 to CR-11, beside the ways around a step."""
     broken_main = doc["escalation_and_retry_policy"]["failure_taxonomy"].get("Class_E_Broken_Main", {})
-    if not all(broken_main.get(key) for key in ("settled", "restore")):
+    if not has_practices(doc) and not all(broken_main.get(key) for key in ("settled", "restore")):      # version 4 asks for more
         yield "Class E does not say when a commit is settled and how main is restored (CR-11)"
     protected = set(doc["artifact_templates"].get("qa_policy", {}).get("protected_paths") or [])
     if not PROTECTED <= protected:
@@ -424,19 +445,24 @@ def check_policy(doc, steps):
     transient = taxonomy["Class_A_Transient"]
     if len(transient["backoff_seconds"]) != transient["max_retries"]:
         yield "Class A needs one backoff time per retry"
+    if has_practices(doc) and not taxonomy["Class_C_Budget_Overrun"].get("on_repeated_overrun"):
+        yield "Class C has no end for a repeated overrun"
 
 
 def check_references(doc, steps):
-    known = set(steps)
+    known, newer = set(steps), has_practices(doc)
     for phase in doc["lifecycle"]:
         known.update(sub["sub_phase_id"] for sub in phase.get("sub_phases", []))
     for step in steps.values():
         known.update(sub["id"] for sub in step.get("sub_steps", []))
-    for section in ("roles", "escalation_and_retry_policy", "flow_rules", "adoption", "lifecycle", "system_prompts"):
+    for section in (*WITH_TEXT, "routing_rubric", *(name for name in practices.SECTIONS if name in doc)) if newer else WITH_TEXT:
         for path, text in strings_in(doc[section], section):
             for reference in STEP_REFERENCE.findall(text):
                 if reference not in known:
                     yield f"{path} mentions step {reference}, which does not exist"
+    if newer:
+        yield from practices.missing_names(practices.named_sections(doc, steps), strings_in(doc))
+        yield from practices.missing_keys(doc)
     for role in doc["roles"]:
         if role != "Human_Operator" and role not in doc["system_prompts"]:
             yield f"role {role} has no system prompt"
@@ -447,12 +473,14 @@ def check_layout(doc, overrides):
     for directory in overrides:
         if directory not in layout or directory == ROOT_FILES:
             yield f"layout_overrides cannot rename {directory}"
-    final = {d: posixpath.normpath(overrides.get(d, d)) for d in layout if d != ROOT_FILES}
+    final = {d: unicodedata.normalize("NFC", posixpath.normpath(overrides.get(d, d))) for d in layout if d != ROOT_FILES}
+    folded = {d: path.lower() + "/" for d, path in final.items()}           # some file systems ignore case
     for directory, path in final.items():
-        if path == "." or path.startswith(("/", "..")) or set(path) & set("*?["):
-            yield f"layout_overrides puts {directory} at {path}, which is not a directory inside the project"
-        for other, other_path in final.items():
-            inside = path == other_path or path.startswith(other_path + "/")
+        parts = "".join(char for char in path.lower() if unicodedata.category(char)[0] != "M").split("/")
+        if ".git" in parts or not all(PLAIN_NAME.fullmatch(part) for part in parts):
+            yield f"layout_overrides puts {directory} at {path}, which is not a plain directory inside the project"
+        for other in final:
+            inside = folded[directory].startswith(folded[other])
             separate = bool(layout[directory].get("append_only")) != bool(layout[other].get("append_only"))
             if inside and (separate or layout[directory]["owner"] != layout[other]["owner"]):
                 yield f"layout_overrides puts {directory} inside {other}, which {layout[other]['owner']} owns"
@@ -464,7 +492,8 @@ def text_in(section, key):
 
 
 def check_adoption(doc, record):
-    known = {"lifecycle", "project", "profile", "model_map", "automated_checks", "layout_overrides", "tailoring"}
+    newer = has_practices(doc)
+    known = {"lifecycle", "project", "profile", "model_map", "automated_checks", "layout_overrides", "tailoring", *["other_machines"] * newer}
     for key in sorted(set(record) - known):
         yield f"unknown key {key}"
 
@@ -480,7 +509,10 @@ def check_adoption(doc, record):
     if text_in(record.get("project"), "human_operator").lower() in {role.lower() for role in doc["roles"]}:
         yield "project.human_operator must name a person, not a role"
 
-    for tier in sorted({t["model_tier"] for t in doc["routing_rubric"]["tiers"].values()}):
+    tiers = doc["routing_rubric"]["tiers"]
+    if newer:                           # which maps the levels themselves, and not the names of tiers
+        yield from practices.check_model_map(list(tiers), record.get("model_map"), text_in)
+    for tier in sorted({t["model_tier"] for t in tiers.values()}) if not newer else ():
         if not text_in(record.get("model_map"), tier):
             yield f"model_map has no model for '{tier}'"
 
@@ -488,7 +520,7 @@ def check_adoption(doc, record):
     if profile is None:
         yield f"profile '{record.get('profile')}' is not one of {sorted(doc['adoption']['profiles'])}"
     steps = all_steps(doc)
-    always = MERGE_STEPS if has_merge_rules(doc, steps) else ()
+    always = (*MERGE_STEPS, "2.3.1") if newer else MERGE_STEPS if has_merge_rules(doc, steps) else ()
     for step_id, step in steps.items():
         needed = profile and (phase_of(step_id) in profile["phases"] or step_id in always) and AUTOMATED in step["gate_decided_by"]
         command = text_in(record.get("automated_checks"), step_id)
@@ -497,10 +529,10 @@ def check_adoption(doc, record):
 
     yield from check_layout(doc, record.get("layout_overrides") or {})
 
+    for section, keys in (("other_machines", ("machine", "cost", "sent")), ("tailoring", ("target", "change", "reason"))):
+        for number, entry in enumerate(record.get(section) or [], start=1):
+            yield from (f"{section} entry {number} has no {key}, or one that is not text" for key in keys if not text_in(entry, key))
     for number, change in enumerate(record.get("tailoring") or [], start=1):
-        for key in ("target", "change", "reason"):
-            if not change.get(key):
-                yield f"tailoring entry {number} has no {key}"
         named = re.findall(r"cr-\d+", str(change.get("target")).lower())
         if named or "core_rules" in str(change.get("target")):
             yield f"tailoring entry {number} changes a core rule, which every project keeps"
@@ -595,6 +627,7 @@ def read(text):
 GROUPS = {
     "steps": check_steps, "flow": check_flow, "core-rules": check_core_rules, "artifacts": check_artifacts,
     "permissions": check_permissions, "policy": check_policy, "references": check_references,
+    "practices": practices.check_practices, "prompts": practices.check_prompts,
 }
 
 
@@ -633,12 +666,12 @@ def checks(s):
         for p in named(i, files):
             try:
                 doc = read(p.text)
-                new = sorted(str(rule) for rule in doc["adoption"]["core_rules"] if rule not in CORE_RULES | MERGE_RULES)
+                new = sorted(str(rule) for rule in doc["adoption"]["core_rules"] if rule not in KNOWN_RULES)
             except SHAPE:                   # which is a finding already
                 continue
             if new:
                 more = f" and {len(new) - 1} more" if new[1:] else ""
-                raise LookupError(f"{p.name} has the core rule {new[0]}{more}, which this version of the pack does not know")
+                raise LookupError(f"{p.name} has the core rule {new[0][:LONGEST_NAME]}{more}, which this version of the pack does not know")
 
     def group(name, look):
         rule = "lifecycle-definition." + name
@@ -675,119 +708,7 @@ def checks(s):
     return made
 
 
-# A small life cycle, of a bakery that lets agents plan its menu. It is consistent, and each fixture breaks one thing.
-BAKERY = """
-version: "1.0.0"
-roles: {Human_Operator: {}, Governance: {}, Verifier: {}}
-participation_types: {lead: "", approver: ""}
-routing_rubric: {tiers: {L: {model_tier: small}}}
-escalation_and_retry_policy:
-  before_anything_else: {"3.1.2": "Take the new menu down."}
-  failure_taxonomy:
-    Class_A_Transient: {max_retries: 2, backoff_seconds: [1, 5]}
-    Class_B_Gate_Failure: {recovery_ladder: {tier_3_exhausted: {routing: {"0": ask, "2": ask, "3": ask, "4": ask}}}}
-    Class_C_Budget_Overrun: {routing_on_cutoff: {"0": stop, "2": stop, "3": stop, "4": stop}}
-    Class_D_Guardrail_Breach: {resume_authorized_by: Human_Operator, retryable: false}
-flow_rules:
-  {start: "0.1", end: END, resume: RESUME, written_at_every_step: [], signed_files: [menu.yaml, lifecycle.yaml, lifecycle-adoption.yaml]}
-external_inputs: {}
-adoption:
-  profiles: {full: {phases: ["0", "2", "3", "4"]}}
-  core_rules: {CR-01: "", CR-02: "", CR-03: "", CR-04: "", CR-05: "", CR-06: "", CR-07: "", CR-08: ""}
-lifecycle:
-  - phase_id: "0"
-    steps:
-      - {id: "0.1", roles: {lead: Governance, approver: [Verifier]}, gate_decided_by: [Verifier], exit_gate: drafted,
-         estimates: {comprehension: L, action: L}, inputs: [], optional_inputs: [lessons.yaml], outputs: [menu.yaml],
-         transitions: [{when: gate_passed, to: "0.2"}]}
-      - {id: "0.2", roles: {lead: Governance, approver: [Verifier]}, gate_decided_by: [Verifier], exit_gate: priced,
-         estimates: {comprehension: L, action: L}, inputs: [menu.yaml], outputs: [],
-         transitions: [{when: gate_passed, to: "0.3"}, {when: "a price is missing", gate: failed, to: "0.1"}]}
-      - {id: "0.3", roles: {lead: Governance, approver: [Human_Operator]}, gate_decided_by: [Human_Operator], exit_gate: signed,
-         estimates: {comprehension: L, action: L}, inputs: [menu.yaml], outputs: [],
-         transitions: [{when: gate_passed, to: "2.4.1"}]}
-  - phase_id: "2"
-    steps:
-      - {id: "2.4.1", roles: {lead: Verifier, approver: [Governance]}, gate_decided_by: [Governance], exit_gate: tasted,
-         estimates: {comprehension: L, action: L}, inputs: [menu.yaml], outputs: [tasting.yaml],
-         transitions: [{when: gate_passed, to: "2.4.2"}]}
-      - {id: "2.4.2", roles: {lead: Governance, approver: [Verifier]}, gate_decided_by: [Verifier], exit_gate: printed,
-         estimates: {comprehension: L, action: L}, inputs: [tasting.yaml], outputs: [card.yaml],
-         transitions: [{when: gate_passed, to: "3.2.1"}]}
-  - phase_id: "3"
-    steps:
-      - {id: "3.2.1", roles: {lead: Verifier, approver: [Governance]}, gate_decided_by: [Governance], exit_gate: watched,
-         estimates: {comprehension: L, action: L}, inputs: [card.yaml], outputs: [], runs_until: "the shop closes",
-         transitions: [{when: "a guest complains", gate: any, to: "3.2.2"}, {when: gate_passed, to: "4.1"}]}
-      - {id: "3.2.2", roles: {lead: Governance, approver: [Verifier]}, gate_decided_by: [Verifier], exit_gate: "put right",
-         estimates: {comprehension: L, action: L}, inputs: [card.yaml], outputs: [],
-         transitions: [{when: gate_passed, to: "4.1"}]}
-  - phase_id: "4"
-    steps:
-      - {id: "4.1", roles: {lead: Governance, approver: [Verifier]}, gate_decided_by: [Verifier], exit_gate: "written, after 2.4.1",
-         estimates: {comprehension: L, action: L}, inputs: [tasting.yaml], outputs: [lessons.yaml],
-         transitions: [{when: gate_passed, to: END}]}
-artifact_layout:
-  menus/: {owner: Governance, holds: [menu.yaml, card.yaml, lessons.yaml]}
-  tastings/: {owner: Verifier, holds: [tasting.yaml]}
-  audit_logs/: {owner: Governance, append_only: true, holds: []}
-artifact_templates:
-  autonomy_matrix:
-    file: menu.yaml
-    owner: Governance
-    cycle_id: ""
-    global_budget: {contingency_reserve: 0.1}
-    role_permissions:
-      Governance: {write_paths: [menus/], append_paths: [audit_logs/], allowed_tools: [sign_gate], budget_share: 0.6}
-      Verifier: {write_paths: [tastings/], append_paths: [audit_logs/], allowed_tools: [sign_gate], budget_share: 0.3}
-  card: {file: card.yaml, owner: Governance, cycle_id: ""}
-  lessons: {file: lessons.yaml, owner: Governance, cycle_id: ""}
-  tasting: {file: tasting.yaml, owner: Verifier, cycle_id: ""}
-document_templates: {}
-folder_templates: {}
-system_prompts: {Governance: "Start at 2.4.1.", Verifier: ""}
-"""
-RECORD = """
-lifecycle: {version: "1.0.0", ref: v1.0.0}
-project: {name: Corner bakery, human_operator: The baker}
-profile: full
-model_map: {small: any}
-"""
-
-
-def _bakery(old='', new='', record=None):
-    if old not in BAKERY:
-        raise ValueError(f"{old!r} is not in the example")
-    parts = [Part("lifecycle.yaml", BAKERY.replace(old, new, 1) if old else BAKERY)]
-    return Input("change", (*parts, Part("lifecycle-adoption.yaml", record)) if record is not None else tuple(parts))
-
-
-FIXTURES = [
-    *[Fixture("lifecycle-definition." + name, False, _bakery()) for name in GROUPS],
-    Fixture("lifecycle-definition.flow", False, _bakery('gate: failed, to: "0.1"', 'gate: failed, to: "0.2"')),       # it tries again
-    *[Fixture("lifecycle-definition." + name, True, _bakery(old, new)) for name, old, new in (
-        ("steps", "gate_decided_by: [Governance]", "gate_decided_by: [Verifier]"),
-        ("steps", 'version: "1.0.0"', "version: 1\nversion: 2"),
-        ("flow", 'to: "2.4.2"', 'to: "3.2.1"'),
-        ("core-rules", 'to: "2.4.1"', 'to: "2.4.2"'),
-        ("core-rules", 'CR-08: ""', 'CR-08: "", CR-09: ""'),        # with a part of the rules on merging, it needs them all
-        ("artifacts", "inputs: [tasting.yaml]", "inputs: [wish.yaml]"),
-        ("permissions", "write_paths: [tastings/]", "write_paths: [tastings/, menus/]"),
-        ("permissions", "budget_share: 0.3", "budget_share: .nan"),
-        ("policy", '"3": stop, "4": stop}', '"3": stop}'),
-        ("references", "Start at 2.4.1.", "Start at 2.4.9."),
-    )],
-    *[Fixture("lifecycle-definition.adoption", finds, given, {"adoption": ["lifecycle-adoption.yaml"]}) for finds, given in (
-        (False, _bakery(record=RECORD)),
-        (True, _bakery(record=RECORD.replace("ref: v1.0.0", "ref: main"))),
-        (True, _bakery(record=RECORD.replace("The baker", '""'))),
-        (True, Input("change", (Part("lifecycle-adoption.yaml", RECORD),))),
-        (True, Input("change", _bakery().parts, unread=("lifecycle-adoption.yaml",))),
-    )],
-    Fixture("lifecycle-definition.steps", True, Input("change", (), unread=("lifecycle.yaml",))),
-]
-
 pack = Pack("lifecycle-definition", (1, 0), checks, {
     "files": ["lifecycle.yaml"],
     "adoption": [],
-}, FIXTURES)
+}, fixtures(GROUPS))

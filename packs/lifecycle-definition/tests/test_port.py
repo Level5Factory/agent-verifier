@@ -1,8 +1,9 @@
 """The planted faults of the script this pack was ported from, on the life cycle that it guards.
 
-`data/` holds the structure of agentic-lifecycle's lifecycle.yaml and its adoption template, version 2.0.0 at a07e4d3 and
-version 3.0.0 at ca3f4dd: the ids, names and numbers that the checks read, with every sentence taken out. Each case breaks
-one thing, and expects the finding to name it. Every test that takes `doc` runs with both versions."""
+`data/` holds the structure of agentic-lifecycle's lifecycle.yaml and its adoption template, version 2.0.0 at a07e4d3,
+version 3.0.0 at ca3f4dd and version 4.0.0 at cefe22d: the ids, names and numbers that the checks read. Every sentence is
+taken out, but for the names in it of rules that version 4 looks for. Each case breaks one thing, and expects the finding to
+name it. Every test that takes `doc` runs with all versions."""
 import copy
 import os
 import sys
@@ -26,11 +27,12 @@ def load(name):
         return yaml.safe_load(f)
 
 
-VERSIONS = {'2.0.0': (load('lifecycle.yaml'), load('lifecycle-adoption.yaml')), '3.0.0': (load('lifecycle-3.yaml'), load('lifecycle-adoption-3.yaml'))}
+VERSIONS = {version: (load(f'lifecycle{end}.yaml'), load(f'lifecycle-adoption{end}.yaml'))
+            for version, end in (('2.0.0', ''), ('3.0.0', '-3'), ('4.0.0', '-4'))}
 
 
 def dump(data):
-    return yaml.dump(data, Dumper=getattr(yaml, 'CSafeDumper', yaml.SafeDumper))
+    return yaml.dump(data, Dumper=getattr(yaml, 'CSafeDumper', yaml.SafeDumper), sort_keys=False)      # the levels of the rubric have an order
 
 
 def found(doc, record=None):
@@ -58,7 +60,7 @@ def record(version):
     filled = copy.deepcopy(VERSIONS[version][1])
     filled["lifecycle"]["ref"] = "0123abc"
     filled["project"] = {"name": "Example", "human_operator": "A. Person"}
-    filled["model_map"] = {tier: "some-model" for tier in filled["model_map"]}
+    filled["model_map"] = {tier: {"model": "some-model", "effort": "low"} if version == "4.0.0" else "some-model" for tier in filled["model_map"]}
     filled["automated_checks"] = {step: "make check" for step in filled["automated_checks"]}
     return filled
 
@@ -104,7 +106,7 @@ LIFECYCLE_FAULTS = {
     "2.2.2: a transition's gate can only be 'failed'": lambda d: put(step(d, "2.2.2")["transitions"][0], "gate", "maybe"),
     "profile full: unknown phases ['7']": lambda d: d["adoption"]["profiles"]["full"]["phases"].append("7"),
     "profile research: must include phases": lambda d: d["adoption"]["profiles"]["research"]["phases"].remove("4"),
-    "profile full: step 2.2.3 can never be reached": lambda d: put(step(d, "2.2.2")["transitions"][0], "to", "2.3.1"),
+    "profile full: step 2.2.2 can never be reached": lambda d: put(step(d, "2.2.1")["transitions"][-1], "to", "2.2.3"),
     "profile development: step 2.4.2 can never lead to END": lambda d: step(d, "2.4.2")["transitions"].pop(),
     "profile full: step 2.4.1 can never lead to END": lambda d: step(d, "2.4.1")["transitions"].insert(0, {**GO_ON, "to": "2.3.1"}),
     "profile development: 2.1.2 needs hypothesis_registry.yaml": lambda d: step(d, "2.1.2")["inputs"].append("hypothesis_registry.yaml"),
@@ -190,6 +192,12 @@ LIFECYCLE_FAULTS = {
 }
 
 
+@pytest.mark.parametrize("section", ["roles", "escalation_and_retry_policy", "flow_rules", "adoption", "system_prompts"])
+def test_each_section_with_text_is_looked_through_for_steps(doc, section):
+    doc[section]["spare"] = {"template": "{{shared_runtime_header}} At 2.9.9."}
+    assert any(x.startswith(f"{section}.spare.template mentions step 2.9.9") for x in found(doc))
+
+
 @pytest.mark.parametrize("expected", LIFECYCLE_FAULTS)
 def test_lifecycle_fault_is_named(doc, expected):
     LIFECYCLE_FAULTS[expected](doc)
@@ -225,16 +233,19 @@ MERGE_FAULTS = {
     "2.3.2: the review must be isolated": lambda d: put(isolation(d), "sees", []),
     "2.3.2: the review must be": lambda d: put(isolation(d), "never_sees", "nothing"),
     "system_prompts has no Independent_Review for 2.3.2 (CR-10)": lambda d: d["system_prompts"].pop("Independent_Review"),
+}
+BROKEN_MAIN_FAULTS = {
     "Class E does not say when a commit is settled and how main is restored (CR-11)": lambda d: failures(d, "Class_E_Broken_Main").pop("settled"),
     "Class E does not say when a commit is settled and how main is restored": lambda d: put(failures(d, "Class_E_Broken_Main"), "restore", ""),
     "Class E does not say when a commit is settled": lambda d: d["escalation_and_retry_policy"]["failure_taxonomy"].pop("Class_E_Broken_Main"),
 }
 
 
-@pytest.mark.parametrize("version", ["3.0.0"], indirect=True)
-@pytest.mark.parametrize("expected", MERGE_FAULTS)
+@pytest.mark.parametrize("version, expected", [
+    *[(version, expected) for version in ("3.0.0", "4.0.0") for expected in MERGE_FAULTS],
+    *[("3.0.0", expected) for expected in BROKEN_MAIN_FAULTS]], indirect=["version"])
 def test_a_fault_in_the_rules_on_merging_is_named(doc, expected):
-    MERGE_FAULTS[expected](doc)
+    {**MERGE_FAULTS, **BROKEN_MAIN_FAULTS}[expected](doc)
     problems = found(doc)
     assert any(expected in problem for problem in problems), problems
 
@@ -257,7 +268,7 @@ def test_no_more_than_the_policy_and_the_workflows_has_to_be_protected(doc):
     assert found(doc) == []
 
 
-@pytest.mark.parametrize("rules, named", [(["CR-12"], "CR-12"), (["CR-12", "CR-13"], "CR-12 and 1 more")])
+@pytest.mark.parametrize("rules, named", [(["CR-13"], "CR-13"), (["CR-13", "CR-14"], "CR-13 and 1 more")])
 def test_a_core_rule_that_the_pack_does_not_know_is_not_passed_over(doc, rules, named):
     doc["adoption"]["core_rules"].update(dict.fromkeys(rules, ""))
     broken = copy.deepcopy(doc)
@@ -269,6 +280,362 @@ def test_a_core_rule_that_the_pack_does_not_know_is_not_passed_over(doc, rules, 
                                                                      "which this version of the pack does not know" % named)]
 
 
+def test_the_name_of_an_unknown_core_rule_is_cut_short(doc):
+    doc["adoption"]["core_rules"] = [*doc["adoption"]["core_rules"], "CR-13 " + "x" * 5_000]
+    (_, error), = ALONE(Input("change", (Part("lifecycle.yaml", dump(doc)),), tree=frozenset(["lifecycle.yaml"]))).errors
+    assert "has the core rule CR-13 xxx" in error and len(error) < 400
+
+
+only_version_4 = pytest.mark.parametrize("version", ["4.0.0"], indirect=True)
+NEWEST = VERSIONS["4.0.0"][0]
+QA_POLICY = NEWEST["artifact_templates"]["qa_policy"]
+
+
+def models(doc):
+    return doc["routing_rubric"]["model_selection"]
+
+
+def qa_policy(doc):
+    return doc["artifact_templates"]["qa_policy"]
+
+
+def going_public(doc):
+    return doc["flow_rules"]["going_public"]
+
+
+def rewrite(section, key, old, new, times=-1):
+    assert old in section[key]
+    section[key] = section[key].replace(old, new, times)
+
+
+PRACTICE_FAULTS = {
+    # Steps
+    "deciders_at_least names the level HIGH, which is not a tier": lambda d: put(models(d), "deciders_at_least", "HIGH"),
+    "leak_check.action names the level None, which is not a tier": lambda d: models(d)["leak_check"].pop("action"),
+    "leak_check.comprehension names the level X, which is not a tier": lambda d: put(models(d)["leak_check"], "comprehension", "X"),
+    "raised_by_task needs steps under by_comprehension and by_either_level, and nothing else": lambda d: models(d)["raised_by_task"].pop("by_either_level"),
+    "raised_by_task needs steps under by_comprehension and by_either_level, and nothing": lambda d: models(d)["raised_by_task"]["by_comprehension"].clear(),
+    "raised_by_task names unknown step 2.5": lambda d: models(d)["raised_by_task"]["by_either_level"].append("2.5"),
+    "2.3.1: Builder takes part in more than one way": lambda d: put(step(d, "2.3.1")["roles"], "monitor", ["Builder"]),
+    # Flow
+    "2.2.3: nothing says what ends the way back to 2.1.3 (flow_rules.loops)": lambda d: put(step(d, "2.2.3")["transitions"][0], "when", "also if no attempts remain"),
+    "3.2.2: nothing says what ends the way back to 2.3.1": lambda d: step(d, "3.2.2")["transitions"].insert(0, {"when": "attempts remain", "to": "2.3.1"}),
+    "2.3.3: nothing says what ends the way back to 2.3.1": lambda d: put(step(d, "2.3.3")["transitions"][1], "ends_by", "attempts"),
+    "2.4.2: nothing says what ends the way back to 2.4.1": lambda d: step(d, "2.4.2")["transitions"][0].pop("ends_by"),
+    "2.3.3: nothing says what ends the way back to 2.3.3": lambda d: step(d, "2.3.3")["transitions"][0].pop("ends_by"),
+    # Core rules
+    "core_rules leaves out ['CR-12']": lambda d: d["adoption"]["core_rules"].pop("CR-12"),
+    "qa_policy must protect the files that instruct agents (CR-09): it leaves out ['.codex/', 'GEMINI.md']": lambda d: [protected(d).remove(x) for x in ("GEMINI.md", ".codex/")],
+    "qa_policy lifts the protection of .github/ (CR-09)": lambda d: protected(d).append("!.github/"),
+    "2.3.3: the gate does not compare content_hashes (CR-03)": lambda d: put(step(d, "2.3.3"), "exit_gate", "It works."),
+    "2.4.1: the gate does not compare content_hashes (CR-03)": lambda d: put(step(d, "2.4.1"), "exit_gate", "It works."),
+    "2.3.1: has no way back to a wrong specification": lambda d: step(d, "2.3.1")["transitions"].pop(0),
+    "2.3.1: has no way back to a wrong": lambda d: step(d, "2.3.1")["transitions"][0].pop("gate"),
+    "going_public needs three different checks and ['already_out', 'covers', 'passed', 'private', 'programs'] (CR-12)": lambda d: going_public(d)["checks"].pop(),
+    "going_public needs three different checks and": lambda d: put(going_public(d), "checks", ["Read it.", "Read it. ", "Read it again."]),
+    "going_public needs three different checks": lambda d: put(going_public(d), "checks", "abc"),
+    "going_public needs three different": lambda d: put(going_public(d)["checks"], 0, " "),
+    "going_public needs three": lambda d: d["flow_rules"].pop("going_public"),
+    "going_public needs": lambda d: going_public(d)["checks"].append("Read it."),
+    "shared_runtime_header does not point to flow_rules.going_public (CR-12)": lambda d: rewrite(d["system_prompts"], "shared_runtime_header", "going_public", "covers"),
+    "leaked_secret does not point to flow_rules.going_public (CR-12)": lambda d: put(failures(d, "Class_E_Broken_Main"), "leaked_secret", "Tell somebody."),
+    "human_in_the_loop_triggers does not point to flow_rules.going_public (CR-12)": lambda d: put(
+        d["escalation_and_retry_policy"], "human_in_the_loop_triggers", ["A Class D breach."]),
+    "system_prompts.Builder leaves out the rules for every agent": lambda d: put(d["system_prompts"]["Builder"], "template", "Build it."),
+    # Policy
+    "Class C has no end for a repeated overrun": lambda d: failures(d, "Class_C_Budget_Overrun").pop("on_repeated_overrun"),
+    # References
+    "routing_rubric.model_selection.measuring mentions step 2.9.4": lambda d: put(models(d), "measuring", "At 2.9.4"),
+    "improvement.progress.then mentions step 2.9.7": lambda d: put(d["improvement"]["progress"], "then", "As in 2.9.7."),
+    "contexts.below mentions step 2.9.8": lambda d: put(d["contexts"], "below", "As in 2.9.8."),
+    "branch_cleanup.others mentions step 2.9.7": lambda d: put(d["branch_cleanup"], "others", "At 2.9.7."),
+    "backlog_policy.triage mentions step 2.9.9": lambda d: put(d["backlog_policy"], "triage", "At 2.9.9."),
+    "review_standard.conduct mentions step 2.9.9": lambda d: put(d["review_standard"], "conduct", "At 2.9.9."),
+    "small_change.effect mentions flow_rules.nothing, which does not exist": lambda d: put(d["adoption"], "small_change", {"effect": "See flow_rules.nothing."}),
+    "flow_rules.may_be_null names alerts.value, which anomaly_alerts.yaml does not have": lambda d: put(
+        d["flow_rules"]["may_be_null"], "anomaly_alerts.yaml", ["alerts.value"]),
+    "flow_rules.optional_keys names entries.content_hashs, which gate_log.yaml": lambda d: put(d["flow_rules"]["optional_keys"], "gate_log.yaml", ["entries.content_hashs"]),
+    "flow_rules.open_maps names a, which no.yaml does not have": lambda d: put(d["flow_rules"]["open_maps"], "no.yaml", ["a"]),
+    # Practices
+    "backlog_policy.close must have exactly ['done', 'duplicate', 'not_wanted', 'obsolete']": lambda d: put(d["backlog_policy"]["close"], "stale", "It is old."),
+    "backlog_policy.close must have exactly": lambda d: d["backlog_policy"]["close"].pop("done"),
+    "backlog_policy.close must have": lambda d: d["backlog_policy"].pop("close"),
+    "backlog_policy.close.done is empty": lambda d: put(d["backlog_policy"]["close"], "done", ""),
+    "4.2: the gate does not ask for backlog_policy.triage": lambda d: put(step(d, "4.2"), "exit_gate", "It is done."),
+    "only the Planner closes and opens issues, so only it has update_issues": lambda d: permissions(d, "Builder")["allowed_tools"].append("update_issues"),
+    "only the Planner closes and opens issues": lambda d: permissions(d, "Planner")["allowed_tools"].remove("update_issues"),
+    "open_issues must not be trusted": lambda d: put(d["external_inputs"]["open_issues"], "trusted", True),
+    "open_issues must not be": lambda d: d["external_inputs"]["open_issues"].pop("trusted"),
+    "4.2: the gate does not ask for branch_cleanup.others": lambda d: put(step(d, "4.2"), "exit_gate", "It is done."),
+    "review_report and review_standard.severity name different severities": lambda d: put(d["review_standard"]["severity"], "MINOR", "A small one."),
+    "review_report and review_standard.severity name different": lambda d: d["review_standard"]["severity"].popitem(),
+    "tech_spec and improvement.verification_methods name different methods": lambda d: d["improvement"]["verification_methods"].pop("shared_state"),
+    "tech_spec and improvement.verification_methods name different": lambda d: d["artifact_templates"]["tech_spec"]["contracts"].clear(),
+    # Prompts
+    "the runtime's header must begin with the lines of contexts, in this order: stage, role, task, situation": lambda d: put(
+        d["system_prompts"], "shared_runtime_header", "Hello.\n" + d["system_prompts"]["shared_runtime_header"]),
+    "the runtime's header must begin with the lines of contexts": lambda d: put(d["contexts"]["task"], "line", "JOB"),
+    "the runtime's header must look up permissions by role.role_id": lambda d: rewrite(d["system_prompts"], "shared_runtime_header", "role.role_id", "role.name", 1),
+    "contexts.task does not say which values there are": lambda d: d["contexts"]["task"].pop("values"),
+    "system_prompts.Planner has no EXECUTION PROTOCOL": lambda d: rewrite(d["system_prompts"]["Planner"], "template", "EXECUTION PROTOCOL", "PROTOCOL"),
+}
+
+
+@only_version_4
+@pytest.mark.parametrize("expected", PRACTICE_FAULTS)
+def test_a_fault_in_the_rules_since_version_4_is_named(doc, expected):
+    PRACTICE_FAULTS[expected](doc)
+    problems = found(doc)
+    assert any(expected in problem for problem in problems), problems
+
+
+@only_version_4
+@pytest.mark.parametrize("section, start", [
+    ("backlog_policy", "backlog_policy has no "), ("branch_cleanup", "branch_cleanup has no "), ("review_standard", "review_standard has no "),
+    ("improvement", "improvement has no "), ("contexts", "contexts")])
+def test_every_part_of_a_practice_is_needed(doc, section, start):
+    whole = doc[section]
+    for name in whole:
+        for empty in ({}, {name: ""}, {name: None}):
+            if not (section == "contexts" and empty and isinstance(whole[name], dict)):
+                doc[section] = {**{x: whole[x] for x in whole if x != name}, **empty}
+                wanted = f"{start}.{name} does" if isinstance(whole[name], dict) and section == "contexts" else \
+                    "backlog_policy.close must have" if name == "close" else f"{start}{' has no ' if section == 'contexts' else ''}{name}"
+                assert any(problem.startswith(wanted) for problem in found(doc)), (name, empty)
+
+
+@only_version_4
+@pytest.mark.parametrize("name", ["backlog_policy", "branch_cleanup", "review_standard", "improvement"])
+def test_a_practice_that_is_missing_is_named_and_hides_nothing_in_the_others(doc, name):
+    del doc[name]
+    put(step(doc, "4.2"), "exit_gate", "It is done.")
+    problems = found(doc)
+    assert f"there is no {name}, which goes with the other rules since version 4" in problems
+    asked = {"backlog_policy": "backlog_policy.triage", "branch_cleanup": "branch_cleanup.others", "review_standard": "review_standard.changes",
+             "improvement": "improvement.retrospective"}
+    assert {x for x in asked if f"4.2: the gate does not ask for {asked[x]}" in problems} == set(asked) - {name}
+    assert not any("not laid out as expected" in x for x in problems)
+
+
+@only_version_4
+@pytest.mark.parametrize("kept", [*MODULE.practices.SECTIONS, "going_public", "CR-12", None])
+def test_a_life_cycle_with_a_part_of_the_rules_since_version_4_needs_them_all(doc, kept):
+    parts = {**dict.fromkeys(MODULE.practices.SECTIONS, doc), "going_public": doc["flow_rules"], "CR-12": doc["adoption"]["core_rules"]}
+    for name, section in parts.items():
+        if name != kept:
+            section.pop(name)
+    problems = found(doc)
+    assert any("has no way back to a wrong specification" in x for x in problems) is False
+    doc["routing_rubric"]["model_selection"]["deciders_at_least"] = "X"
+    assert any("deciders_at_least names the level X" in x for x in found(doc)) == bool(kept)
+    assert any("CR-12" in x for x in problems) == bool(kept)
+
+
+@only_version_4
+def test_the_rules_since_version_4_need_those_on_merging(doc):
+    for section, name in ((step(doc, "2.3.2"), "isolation"), (doc["artifact_templates"], "qa_policy"), (doc["system_prompts"], "Independent_Review"),
+                          (doc["escalation_and_retry_policy"]["failure_taxonomy"], "Class_E_Broken_Main"),
+                          *((doc["adoption"]["core_rules"], f"CR-{n}") for n in ("09", "10", "11"))):
+        del section[name]
+    problems = found(doc)
+    assert "core_rules leaves out ['CR-09', 'CR-10', 'CR-11']" in problems and "system_prompts has no Independent_Review for 2.3.2 (CR-10)" in problems
+
+
+@only_version_4
+@pytest.mark.parametrize("names, start", [
+    (NEWEST["review_standard"]["areas"], "review_standard.areas has no "), (NEWEST["improvement"]["measures"], "improvement.measures has no "),
+    (NEWEST["improvement"]["statements"], "improvement.statements has no "), (NEWEST["improvement"]["progress"], "improvement.progress has no "),
+    (NEWEST["improvement"]["retrospective"], "improvement.retrospective has no "),
+    (("everything_else", "counts_only_if"), "improvement.verification_methods has no ")])
+def test_every_part_of_a_part_is_needed(doc, names, start):
+    section, _, name = start.partition(" ")[0].partition(".")
+    for part in names:
+        kept = doc[section][name].pop(part)
+        assert f"{start}{part}" in found(doc)
+        doc[section][name][part] = kept
+
+
+@only_version_4
+def test_the_gates_ask_for_what_was_agreed(doc):
+    asked = {("2.3.2", "every area of review_standard"), ("4.1", "review_standard.evaluation"), ("4.2", "review_standard.follow_up"), ("4.2", "review_standard.changes"),
+             ("1.1.1", "improvement.progress.before"), ("1.2.3", "improvement.progress"), ("2.1.3", "improvement.verification_methods"), ("2.2.3", "improvement.alternatives"),
+             ("2.2.3", "improvement.shared_work"), ("2.2.3", "improvement.statements"), ("2.2.3", "improvement.verification_methods"), ("2.3.5", "improvement.progress"),
+             ("2.4.1", "improvement.verification_methods"), ("4.1", "improvement.measures"), ("4.2", "improvement.retrospective"), ("4.2", "backlog_policy.triage"),
+             ("4.2", "branch_cleanup.others")}
+    for step_id, rule in asked:
+        gate = step(doc, step_id)["exit_gate"]
+        rewrite(step(doc, step_id), "exit_gate", rule, "the usual")
+        assert f"{step_id}: the gate does not ask for {rule}" in found(doc)
+        step(doc, step_id)["exit_gate"] = gate
+    for each in steps_of(doc):
+        each["exit_gate"] = "It is done."
+    assert {x for x in found(doc) if " the gate does not ask for " in x} == {f"{step_id}: the gate does not ask for {rule}" for step_id, rule in asked}
+
+
+@only_version_4
+def test_who_works_with_issues_is_given_them(doc):
+    given = [s for s in steps_of(doc) if "open_issues" in s.get("optional_inputs", [])]
+    needed = {"1.1.1", "2.1.1", "2.4.2", "3.2.1", "3.2.2", "4.2"}
+    assert needed <= {s["id"] for s in given}
+    for each in given:
+        each["optional_inputs"].remove("open_issues")
+    assert {x for x in found(doc) if "needs open_issues here" in x} == {f"{s}: backlog_policy needs open_issues here" for s in needed}
+
+
+@only_version_4
+def test_the_reviewer_is_given_the_policies_and_the_standard(doc):
+    for policy in ("guardrail_policy.yaml", "qa_policy.yaml"):
+        changed = copy.deepcopy(doc)
+        step(changed, "2.3.2")["inputs"].remove(policy)
+        assert found(changed) == ["2.3.2: the reviewer is not given guardrail_policy.yaml and qa_policy.yaml"]
+    for name in ("conduct", "areas", "severity"):
+        changed = copy.deepcopy(doc)
+        rewrite(changed["system_prompts"]["Independent_Review"], "template", "{{review_standard.%s}}" % name, "as usual")
+        assert found(changed) == [f"system_prompts.Independent_Review is not given review_standard.{name}"]
+
+
+@only_version_4
+@pytest.mark.parametrize("empty", [None, [], ""])
+def test_every_part_of_the_rule_for_a_broken_main_is_needed(doc, empty):
+    rules = {"triggers", "settled", "order", "confirm", "restore", "request_to_restore", "leaked_secret", "rework", "commit_without_merge_receipt",
+             "requested_revert", "circuit_breaker"}
+    failures(doc, "Class_E_Broken_Main").update(dict.fromkeys(rules, empty))
+    assert {x for x in found(doc) if "Class_E_Broken_Main has no" in x} == {f"Class_E_Broken_Main has no {name} (CR-11)" for name in rules}
+    del doc["escalation_and_retry_policy"]["failure_taxonomy"]["Class_E_Broken_Main"]
+    problems = found(doc)
+    assert "Class_E_Broken_Main has no settled (CR-11)" in problems and not any("Class E does not say" in x for x in problems)      # not twice
+
+
+@only_version_4
+@pytest.mark.parametrize("name", sorted(QA_POLICY.keys() - {"file", "owner", "cycle_id", "generated_paths"}))
+def test_every_part_of_the_policy_on_merging_is_needed(doc, name):
+    def problems(value):
+        qa_policy(doc)[name] = value
+        return [x for x in found(doc) if x.startswith("qa_policy")]
+    whole = QA_POLICY[name]
+    if name in ("checks", "test_audit", "change_size", "circuit_breaker"):
+        for key in whole:
+            for empty in ("", " ", None):
+                assert problems({**whole, key: empty}) == [f"qa_policy.{name} must have {sorted(whole)} (CR-09)"]
+    elif name == "protected_paths":
+        for path in whole:
+            assert bool(problems([x for x in whole if x != path])) == (not path.startswith("!"))
+    elif name in ("needs_human_operator", "switched_off"):
+        for value in (None, ["change_size", "removed_tests"], {"mutations": "x"}):
+            assert problems(value) == ["qa_policy must start with needs_human_operator ['change_size', 'protected_paths', 'removed_tests'] "
+                                       "and nothing in switched_off (CR-09)"]
+    else:
+        for empty in (None, [], ""):
+            assert problems(empty) == [f"qa_policy.{name} is empty (CR-09)"]
+    assert problems(whole) == []
+
+
+@only_version_4
+@pytest.mark.parametrize("key", ["covers", "passed", "private", "programs", "already_out", "checks"])
+def test_every_part_of_the_rule_against_leaks_is_needed(doc, key):
+    for empty in ("", None):
+        going_public(doc)[key] = empty
+        assert any("going_public needs" in x for x in found(doc))
+
+
+@only_version_4
+def test_the_verification_is_given_what_it_measures_against_and_a_way_back_for_each_fault(doc):
+    for name in ("gate_log.yaml", "functional_reqs.yaml", "tech_spec.yaml", "architecture_blueprint.md"):
+        changed = copy.deepcopy(doc)
+        step(changed, "2.4.1")["inputs"].remove(name)
+        assert "2.4.1: needs gate_log.yaml and what the release is measured against (CR-03)" in found(changed)
+    for target in ("2.1.2", "2.1.3", "2.2.3", "2.3.1"):
+        changed = copy.deepcopy(doc)
+        step(changed, "2.4.1")["transitions"] = [t for t in step(changed, "2.4.1")["transitions"] if t["to"] != target]
+        assert "2.4.1: needs a way back for each kind of fault (CR-03)" in found(changed)
+
+
+@only_version_4
+@pytest.mark.parametrize("name", ["flow_rules.reaching_mian", "flow_ruls.reaching_main", "Class_E_Broken_Mian.confirm", "reviw_standard.follow_up",
+                                  "isolation.see", "Class_B_Gate_Failure.attempt_9", "backlog_policy.close.done.now", "qa_policy.checks.nothing"])
+def test_a_name_that_leads_nowhere_is_found(doc, name):
+    step(doc, "2.2.2")["exit_gate"] = f"It holds ({name}, again {name})."
+    assert found(doc) == [f"lifecycle.sub_phases.steps.exit_gate mentions {name}, which does not exist"]
+
+
+@only_version_4
+@pytest.mark.parametrize("name", [
+    "flow_rules.reaching_main", "isolation.sees", "Class_B_Gate_Failure.attempt_1", "Class_B_Gate_Failure.max_retries", "qa_policy.yaml", "qa_policy.checks.tests",
+    "adoption.", "other.name", "see flow_rules.md", "flow_rules.yml", "lifecycle.ref", "qa_policy.json", "window.close", "role.role_id", "a/flow_rules.nothing"])
+def test_a_name_that_leads_somewhere_is_accepted(doc, name):
+    step(doc, "2.2.2")["exit_gate"] = f"It holds ({name})."
+    assert found(doc) == []
+
+
+@only_version_4
+def test_each_name_is_looked_up_by_itself(doc):
+    step(doc, "2.2.2")["exit_gate"] = "Neither other.start nor flow_ruls.nothing, but flow_ruls.start."
+    assert found(doc) == ["lifecycle.sub_phases.steps.exit_gate mentions flow_ruls.start, which does not exist"]
+
+
+@only_version_4
+def test_many_names_that_resemble_sections_take_no_long_time(doc):
+    doc.update({"a" * 30 + f"{n:03}": {"k": 1} for n in range(400)})
+    doc["spare"] = " ".join("a" * 30 + f"b{n:04}.k" for n in range(5_000))
+    start = time.perf_counter()
+    assert "not laid out as expected (ValueError: it has too many names like flow_rules.start that begin with no section)" in found(doc)
+    assert time.perf_counter() - start < 1
+
+
+@only_version_4
+@pytest.mark.parametrize("path, said", [
+    ("artifact_templates.qa_policy", "qa_policy.checks must have"), ("artifact_templates.qa_policy.protected_paths", "it leaves out ['.agent/'"),
+    ("artifact_templates.qa_policy.checks", "qa_policy.checks must have"), ("backlog_policy.close", "backlog_policy.close must have"),
+    ("escalation_and_retry_policy.failure_taxonomy.Class_E_Broken_Main", "Class_E_Broken_Main has no order"),
+    ("flow_rules.going_public", "going_public needs"), ("review_standard.areas", "review_standard.areas has no security"), ("contexts", "contexts.role does not say"),
+    ("review_standard.severity", "name different severities"), ("improvement.verification_methods", "improvement has no verification_methods"),
+    ("improvement.measures", "improvement has no measures")])
+def test_a_part_that_is_missing_or_empty_is_named_and_stops_no_check(doc, path, said):
+    *above, name = path.split(".")
+    section = doc
+    for part in above:
+        section = section[part]
+    for empty in ([None] if name not in ("qa_policy", "Class_E_Broken_Main", "contexts") else []) + ["gone"]:      # these are looked at as a whole elsewhere
+        section.update({name: empty})
+        if empty == "gone":
+            del section[name]
+        problems = found(doc)
+        assert any(said in x for x in problems) and not any("not laid out" in x for x in problems), problems
+
+
+@only_version_4
+def test_an_empty_list_in_a_template_has_none_of_the_keys(doc):
+    doc["artifact_templates"]["research_backlog"]["threads"] = []
+    assert "flow_rules.optional_keys names threads.question, which research_backlog.yaml does not have" in found(doc)
+
+
+@only_version_4
+def test_a_step_may_be_given_no_more_than_it_needs(doc):
+    step(doc, "2.4.1")["inputs"] = ["gate_log.yaml", "functional_reqs.yaml", "tech_spec.yaml", "architecture_blueprint.md"]
+    step(doc, "2.3.2")["inputs"] = ["guardrail_policy.yaml", "qa_policy.yaml"]
+    assert not any(x.startswith(("2.4.1: needs", "2.3.2: the reviewer")) for x in found(doc))
+
+
+@pytest.mark.parametrize("version", ["2.0.0", "3.0.0"], indirect=True)
+def test_what_version_4_asks_for_is_not_asked_of_older_ones(doc):
+    step(doc, "2.2.2")["exit_gate"] = "It holds (flow_rules.nothing)."
+    step(doc, "2.3.1")["roles"]["monitor"] = ["Builder"]
+    doc["routing_rubric"]["text"] = "At 2.9.9."
+    assert found(doc) == [] and not any("ends_by" in t for s in steps_of(doc) for t in s["transitions"])
+
+
+@only_version_4
+@pytest.mark.parametrize("role", ["Governance", "Planner", "Researcher", "Builder", "Verifier"])
+@pytest.mark.parametrize("line, right", [
+    ("Keep it sharp.", False), ("Keep it sharp (2.3.1)", False), ("In (0.1 to 0.3): Go.", False), ("In (2.3.1, 2.3.9): Go.", False), ("In (2.3): Go.", False),
+    ("Go: Now.\n\n10. Keep it sharp.", False), ("Keep (the knives) sharp: Go.", True), ("On Class B: Go.", True), ("During Coding (2.3.1, 2.3.3): Go.", True),
+    ("During (1.2.2):", True), ("Go: Now.\n   - An indented line", True)])
+def test_a_line_of_a_protocol_says_where_it_applies(doc, role, line, right):
+    rewrite(doc["system_prompts"][role], "template", "\n\nREQUIRED OUTPUTS", f"\n9. {line}\n\nREQUIRED OUTPUTS")
+    problems = [x.partition(": ")[0] for x in found(doc) if "mentions step 2.3.9" not in x]
+    assert problems == ([] if right else [f"system_prompts.{role} must say where this applies, with a colon after it and ids of steps in brackets"])
+
+
 CHANGE = {"target": "1.2.1", "change": "Compare 5", "reason": "Crowded field"}
 RECORD_FAULTS = {
     "is for version 1.0.0": lambda r: put(r["lifecycle"], "version", "1.0.0"),
@@ -277,7 +644,6 @@ RECORD_FAULTS = {
     "project.human_operator is empty": lambda r: put(r["project"], "human_operator", ""),
     "human_operator must name a person": lambda r: put(r["project"], "human_operator", "governance"),
     "profile '['full']' is not one of": lambda r: put(r, "profile", ["full"]),
-    "model_map has no model for 'Fast / Flash'": lambda r: r["model_map"].pop("Fast / Flash"),
     "automated_checks has no command for step 2.3.1": lambda r: put(r["automated_checks"], "2.3.1", ""),
     "automated_checks has no command for step 2.2.1": lambda r: put(r["automated_checks"], "2.2.1", " true "),
     "automated_checks has no command for step 2.2.2": lambda r: put(r["automated_checks"], "2.2.2", True),
@@ -286,12 +652,15 @@ RECORD_FAULTS = {
     "layout_overrides cannot rename lib/": lambda r: put(r, "layout_overrides", {"lib/": "x/"}),
     "layout_overrides cannot rename ./*": lambda r: put(r, "layout_overrides", {"./*": "x/"}),
     "audit_logs/ inside governance/": lambda r: put(r, "layout_overrides", {"audit_logs/": "governance/audit/"}),
-    "src/ at ., which is not a directory": lambda r: put(r, "layout_overrides", {"src/": "./"}),
-    "src/ at ../x, which is not a directory": lambda r: put(r, "layout_overrides", {"src/": "../x"}),
-    "src/ at *, which is not a directory": lambda r: put(r, "layout_overrides", {"src/": "./*"}),
+    "src/ at ., which is not a plain directory": lambda r: put(r, "layout_overrides", {"src/": "./"}),
+    "src/ at ../x, which is not a plain directory": lambda r: put(r, "layout_overrides", {"src/": "../x"}),
+    "src/ at *, which is not a plain directory": lambda r: put(r, "layout_overrides", {"src/": "./*"}),
     "tests/acceptance/ inside tests/unit/": lambda r: put(r, "layout_overrides", {"tests/unit/": "tests"}),
     "src/ inside governance/": lambda r: put(r, "layout_overrides", {"src/": "governance/code/"}),
     "src/ inside verification/": lambda r: put(r, "layout_overrides", {"src/": "verification"}),
+    "src/ at .Git/hooks, which is not a plain directory": lambda r: put(r, "layout_overrides", {"src/": ".Git/hooks"}),
+    "src/ inside governance/, which": lambda r: put(r, "layout_overrides", {"src/": "Governance/code/"}),
+    "tailoring entry 2 has no target, or one that is not text": lambda r: put(r, "tailoring", [CHANGE, {**CHANGE, "target": 4.2}]),
     "tailoring entry 1 has no target": lambda r: put(r, "tailoring", [{**CHANGE, "target": ""}]),
     "tailoring entry 1 has no change": lambda r: put(r, "tailoring", [{**CHANGE, "change": ""}]),
     "tailoring entry 1 has no reason": lambda r: put(r, "tailoring", [{**CHANGE, "reason": ""}]),
@@ -305,6 +674,86 @@ def test_record_fault_is_named(doc, record, expected):
     RECORD_FAULTS[expected](record)
     problems = found(doc, record)
     assert any(expected in problem for problem in problems), problems
+
+
+@pytest.mark.parametrize("version", ["2.0.0", "3.0.0"], indirect=True)
+def test_each_name_of_a_tier_needs_a_model_before_version_4(doc, record):
+    record["model_map"].pop("Fast / Flash")
+    assert found(doc, record) == ["model_map has no model for 'Fast / Flash'"]
+
+
+MACHINE = {"machine": "a small server", "cost": "as agreed", "sent": "src/ and tests/"}
+OWN = {"model": "m", "above": "H", "use_for": "Proofs"}         # a level that a project adds
+NEWER_RECORD_FAULTS = {
+    "model_map needs a model for level MAX": lambda r: r["model_map"].pop("MAX"),
+    "model_map needs a model for level": lambda r: put(r, "model_map", "some-model"),
+    "model_map has no model for level H, or an effort that is not a word or a number": lambda r: put(r["model_map"]["H"], "effort", " "),
+    "model_map has no model for level M": lambda r: put(r["model_map"], "M", "some-model"),
+    "model_map has no model for level L": lambda r: put(r["model_map"]["L"], "model", ""),
+    "model_map has no model for level XN": lambda r: put(r["model_map"], "XN", {"model": "m", "effort": None}),
+    "model_map has no model for level XO": lambda r: put(r["model_map"], "XO", {"model": "m", "effort": ["low", "high"]}),
+    "model_map has no model for level MAX": lambda r: put(r["model_map"]["MAX"], "effort", True),
+    "model_map has 'Hgh', which is not one of L, M, H, MAX, without use_for or the one below MAX": lambda r: put(r["model_map"], "Hgh", {"model": "some-model"}),
+    "model_map has 'XH', which is not one of": lambda r: put(r["model_map"], "XH", {"model": "some-model", "above": "H"}),
+    "model_map has 'XM', which is not one of": lambda r: put(r["model_map"], "XM", {**OWN, "above": "MAX"}),
+    "model_map has a level '5' that is not one word of A-Z": lambda r: put(r["model_map"], 5, OWN),
+    "model_map has a level 'a b' that is not one word of A-Z": lambda r: put(r["model_map"], "a b", OWN),
+    "model_map has a level 'h' that is not one word of A-Z": lambda r: put(r["model_map"], "h", OWN),
+    "model_map has a level 'm' that is not one word": lambda r: r["model_map"].update(m=r["model_map"].pop("M")),
+    "model_map has a vendor without a name in level M": lambda r: put(r["model_map"]["M"], "vendor", ["a"]),
+    "model_map has an unknown key efort in level MAX": lambda r: put(r["model_map"], "MAX", {"model": "m", "efort": "high"}),
+    "model_map has two levels of its own above the same one": lambda r: r["model_map"].update(XH=OWN, XXH=OWN),
+    "automated_checks has no command for step 2.3.1": lambda r: r["automated_checks"].pop("2.3.1"),
+    "other_machines entry 1 has no machine, or one that is not text": lambda r: put(r, "other_machines", [{**MACHINE, "machine": " "}]),
+    "other_machines entry 1 has no cost": lambda r: put(r, "other_machines", [{**MACHINE, "cost": ""}]),
+    "other_machines entry 2 has no sent": lambda r: put(r, "other_machines", [MACHINE, {**MACHINE, "sent": ["src/"]}]),
+}
+
+
+@only_version_4
+@pytest.mark.parametrize("expected", NEWER_RECORD_FAULTS)
+def test_a_fault_in_what_a_record_says_since_version_4_is_named(doc, record, expected):
+    NEWER_RECORD_FAULTS[expected](record)
+    problems = found(doc, record)
+    assert any(expected in problem for problem in problems), problems
+
+
+@only_version_4
+def test_models_and_machines_that_a_record_may_name(doc, record):
+    for levels in ({"MAX": {"model": "the-only-one", "effort": 32000}},
+                   {"L": {"model": "a", "vendor": "another"}, "H": {"model": "b"}, "XH": OWN, "XM": {**OWN, "above": "M"}, "MAX": {"model": "d", "effort": 0.5}}):
+        assert found(doc, {**record, "model_map": levels}) == []
+    record["model_map"]["M"]["above"] = "H"                     # it says nothing about a level of the rubric
+    assert found(doc, {**record, "model_map": {**record["model_map"], "XH": OWN}}) == []
+    for machines in ([], None, [MACHINE]):
+        assert found(doc, {**record, "other_machines": machines}) == []
+    without = {name: {"model": "m", "use_for": "Proofs"} for name in ("XH", "XXH")}
+    assert not any("above the same one" in x for x in found(doc, {**record, "model_map": {**record["model_map"], **without}}))
+
+
+@only_version_4
+def test_a_model_map_of_another_kind_is_named(doc, record):
+    for wrong in (None, "some-model", []):
+        assert found(doc, {**record, "model_map": wrong}) == ["model_map needs a model for level MAX"]
+    record["model_map"]["XT"] = "some-model"
+    assert found(doc, record) == ["model_map has no model for level XT, or an effort that is not a word or a number"]
+
+
+@pytest.mark.parametrize("version", ["2.0.0", "3.0.0"], indirect=True)
+def test_a_record_names_no_other_machines_before_version_4(doc, record):
+    assert found(doc, {**record, "other_machines": [MACHINE]}) == ["unknown key other_machines"]
+
+
+@pytest.mark.parametrize("path", ["{src,governance}/", "~/x", "$HOME/x", "C:/x", ".git/hooks", ".GIT", "/x", "a//../../x", "a b", "", "src/.git/hooks",
+                                  "governance./code", ".git./hooks", ".g\u0334it/x"])
+def test_only_a_plain_directory_name_is_accepted(doc, record, path):
+    assert any("not a plain directory inside the project" in x for x in found(doc, {**record, "layout_overrides": {"src/": path}}))
+
+
+def test_two_spellings_of_one_name_are_one_directory(doc, record):
+    record["layout_overrides"] = {"src/": "pr\u00fcfung/", "verification/": "pru\u0308fung/"}
+    assert found(doc, record) == [f"layout_overrides puts {a}/ inside {b}/, which {owner} owns" for a, b, owner in (
+        ("src", "verification", "Verifier"), ("verification", "src", "Builder"))]
 
 
 def test_the_real_life_cycle_and_a_filled_record_pass(doc, record):
@@ -340,7 +789,7 @@ def test_ordinary_numbers_are_not_step_references(doc):
 
 def test_the_checks_of_phases_left_out_are_not_needed_but_for_a_merge(doc, record, version):
     commands, record["automated_checks"], record["profile"] = record["automated_checks"], {}, "research"
-    needed = ("2.3.2", "2.3.3") if version == "3.0.0" else ()
+    needed = {"2.0.0": (), "3.0.0": ("2.3.2", "2.3.3"), "4.0.0": ("2.3.1", "2.3.2", "2.3.3")}[version]
     assert found(doc, record) == [f"automated_checks has no command for step {s}" for s in needed]
     record["automated_checks"] = {s: commands[s] for s in needed}
     assert found(doc, record) == []
@@ -349,6 +798,7 @@ def test_the_checks_of_phases_left_out_are_not_needed_but_for_a_merge(doc, recor
 @pytest.mark.parametrize("change", [
     {"layout_overrides": {"design/": "app/", "src/": "app/"}},      # one owner may merge its own folders
     {"layout_overrides": {"src/": "verification-src/"}},            # a similar name is not inside a folder
+    *[{"layout_overrides": {"src/": path}} for path in ("lib", ".gitlab/", "packages/@acme/core-2", "c++", "prüfung/", "pru\u0308fung/", "स्रोत/")],
     {"tailoring": [CHANGE]},
 ])
 def test_what_a_project_may_change(doc, record, change):
@@ -389,7 +839,7 @@ def test_what_the_checks_share_is_read_once_and_left_alone(doc, record):
 
 def test_a_file_that_cannot_be_read_is_tried_once():
     read_once.cache_clear()
-    assert len(found('a: [')) == 7 and read_once.cache_info().misses == 1
+    assert len(found('a: [')) == 9 and read_once.cache_info().misses == 1
 
 
 def bomb(levels):
@@ -491,7 +941,7 @@ def grow(doc, steps, transitions, profiles):
         transition['to'] = added[0]['id']
     group['steps'] += [*added, last]
     more = transitions - sum(len(s['transitions']) for s in steps_of(doc))
-    added[0]['transitions'][:0] = [{'when': 'x', 'gate': 'failed', 'to': '4.1'}] * more
+    added[0]['transitions'][:0] = [{'when': 'x', 'gate': 'failed', 'to': '4.1', 'ends_by': 'cap'}] * more
     known = doc['adoption']['profiles']
     known.update({'more-%d' % n: known['full'] for n in range(profiles - len(known))})
     return doc
@@ -526,7 +976,7 @@ def test_aliases_are_read_like_what_they_stand_for(doc):
 def test_a_run_without_a_life_cycle_could_not_check(doc):
     other = Input("change", (Part("menu.md", "Soup"),), tree=frozenset(["menu.md"]), unread=("photo.png",))
     report = ALONE(other)
-    assert report.outcome() == "unchecked" and len(report.errors) == 7 and report.findings == []
+    assert report.outcome() == "unchecked" and len(report.errors) == 9 and report.findings == []
     assert ALONE(Input("change", (Part("lifecycle.yaml", dump(doc)),), unread=("photo.png",))).outcome() == "pass"
 
 
@@ -560,7 +1010,7 @@ def test_a_record_is_held_against_one_life_cycle(doc, record):
     parts = [Part(name, dump(doc)) for name in ("a/lifecycle.yaml", "b/lifecycle.yaml")] + [Part("lifecycle-adoption.yaml", dump(record))]
     report = compile_plan(all_(*ext.checks_of(PACK, {"files": ["*/lifecycle.yaml"], **RECORDED})))(Input("change", tuple(parts)))
     assert [f.why for f in report.findings] == ["there must be one life cycle to hold the record against, and one that can be read: here are 2, and 0 that cannot be read"]
-    assert len(ext.checks_of(PACK, RECORDED)) == 8 and len(ext.checks_of(PACK)) == 7
+    assert len(ext.checks_of(PACK, RECORDED)) == 10 and len(ext.checks_of(PACK)) == 9
 
 
 def test_a_badly_laid_out_record_is_a_finding(doc, record):
