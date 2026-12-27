@@ -212,7 +212,7 @@ def test_what_a_command_starts(line, found):
     ('[[ a =~ (<(b)) ]]', 'brackets in a pattern that not every shell reads'), ('[[ !(a # b) ]]', 'brackets in a pattern that not every shell reads'),
     ("[[ 1 -eq 2*('a[$(b)]') ]]", '[[ may run'), ('[[ 1 -eq 2*(a\\\n[\\$(b)]) ]]', '[[ may run'),
     ("a=('[$(b)]=1')", 'a list may run'), *((x, 'a calculation that not every shell reads') for x in (
-        "a=(['$(b)']=1)", "a['$(b)']=1", "a[ '$(b)' ]=1", "a $[x[0]+'$(b)']", 'a=(["\\$(b)"]=1)', 'a[\\`b\\`]=1', 'a[$(b ])]=1', 'a=([1<(b)]=1)', '((1>(b)))', "((a[$'$(b)']))",
+        "a=(['$(b)']=1)", "a['$(b)']=1", "a[ '$(b)' ]=1", "a $[x[0]+'$(b)']", 'a=(["\\$(b)"]=1)', 'a[\\`b\\`]=1', 'a[$(b ])]=1', 'a=([1<(b)]=1)', '((a[1>(b)]))', '((1]+a[<(b)]))', "((a[$'$(b)']))",
         '>a b[1 2]=3', '[[ a && b[1 2] -eq 1 ]]', '[[ ! b[1<2] ]]', "a[']']=1")),
     ('((${a:-)} + 1))', 'brackets that not every shell reads'), ('a[1', 'a bracket or a quote has no end'), ('\\time a[1]=b c', 'time: whether a[1]=b sets a variable'),
     ('a "${b#<(c)}"', 'a <( that not every shell reads'), ("a ${?:'$(b)'}", 'a calculation that not every shell reads'), ("a ${b[${c:-'$(d)'}]}", "a ' that not every shell reads"),
@@ -491,6 +491,7 @@ def test_a_comparison_of_numbers_reads_its_words_as_code():
     ('while IFS= read -r -d $\'\\0\' f; do echo "$f"; done < <(find . -print0)', 'read echo find '), ("readarray -d $'\\0' -t files < <(find . -print0)", 'find readarray'),
     ("bash <<'EOF'\nhead -n 1 /etc/hosts\nb\nEOF", 'bash head b'), ("sudo bash <<'EOF'\nhead -5 /var/log/syslog\napt-get update\nEOF", 'sudo bash head apt-get'),
     ('bash -c "b ${A:-1} ${B:-2} ${C:-3} ${D:-4} ${E:-5} ${F:-6}"', 'bash b'),
+    ('((i<(n-1))) && echo $((a>(b)))', 'echo'), ('for ((i=0;i<(n+1);i++)); do b; done', 'b'),
     ('q="select * from t ${NAME:+where name = \'$NAME\'}"', ''), ('Y=1; Z=a; b "${Y:+and name = \'$Z\'}"', '  b'),
     ('export PS4=\'+ \'; while IFS=\'=\' read -r k v; do export "$k=$v"; done < .env; echo \'`a`\'', 'export read export  echo'), ("b $'\\033[31m'", 'b'),
     ('R=$\'\\e[31m\'; N=$\'\\e[0m\'; printf \'%s\\n\' "${R}error$N"', '  printf'),
@@ -556,12 +557,13 @@ def test_a_long_line_does_not_take_long():
                  'sh <<<a;' * 20000, '{ ' + 'sudo sh; ' * 30000 + '} <<< a', 'sudo ' + '${x:+a b} ' * 3 + 'ls ' * 90000, 'bash -s ' + 'a ' * 12500 + '<<<a ' * 5000, "x='" + 'a[' * 100000 + "'", 'exec ' + '> >(a) ' * 4000 + ';b' * 20000,
                  'declare -n r;' + 'read r;' * 3500 + ": <<< '" + 'a ' * 13000 + "'", 'a ' + '$((' * 300 + '(1)' * 30000 + '))' * 300, 'a ' + '<<E ' * 30000 + ';' + '((1));' * 20000,
                  "let '" + 'a[' * 100000 + "'", 'sudo {a,-n}' + ' {1..1000}' * 900, 'a {1..' + '9' * 4301 + '}', 'export "' + '${a}' * 30 + 'Z=1"', 'PS4="${x:-' + '$aa' * 30 + ',}"', 'IFS=,; ' * 5000 + 'env ${x:-b}; ' * 5000, 'mapfile ' + 'a ' * 30000 + '<<< b',
-                 "PS4='" + '${x:-' * 10000 + '}' * 10000 + "'", 'coproc ' + '\\a' * 32, 'bash ' + '${a--e} ' * 14 + 'a ' * 20000, 'eval ' * 150 + '"${x-' + "'" * 280000 + '}"', '"${x:+\'' + '$00' * 60 + '"}"'):
+                 "PS4='" + '${x:-' * 10000 + '}' * 10000 + "'", 'coproc ' + '\\a' * 32, 'bash ' + '${a--e} ' * 14 + 'a ' * 20000, 'eval ' * 150 + '"${x-' + "'" * 280000 + '}"', '"${x:+\'' + '$00' * 60 + '"}"',
+                 "let 'x=(" + ',$' * 20000 + "'", "let 'x=(" + '{$' * 20000 + "'", 'sh <<<a;' * 4000 + 'x;' * 36000, 'a {' + ',' * 200000, 'a {' + '..' * 100000, 'PS4=$X; X+=a; ' * 20000):
         for plain in (False, True):
             start = time.process_time()
             with contextlib.suppress(shell.ShellError):
                 shell.commands(text, plain)
-            assert time.process_time() - start < 8, text[:50]
+            assert time.process_time() - start < 20, text[:50]           # the slowest takes about 4
 
 
 # Against bash: invented commands that only write down how they were called

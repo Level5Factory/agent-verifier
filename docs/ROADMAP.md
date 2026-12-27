@@ -143,7 +143,7 @@ As of 23 December 2026, on `main` (the pull requests that built each in brackets
 In part, each with what is still to come:
 
 - V3, reading and the data model: the first core's records of a change, a push, a message, a tool call and commits (#39); still to come are the one data model of the architecture's section 5.1, kinds declared by a tag, and the types that packs declare.
-- V6, the harness protocol: `verify decide` and `verify serve` (#53, #59), and since that date the shell lexer (#76); still to come are Claude Code's hooks.
+- V6, the harness protocol: `verify decide` (#53), the resident process `verify serve` (#59), and since that date the shell lexer (#76); still to come are Claude Code's hooks.
 - V7, guidance lint: the pack `guidance` (#45, #57), which checks references, lost statements and the length of prose; still to come are contradictions between guidance files, rules with no test, and the index of the rules.
 - V8, evidence: the pack `records` (#45, #57), which checks totals, numbering and copies within and across files; still to come is each claim checked against its witness.
 - V13, the first general packs: `licences` (#45, #57, #85, #91) and `git-safety` (#45, #57); still to come are secrets, shell safety and file scope.

@@ -24,7 +24,7 @@ BLANK = re.compile(r'[ \t]+')
 PLAIN = re.compile(r'''[^ \t\n\\'"$`|&;()<>*?\[{~]+''')
 QUOTED = re.compile(r'[^\\"$`]+')
 RANGE = re.compile(r'\{(-?[0-9]{1,9}|[A-Za-z])\.\.(-?[0-9]{1,9}|[A-Za-z])\}')          # one that stands for several words
-BRACES = re.compile(r',[^\0]*\}|,.*\}|\{[^{}\0]*\.\.[^{}\0]*\}', re.S)           # what else may
+STEPS = re.compile(r'\{(?=[^{}\0]*\})[^{}\0]*\.\.')                                    # what else may, beside a , before a }
 HARMLESS = re.compile(r"'(?:[^'\"}$`\\]|\$\w)*'")
 ROUGHLY = re.compile(r'''\\.|'[^']*'|"(?:[^"\\]|\\.)*"|[][()'"]''', re.S)     # brackets and quotes, for who does not look at the rest
 QUOTED_TEXT = re.compile(r"""'[^']*'|"[^"$`]*\"""", re.S)
@@ -52,7 +52,6 @@ READ_AGAIN = {**dict.fromkeys((*DECLARES, 'let', 'read', 'shift', 'ulimit', 'uns
 # a variable. The same as one writes it for `printf` or in a prompt, and what may become one with a text that comes after it.
 RUNS = re.compile(r"""`|\$(?=[(\['"\\}%s-%s]|\$[\w{])|[<>]\(|\$\{[!#]?\w+(?:\[[^]{}$`]*\])?:?=|\$\{[\s|(]|@P\}""" % (chr(HOLES[0]), chr(HOLES[-1])))
 BRINGS = re.compile(r'''\(.*(?:(?:\\|'[^']*)(?:`|\$(?![\w@*#?!$-]))|\$(?![\w({@*#?!$'-]))''', re.S)     # a pattern in brackets that holds it
-IN_BRACES = re.compile(r'\{[^{}]*[$`][^{}]*,|,[^{}]*[$`][^{}]*\}')        # which bring a $ or a ` before what follows
 CODES = re.compile(r'\\[0-7]*(?:44|50|140|440|450|540)|\\[xuU]0*(?:24|28|60)|\\D\{(?![%\w :.,/-]*\})')
 HALF = re.compile(r'(?:\\[0-7]{0,2}|[$<>])\Z')
 # Variables whose value is calculated, those whose value a shell reads as code, those of a shell at a prompt, those that
@@ -226,6 +225,24 @@ def _by_number(draft, run):
         _name(draft.words) in ('mapfile', 'read', 'readarray') and any(re.match('-[A-Za-z]*u', w) for w in run.all(draft.words)))
 
 
+def _open(draft):
+    """The feeds that a command may read from: up to the nearest one that gets something else to read."""
+    for feed in reversed(draft.feeds):
+        yield feed
+        if any(how[-1] in '<>' and '<' in how and how[0] not in '123456789{' or '<<' in how for how, _ in feed.files):
+            return
+
+
+def _in_braces(text):
+    """Whether braces such as {$,x} or {x,$} bring a $ or a ` before what follows them."""
+    parts = re.split('([{}])', text)
+    for before, part, after in zip(['', *parts[1::2]], parts[::2], [*parts[1::2], ''], strict=True):
+        signs = [m.start() for m in re.finditer('[$`]', part)]
+        if signs and (before == '{' and signs[0] < part.rfind(',') or after == '}' and -1 < part.find(',') < signs[-1]):
+            return True
+    return False
+
+
 def _empty(draft, run):
     """Whether it may be an `exec` that starts nothing, so that its redirections stay."""
     return _name(draft.words) == 'exec' and not all(_each(lambda words, run: _options('exec', words, run)[1], draft.words, run))
@@ -388,7 +405,7 @@ class _Run:
         for text in self.forms(word, 'a'):
             text = _joined(text)
             m = NAMED.match(text) if names else INDEX.search(text)
-            if m and (RUNS.search(text, m.end()) or text[m.end() - 1] == '(' and IN_BRACES.search(text, m.end())):        # a list is read like a line
+            if m and (RUNS.search(text, m.end()) or text[m.end() - 1] == '(' and _in_braces(text[m.end():])):        # a list is read like a line
                 return True
         return False
 
@@ -550,6 +567,8 @@ class _Run:
             raise _Unclear('a shell reads what comes in under a number')
         traps = any(_name(d.words) == 'trap' for d in self.drafts) and any(
             feed.texts and (feed.whole or _name(d.words) in ('exec', *calls)) for d in self.drafts for feed in d.feeds)
+        shared = {feed for d in self.drafts if _name(d.words) in ('head', 'mapfile', 'read', 'readarray') and not self.has_file(d.words)
+                  for feed in _open(d)}
         for place in shells:
             d = self.drafts[place]
             *around, own = d.feeds
@@ -557,7 +576,7 @@ class _Run:
                 raise _Unclear('a shell reads what comes in for more than itself')
             if traps and not any(feed.places for feed in around) and (any(place in places for these in calls.values() for places in these) or self.under(place, 'trap')):
                 raise _Unclear('trap: a shell reads what comes in where the trap starts it')
-            if own.texts and any(_name(d.words) in ('head', 'mapfile', 'read', 'readarray') and not self.has_file(d.words) and self.shares(d, own) for d in self.drafts):
+            if own.texts and not shared.isdisjoint((own, own.early)):
                 raise _Unclear('a shell reads what another command leaves of a text')
 
     def under(self, place, name):
@@ -571,11 +590,6 @@ class _Run:
         """Whether this is a `head` that gets the name of a file."""
         return words[0].endswith('head') and len(words) > 1 and re.match('[^-]', words[-1]) is not None and words[-1][0] not in self.loose and (
             words[-2] not in ('-n', '-c', '--lines', '--bytes'))
-
-    def shares(self, draft, own):
-        """Whether a command reads from the feed of a shell, or from the one for the commands in its words."""
-        at = next((n for n, feed in enumerate(draft.feeds) if feed is own or feed is own.early), None)
-        return at is not None and not any(how[-1] in '<>' and '<' in how and how[0] not in '123456789{' or '<<' in how for feed in draft.feeds[at + 1:] for how, _ in feed.files)
 
     def moves(self, how, to):
         """Whether a redirection takes what is open under one number for another one, or opens it by its name."""
@@ -793,6 +807,7 @@ class _Run:
         if name is None or GIVEN.match(name) or name in ('PWD', 'OLDPWD'):
             return not self.words_tainted
         given = [v for v in values.get(name, ()) if v is not None]
+        self.again(len(given))
         if self.unsure or not all(isinstance(v, str) and not HOLE.search(v) for v in given):
             return not self.words_tainted
         return not (self.tainted or self.half) or all(map(SIMPLE.fullmatch, given))
@@ -1449,7 +1464,7 @@ class _Reader:
             self.fail('%s is not expected' % (repr(self.text[start]) if start < len(self.text) else 'the end'))
         self.value = value
         text = ''.join(out[n] if n in bare else '\0' for n in range(brace[1], len(out))) if brace and several else ''
-        if BRACES.search(text):
+        if -1 < text.find(',') < text.rfind('}') or STEPS.search(text):
             text = ''.join(out[n] if n in bare else '\0%d\0' % (n - brace[1]) for n in range(brace[1], len(out)))
             out[brace[1]:] = [self.run.hole(self.text[brace[0]:self.at], True, ('{', text, tuple(out[brace[1]:]), self.plain))]
         return ''.join(out)
@@ -1686,12 +1701,13 @@ class _Reader:
 
     def until(self, end, apart=''):
         """Pass over a calculation. None if its brackets close, but not with `end`. A sign of `apart` must not stand in it."""
-        depth, odd, opening, start = 0, False, {']': '[', '}': '{'}.get(end, '('), self.at
+        depth, odd, opening, start, inside = 0, False, {']': '[', '}': '{'}.get(end, '('), self.at, end == ']'
         self.deep += 1
         while depth or not self.take(end):
             self.join()
             c = self.text[self.at:self.at + 1]
-            odd = odd or c != '' and c in apart or c in '<>' and self.sees('<(', '>(')
+            inside = max(inside + (c == '[') - (c == ']'), 0)          # old versions start the command in a[<(b)], and none does in i<(b)
+            odd = odd or c != '' and c in apart or c in '<>' and inside > 0 and self.sees('<(', '>(')
             if c in ('', '\\', "'"):
                 known = HARMLESS.match(self.text, self.at)
                 self.quote_or_fail(c)
