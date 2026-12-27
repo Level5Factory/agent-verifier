@@ -123,7 +123,7 @@ A check that cannot do its work raises an exception. The run then ends as "could
 
 A check that is told by a setting which files to read has looked at nothing when no such file is there, so it raises one too: `if not any(there(i, s['documents'])): raise LookupError(...)`. `there`, from `agent_verifier.match`, knows that a folder is no file, and that a file which the change deletes is gone. It takes a link or a submodule of that name for a file. This holds for the surface `change` alone, where `i.tree` names every file of the repository. On `commits` it names only what these commits change, and most pushes leave your documents alone, so raise nothing there.
 
-**Try the fixtures damaged.** `verify test my-pack --damaged` takes the fixtures that you have, damages them, and asks three questions of each check. You declare nothing for it.
+**Try the fixtures damaged.** `verify test my-pack --damaged` takes the fixtures that you have, damages them, and asks three questions of each check. You declare nothing for it. Each fixture is tried with its own settings and the defaults of the pack, and not with those of your `verifier.toml`.
 
 | What it tries | What it reports |
 | --- | --- |
@@ -131,17 +131,17 @@ A check that is told by a setting which files to read has looked at nothing when
 | A file in which the check finds something cannot be read | something to look at, if the check says nothing about it. The run names such a file itself, so this is a fault only in a check that is about that very file |
 | A long run of one sign stands somewhere in a text, as it is now or as it was before the change. Tried are a space, a line's end, `x`, `A`, `0`, common punctuation, a few pairs such as `a.`, the other punctuation of the text itself, and one of its letters beyond a to z | a problem, if the check needs more than a second for it, or if a run of 3,000 signs adds eight times as much time as a quarter of it, and longer ones do so too. The cause is mostly a regular expression that begins again at each sign |
 
-There are many slow texts, so they stop after 20 seconds for each pack, or after what `--seconds` gives. All checks get the same share of it, and the order is the same each time. A check gets no more of them after its first problem, so try again once that is repaired. The command says how many it did not try, and which questions no fixture leads to, such as the first one for a check that no setting sends to a file, or for a setting that changes nothing in what the check finds.
+There are many slow texts, so they stop after 20 seconds for each pack, or after what `--seconds` gives. All checks get the same share of it, and the order is the same each time. A check gets no more of them after its first problem, so try again once that is repaired. The command says how many it did not try, and which questions it could not ask. No fixture leads to the first one for a check that no setting sends to a file, or for a setting that changes nothing in what the check finds. Nor can it ask that one if the pack refuses the other name, or makes no such check with it.
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | no problem. Something to look at, a question that no fixture leads to and texts that were left over change nothing here |
+| 0 | no problem. Something to look at, a question that could not be asked and texts that were left over change nothing here |
 | 1 | a problem, or a fixture that fails |
 | 3 | no problem, but a pack was asked nothing, or some check was tried with no slow text although its fixtures have some. That is so on Windows, where nothing can stop a check |
 
 Without a problem a check can still be wrong. The command tries only what your fixtures lead to, and it doesn't know what the check should find. It sees no slowness that begins only beyond a few thousand signs, that needs another sign or word than those above, or two runs at once. A check that works in a thread of its own, or that catches every exception for ever, can't be stopped, and the command then hangs with it.
 
-**Versions.** A pack states the version of the interface it was written for, now `(1, 4)`. `(1, 1)` added the surface `tool`, `(1, 2)` the surface `commits` and the notes of git, `(1, 3)` the types that a pack declares (`Pack.types`, section 2), and `(1, 4)` the text that a finding is about (`about`). It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
+**Versions.** A pack states the version of the interface it was written for, now `(1, 4)`. `(1, 1)` added the surface `tool`, `(1, 2)` the surface `commits` and the notes of git, `(1, 3)` the types that a pack declares (`Pack.types`, section 2), and `(1, 4)` the text that a finding is about (`about`) and `match.there`. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
 
 ## 3. The packs here
 

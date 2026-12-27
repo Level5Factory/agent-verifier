@@ -8,6 +8,7 @@ pip install -e '.[dev]'
 python3 -m pytest -q                      # every test, the packs' own included
 python3 docs/roadmap/check_roadmap.py     # the roadmap
 verify test                               # the packs' fixtures
+verify test PACK --damaged                # the same ones damaged, before the first review of a change to a pack
 verify run pre-merge --all                # this repository, by its own packs
 python3 bench/bench.py                    # the bounds on speed; no workflow runs it, so say in the pull request that it passed
 ```
