@@ -198,7 +198,7 @@ def test_a_name_that_the_pack_refuses_is_no_fault():
             raise ValueError('there is no such file')
         return [Check('kitchen.dish', lambda i: cold(s['files'], i), CHANGE)]
     out = asked(damage.misnamed, Pack('kitchen', (1, 0), checks, {'files': ['menu.md']}, [Fixture('kitchen.dish', True, MENU)]))
-    assert (out.problems, out.tried) == ([], 0) and out.skipped == ['a setting that names no file: kitchen.dish with the setting files']
+    assert (out.problems, out.hints, out.skipped, out.tried) == ([], [], [], 4)
 
 
 @pytest.mark.parametrize('question', [damage.misnamed, damage.unread, damage.slow])

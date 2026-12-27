@@ -188,6 +188,8 @@ def test_a_project_without_source_files_passes_with_the_usual_names_of_sources()
         assert plan(Input('change', (Part('soup.md', 'leeks'),), tree=frozenset(['soup.md']))).outcome() == 'pass'
     plan = compile_plan(next(c for c in ext.checks_of(pack, {'sources': ['*.vue']}) if c.name == 'licences.notices'))
     assert plan(Input('change', unread=('soup.vue',))).outcome() == 'pass'  # it is there, and the run names it
+    plan = compile_plan(next(c for c in ext.checks_of(pack, {'sources': ['*.vue'], 'exclude': ['soup*']}) if c.name == 'licences.notices'))
+    assert plan(Input('change', tree=frozenset(['soup.vue']))).outcome() == 'unchecked' and plan(Input('change', tree=frozenset(['soup.vue', 'menu.vue']))).outcome() == 'pass'
 
 
 def test_what_the_last_guide_said_is_named_when_it_is_deleted():

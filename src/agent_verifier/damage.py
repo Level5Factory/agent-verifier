@@ -58,6 +58,14 @@ def _made(pack, settings, name):
         return None
 
 
+def _refuses(pack, settings):
+    try:
+        checks_of(pack, settings)
+    except PackError:
+        return True
+    return False
+
+
 def _told(pack, out, question, asked, more=()):
     """Name the checks that no fixture leads to a question."""
     names = sorted([*({f.check for f in pack.fixtures} - set(asked)), *more])
@@ -138,8 +146,9 @@ def misnamed(pack, out):
             continue
         before, names = {x.key() for x in compile_plan(first)(f.input).findings}, _files(f.input)
         for key, (what, other, change) in product((k for k in pack.settings if _names_one(pack, f, k, names)), ASTRAY):
-            asked[f.check, key] += 0
-            check = _made(pack, {**f.settings, key: _renamed(f.settings.get(key, pack.settings[key]), names, other)}, f.check)
+            settings = {**f.settings, key: _renamed(f.settings.get(key, pack.settings[key]), names, other)}
+            check = _made(pack, settings, f.check)
+            asked[f.check, key] += check is None and _refuses(pack, settings)       # which says it at once
             if check is None:
                 continue
             report = compile_plan(check)(change(f.input) if change else f.input)

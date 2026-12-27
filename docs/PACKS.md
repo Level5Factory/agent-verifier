@@ -123,7 +123,7 @@ A check that cannot do its work raises an exception. The run then ends as "could
 
 A check that is told by a setting which files to read has looked at nothing when no such file is there, so it raises one too: `if not any(there(i, s['documents'])): raise LookupError(...)`. `there`, from `agent_verifier.match`, knows that a folder is no file, and that a file which the change deletes is gone. It takes a link or a submodule of that name for a file. This holds for the surface `change` alone, where `i.tree` names every file of the repository. On `commits` it names only what these commits change, and most pushes leave your documents alone, so raise nothing there.
 
-**Try the fixtures damaged.** `verify test my-pack --damaged` takes the fixtures that you have, damages them, and asks three questions of each check. You declare nothing for it.
+**Try the fixtures damaged.** `verify test my-pack --damaged` takes the fixtures that you have, damages them, and asks three questions of each check. You declare nothing for it. Each fixture is tried with its own settings and the defaults of the pack, and not with those of your `verifier.toml`.
 
 | What it tries | What it reports |
 | --- | --- |
@@ -141,7 +141,7 @@ There are many slow texts, so they stop after 20 seconds for each pack, or after
 
 Without a problem a check can still be wrong. The command tries only what your fixtures lead to, and it doesn't know what the check should find. It sees no slowness that begins only beyond a few thousand signs, that needs another sign or word than those above, or two runs at once. A check that works in a thread of its own, or that catches every exception for ever, can't be stopped, and the command then hangs with it.
 
-**Versions.** A pack states the version of the interface it was written for, now `(1, 4)`. `(1, 1)` added the surface `tool`, `(1, 2)` the surface `commits` and the notes of git, `(1, 3)` the types that a pack declares (`Pack.types`, section 2), and `(1, 4)` the text that a finding is about (`about`). It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
+**Versions.** A pack states the version of the interface it was written for, now `(1, 4)`. `(1, 1)` added the surface `tool`, `(1, 2)` the surface `commits` and the notes of git, `(1, 3)` the types that a pack declares (`Pack.types`, section 2), and `(1, 4)` the text that a finding is about (`about`) and `match.there`. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
 
 ## 3. The packs here
 

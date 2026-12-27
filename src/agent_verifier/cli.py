@@ -65,7 +65,7 @@ def _parser():
     test.add_argument('pack', nargs='*')
     test.add_argument('--damaged', action='store_true', help='try the fixtures damaged as well: a file that cannot be read, a setting that '
                       'names no file, and texts that are made to be slow')
-    test.add_argument('--seconds', type=serve.seconds, default=20, help='the time for the slow texts of each pack (default: %(default)g)')
+    test.add_argument('--seconds', type=serve.seconds, default=20, help='with --damaged: the time for the slow texts of each pack (default: %(default)g)')
     sub.add_parser('packs', help='list packs')
     return p
 
