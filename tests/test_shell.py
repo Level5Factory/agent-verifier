@@ -165,6 +165,7 @@ def test_commands(line, found):
     ("alias a; printf '%s' '-v' 'x' \"a[1]\"; printf 'a[$(b)]'", ['alias a', 'printf %s -v x a[1]', 'printf a[$(b)]']),
     ("source /dev/stdin <<< 'a b'; . /dev/fd/0 <<X\nc\nX", ["source /dev/stdin <<< 'a b'", 'a b by 0', ". /dev/fd/0 << 'c\n'", 'c by 2']),
     ("source x <<< 'a b'; bash /dev/fd/0 <<< c", ["source x <<< 'a b'", 'bash /dev/fd/0 <<< c', 'c by 1']),
+    ("source 'x\ny/z' <<< 'a b'", ["source 'x\ny/z' <<< 'a b'"]),
     # texts that some commands of the shell may read once more, but have nothing to run in them
     ("let a[1]+=1 'b = 2'; [ -v a[1] ]", ['let <a[1]+=1> \'b = 2\'', '[ -v <a[1]> ]']),
     ("local x='see `y`' \"z=($(a))\"; [ 'x[$(b)]' = y ]; grep -v 'x[$(b)]'; export 'x[$(b)]'; printf '(`a`)'; compgen -W 'a b' -c x",
@@ -208,6 +209,8 @@ def test_what_a_command_starts(line, found):
     ("a ${b:1:'c[$(d)]'}", 'not every shell reads in the same way'),
     ('xargs -I $X a b', 'where xargs puts its input is only known when it runs'), ('a \\\n b "c\\\n\n', 'line 4: a " has no end'),
     ('a | ' * 1500 + 'b', 'too many commands that hand something on'), ('bash' + ' <<< a' * 20000, 'too much to read'),
+    # These would fill the memory first if they were counted only once they are written out.
+    ('a' * 100000 + '{1..1000}', 'too much to read'), ('{' + 'b' * 100000 + ',c}{1..500}', 'too much to read'), ('${a:-b}' * 8 + ' c' * 10000, 'too much to read'),
     ('[[ a', 'the end is not expected'), ('[[ a =~ (b ]]', 'a bracket or a quote has no end'), ('[[ a =~ \t#b ]]\n x ]]', 'a # that not every shell reads'),
     ('[[ a =~ (<(b)) ]]', 'brackets in a pattern that not every shell reads'), ('[[ !(a # b) ]]', 'brackets in a pattern that not every shell reads'),
     ("[[ 1 -eq 2*('a[$(b)]') ]]", '[[ may run'), ('[[ 1 -eq 2*(a\\\n[\\$(b)]) ]]', '[[ may run'),
@@ -287,7 +290,7 @@ HIDDEN = [
     "a <<'\\a'\n\\a\nb\na", 'a <<"x\\y"\nx\\y\nb\nxy', 'a <<$()\n$()\nb\n$\n:', "a <<-'\tx'\n\t\tx\n: '\n\tx\nb\n#'", '((a <<E\nb\nE\n) )', 'a <<E; ((\nb\nE\n) )',
     ": <<E;a=(\nE\n)\n: '\n\nb\n#'", ': <<A <<B\nb\nA\n$(sh)\nB', '{ :<<E;}<<F\n$(sh)\nE\nb\nF', 'for x in $(sh); do :; done <<E\nb\nE', 'case $(sh) in x) ;; esac <<< b', '((1 + $(sh))) <<< b',
     'x=$(sh) <<E\nb\nE', ': <<< b > "$(sh)"', 'exec <<E\nb\nE\nsh', 'exec 3<<< b; . /dev/fd/3', 'f() { sh; }\nf <<E\nb\nE', 'f() { sh; }; { f; } <<< b', 'g() { sh; }; f() { g; }; f <<< b',
-    'bash $X <<< b', 'eval "bash $X" <<< b', 'bash ${X:+-x} -s <<< b', 'bash /dev/std?n <<< b', 'sh /dev//stdin <<< b', 'cd /dev; bash ./stdin <<< b', '. "${F:-/dev/stdin}" <<< b', 'xargs env <<< b', 'xargs sh -c <<< b',
+    ". 'x\ny/fd/0' <<< b", "x='\nb\n' sh '/x\ny/proc/self/environ'", 'bash $X <<< b', 'eval "bash $X" <<< b', 'bash ${X:+-x} -s <<< b', 'bash /dev/std?n <<< b', 'sh /dev//stdin <<< b', 'cd /dev; bash ./stdin <<< b', '. "${F:-/dev/stdin}" <<< b', 'xargs env <<< b', 'xargs sh -c <<< b',
     'xargs find . -exec <<< "b ;"', 'bash --rcfile /dev/stdin -ic : <<< b', 'BASH_ENV=/dev/stdin bash -c : <<< b', "bash -i <<'E'\n: b\n!:1\nE",
     # words of the shell's own, where they are none, or not where they seem to be
     ': $(>y ! b)', ': $(>y coproc b)', ': $(time -- -- b)', ': $(time >y -p b)', 'coproc a=1 [[ x && b ]]', "function a=(b)\n'a='", 'a=(x=(\nb\n))',
@@ -564,7 +567,8 @@ def test_a_long_line_does_not_take_long(monkeypatch):
                  'trap x EXIT; f(){ :;}; f <<<a;' + 'f(){ :;};' * 30000 + 'sh;' * 30000, ''.join('export $a%d=$b%d;' % (n, n) for n in range(20000)),
                  '{ ' + 'sh;' * 9000 + '}' + '>f' * 100000, 'sh <<<a; { ' + 'read x;' * 9000 + '}' + '>f' * 100000, '{ ' + 'read x;' * 9000 + '}' + ''.join('<<<a%d ' % n for n in range(30000)),
                  ": '$(b)' $a; x='" + 'a' * 100000 + "'; PS4=\"" + '$x' * 50000 + '"', 'read x;' * 9000 + 'IFS=$x ' * 50000,
-                 ''.join('f%d() { ' % n for n in range(90)) + 'a;' * 9000 + ''.join('}; f%d;' % n for n in reversed(range(90))) + '{ f0; } | a;' * 100):
+                 ''.join('f%d() { ' % n for n in range(90)) + 'a;' * 9000 + ''.join('}; f%d;' % n for n in reversed(range(90))) + '{ f0; } | a;' * 100,
+                 'for ' + 'a' * 200000 + ' in' + ' b' * 200000 + '; do :; done', 'sh /' + 'proc/' * 120000 + 'a/fd/a'):
         for plain in (False, True):
             start = time.process_time()
             with contextlib.suppress(shell.ShellError):

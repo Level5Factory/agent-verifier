@@ -22,7 +22,8 @@ import os
 import sys
 import traceback
 
-from agent_verifier import compose, config, ext, fixtures, output, serve
+from agent_verifier import compose, config, ext, fixtures, output, protocol, serve
+from agent_verifier.check import told
 from agent_verifier.edge import repository
 from agent_verifier.model import LEVELS, level_number
 
@@ -60,7 +61,7 @@ def _parser():
     sub.add_parser('decide', help='answer one event of an agent, given as JSON on standard input')
     stay = sub.add_parser('serve', help='stay running, and answer each line of standard input like decide')
     stay.add_argument('--limit', type=serve.seconds, default=serve.LIMIT, metavar='SECONDS',
-                      help='the time for one event, after which there is no decision (default: %g)' % serve.LIMIT)
+                      help='the time for one event, after which there is no decision (default: %g, at most %d)' % (serve.LIMIT, serve.MOST))
     test = sub.add_parser('test', help='run the fixtures of packs')
     test.add_argument('pack', nargs='*')
     test.add_argument('--damaged', action='store_true', help='try the fixtures damaged as well: a file that cannot be read, a setting that '
@@ -139,10 +140,14 @@ def _decide(home, named):
     """Answer one event. Whatever goes wrong, the answer is still JSON, and says that there is no decision."""
     with os.fdopen(os.dup(1), 'w', encoding='ascii') as out:
         serve.quiet()                                   # until the process ends, the answer has the output for itself
-        data = b''
-        with contextlib.suppress(AttributeError, OSError, ValueError):      # nothing can be read, which is no event either
+        try:
             data = sys.stdin.buffer.read()
-        line, code, why = serve.Judge(home, named).answer(data)
+        except (AttributeError, OSError, ValueError) as e:
+            line, code, why = serve.failed(protocol.EventError('standard input cannot be read: ' + told(e)))
+        except BaseException as e:                      # such as too little memory for the event
+            line, code, why = serve.failed(e)
+        else:
+            line, code, why = serve.Judge(home, named).answer(data)
         print(line, file=out)
     with contextlib.suppress(OSError, ValueError):      # the answer is out, and its code must stand
         sys.stdout.flush()                              # so that what a check printed comes before the reason

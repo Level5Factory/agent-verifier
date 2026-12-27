@@ -5,18 +5,21 @@ keeps it in a worker process, which the packs share with nobody: whatever a chec
 print, it costs at most the answer to its own event. That one then says that there is no decision."""
 import contextlib
 import json
-import math
 import os
 import signal
 import sys
+import threading
 import time
 import traceback
+from importlib.util import source_from_cache
 
 from agent_verifier import compose, config, ext, output, protocol
 from agent_verifier.check import told
 
 LIMIT = 10.0                                            # seconds for one event, the loading of the packs included
+MOST = 86_400                                           # seconds that somebody can choose, a day: systems cannot wait for ever
 SAFE_PATH = 'PYTHONSAFEPATH'
+AGAIN = b''                                             # what a worker says when another one has to answer
 
 
 def _state(path):
@@ -36,8 +39,14 @@ class Watch:
         sys.addaudithook(self._heard)
 
     def _heard(self, what, args):
-        if self.on and what == 'open' and isinstance(args[0], str) and not args[2] & (os.O_WRONLY | os.O_RDWR):
-            self.files.setdefault(os.path.abspath(args[0]), _state(args[0]))
+        if what != 'open' or not isinstance(args[0], str) or args[2] & (os.O_WRONLY | os.O_RDWR):
+            return
+        file = os.path.abspath(args[0]) if self.on else None
+        if args[0].endswith('.pyc'):                    # Python looks there first for each module, also while a check runs
+            with contextlib.suppress(ValueError):       # it is no such file, but one like any other
+                file = source_from_cache(args[0])
+        if file:
+            self.files.setdefault(file, _state(file))
 
     @contextlib.contextmanager
     def loading(self):
@@ -58,7 +67,7 @@ class Watch:
             self.modules = len(sys.modules)
 
     def changed(self):
-        return any(_state(path) != state for path, state in self.files.items())
+        return any(_state(path) != state for path, state in list(self.files.items()))        # a thread of a check may add one
 
 
 class Judge:
@@ -95,17 +104,25 @@ class Judge:
     def answer(self, data):
         """The answer as JSON in ASCII and on one line, so that any reader can take it, the exit code that goes with it, and
         why there is no decision. Whatever goes wrong, there is an answer."""
+        me = os.getpid()
         try:
             record = self.decide(data)
             line = json.dumps(record)
-            code = output.PASSED if record['decision'] is not None else output.CODES.get(record['outcome'], output.NOTHING)
+            result = line, output.PASSED if record['decision'] is not None else output.CODES.get(record['outcome'], output.NOTHING), record['why']
         except BaseException as e:
-            used = isinstance(e, (protocol.EventError, config.ConfigError, ext.PackError, OSError))
-            if not used:                                # a fault of the verifier's own
-                traceback.print_exc()
-            record = protocol.no_answer('unchecked', str(e) if used else 'the verifier failed: ' + told(e))
-            line, code = json.dumps(record), output.MISUSED if used else output.UNCHECKED
-        return line, code, record['why']
+            result = failed(e) if os.getpid() == me else None
+        if os.getpid() != me:                           # a check has split the process in two, and only one may answer
+            os._exit(output.UNCHECKED)
+        return result
+
+
+def failed(e):
+    """The same for an event that this error kept from an answer."""
+    used = isinstance(e, (protocol.EventError, config.ConfigError, ext.PackError, OSError))
+    if not used:                                        # a fault of the verifier's own
+        traceback.print_exc()
+    why = str(e) if used else 'the verifier failed: ' + told(e)
+    return json.dumps(protocol.no_answer('unchecked', why)), output.MISUSED if used else output.UNCHECKED, why
 
 
 def quiet():
@@ -140,23 +157,40 @@ def _work(pipe, home, named, limit, before):
     """The worker. It ends when nobody can ask any more, and when a file that it has loaded is no longer the same."""
     if hasattr(os, 'setsid'):
         os.setsid()                                     # a group of its own, so that what a check starts can be ended with it
+        files = {*range(3, 99)}
+        with contextlib.suppress(OSError):              # where the system lists there what is open
+            files.update(map(int, os.listdir('/dev/fd')))
+        for n in files - {0, 1, 2}:                     # nor may that keep the way to the server open
+            with contextlib.suppress(OSError):
+                os.set_inheritable(n, False)
     signal.signal(signal.SIGINT, signal.SIG_IGN)        # an interruption is for the process that serves
     _restore(before)
     os.dup2(os.open(os.devnull, os.O_RDONLY), 0)        # the events are not for a command that a check starts
     quiet()
     if sys.stdout:                                      # what a check says must not be lost when the process is ended
         sys.stdout.reconfigure(line_buffering=True)
-    judge = Judge(home, named, Watch())
+    judge, here = Judge(home, named, Watch()), os.getcwd()
     with contextlib.suppress(EOFError, OSError):
         while True:
             _bell(0)
             data = pipe.recv_bytes()
             _bell(limit + 1)
             if judge.watch.changed():
+                pipe.send_bytes(AGAIN)
                 return
+            with contextlib.suppress(OSError) if os.path.isabs(home) else contextlib.nullcontext():      # that folder may be gone
+                os.chdir(here)                          # a check may have gone elsewhere
             line, _, _ = judge.answer(data)
             judge.watch.note()
             pipe.send_bytes(line.encode('ascii'))
+
+
+def _hang_up(pipe):
+    """Let go who waits at this pipe. What a check left behind in a group of its own can still hold the other end."""
+    import socket
+    if hasattr(socket, 'AF_UNIX') and hasattr(os, 'killpg'):
+        with contextlib.suppress(OSError), socket.fromfd(pipe.fileno(), socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.shutdown(socket.SHUT_RDWR)
 
 
 class Worker:
@@ -167,6 +201,7 @@ class Worker:
         with there, _safe_path() as before:
             self.process = context.Process(target=_work, args=(there, home, named, limit, before))
             self.process.start()
+        self.talk = None
 
     def ended(self, patience=0.0):
         """Whether it has ended, or does within so many seconds. It keeps its number until `end` has asked for its exit code."""
@@ -174,21 +209,42 @@ class Worker:
         return bool(wait([self.process.sentinel], patience))
 
     def ask(self, data, until):
-        """The answer to an event. EOFError or OSError: the worker has ended."""
-        self.pipe.send_bytes(data)
-        if not self.pipe.poll(max(0, until - time.monotonic())):
+        """The answer to an event. EOFError: the worker has ended."""
+        answers, faults = [], []
+
+        def talk():
+            try:
+                self.pipe.send_bytes(data)
+                answers.append(self.pipe.recv_bytes())
+            except (EOFError, OSError):
+                faults.append(EOFError())
+            except BaseException as e:                  # such as too little memory for the answer
+                faults.append(e)
+        thread = threading.Thread(target=talk, daemon=True)         # because a worker may stop in the middle of either
+        thread.start()
+        self.talk = thread
+        thread.join(max(0, until - time.monotonic()))
+        if thread.is_alive():
             raise TimeoutError
-        return self.pipe.recv_bytes()
+        for fault in faults:
+            raise fault
+        return answers[0]
 
     def end(self, patience=0.0):
         """End it and what its checks have started, and give its exit code. With patience, it may end by itself."""
-        self.pipe.close()
+        if not (self.talk and self.talk.is_alive()):
+            self.pipe.close()
         self.ended(patience)
         if hasattr(os, 'killpg'):
             with contextlib.suppress(OSError):          # it may not have made its group yet
                 os.killpg(self.process.pid, signal.SIGKILL)
         self.process.kill()
         self.process.join()
+        if self.talk and self.talk.is_alive():
+            _hang_up(self.pipe)
+            self.talk.join(1)
+        if not (self.talk and self.talk.is_alive()):    # or its rest could go to whatever gets the number of the pipe next
+            self.pipe.close()
         return self.process.exitcode
 
 
@@ -200,6 +256,10 @@ class Server:
 
     def start(self):
         if self.worker is None:
+            try:
+                os.getcwd()
+            except OSError:                             # the folder that this was started in is gone, and no process starts there
+                os.chdir(self.home)
             self.worker = Worker(self.home, self.named, self.limit)
 
     def end(self, patience=0.0):
@@ -210,17 +270,21 @@ class Server:
         until = time.monotonic() + self.limit
         if self.worker and self.worker.ended():         # while nobody asked it, so not by this event
             self.end()
-        for last in (False, True):                      # a worker ends with 0 to be followed by one that loads what has changed
+        try:
             self.start()
-            try:
-                return self.worker.ask(data, until)
-            except TimeoutError:
-                self.end()
-                raise TimeoutError('no answer within %g seconds' % self.limit) from None
-            except (EOFError, OSError):
-                code = self.end(patience=1)
-                if code or last:
-                    raise ChildProcessError('the process of the checks ended before it answered (exit code %s)' % code) from None
+            while (line := self.worker.ask(data, until)) == AGAIN:
+                left = until - time.monotonic()
+                self.end(patience=max(0, min(1, left / 2)))         # it writes out what its checks have not yet written
+                self.start()                            # one that loads what has changed
+            return line
+        except EOFError:
+            raise ChildProcessError('the process of the checks ended before it answered (exit code %s)' % self.end(patience=1)) from None
+        except TimeoutError:
+            self.end()
+            raise TimeoutError('no answer within %g seconds' % self.limit) from None
+        except BaseException:                           # or its answer would be taken for that to the next event
+            self.end()
+            raise
 
     def answer(self, data):
         """The answer to an event, as a line. There always is one."""
@@ -250,6 +314,6 @@ def serve(server, events, out):
 def seconds(text):
     """A time limit as somebody writes it."""
     value = float(text)
-    if not (math.isfinite(value) and value > 0):
+    if not 0 < value <= MOST:
         raise ValueError(text)
     return value
