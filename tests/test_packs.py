@@ -184,7 +184,7 @@ def test_a_message_in_utf_8_holds_no_term_in_another_encoding(text):
     ('L\xf5ks', 'N\xfc\xfcd l\xe4ks see katki'), ('S\u0131ra', 'P\u0159idej pl\xe1tek s\xfdra'), ('Par\xe1', 'Remplac\xe9 par\xa0: la soupe'),              # one letter in the place of another one
     ('\u0e41\u0e1a\u0e19', 'C\u1ea3m \u01a1n m\u1eb9'), ('\u0e41\u0e1a\u0e01', 'Ch\xe0o b\u1ea1n'), ('\u0e41\u0e1a\u0e19', '\xab\xa0\u1eb9\xa0\xbb'), ('\u0445\u043e\u0434', '\u5ba4'),        # three bytes, which are one letter
     ('\u03bb\u03bf\u03c3', '\ub2e4\uace0 '), ('\u9f8d\u9f8d', '\u0444\u0444'), ('\u7ad9\u5458', '\u0561\u057e\u0531'),
-    ('\u0144\u015e\u015f\u0144\u015e\u015f', '\u4e2d\u4e2d'), ('\u0445\u0431\u0439\u0443\u0411\u043e', '\u5869\u306e'), *(('\u929d\u51cb\u8449', '\u4e2d' * n) for n in (998, 999, 1000))])     # wherever a long text without spaces is cut
+    ('\u0144\u015e\u015f\u0144\u015e\u015f', '\u4e2d\u4e2d'), ('\u0445\u0431\u0439\u0443\u0411\u043e', '\u5869\u306e'), ('\u929d\u51cb\u8449', '\u4e2d' * 99)])
 def test_a_word_in_utf_8_that_has_the_bytes_of_a_term(term, text):
     assert _said(text, [term]) == _said('Add %s, now' % text, [term]) == []
 
@@ -197,10 +197,24 @@ def test_a_term_that_is_utf_8_by_accident_in_another_encoding():
         assert _said(text, terms) == [('terms', 1)], text
     for term in ('\u7ad9\u5458', '\u754e\u90a6\u554a'):              # the same, where no other letter stands beside it, or where nothing has a name in UTF-8
         assert _said('Add %s, now' % _coded(term, 'gbk'), [term]) == [('terms', 1)], term
-    for n in range(998, 1003):                          # wherever a long text without spaces is cut
-        for text in ('\u4e2d' * n + said, said + '\u4e2d' * n, '\u4e2d' * n + said + '\u4e2d' * n):
-            assert _said(text, terms) == [('terms', 1)] and _said(text.replace(said, '\u01b7'), ['\u54c1\u54c1']) == [], n
+    for text in ('\u4e2d' * 9 + said, said + '\u4e2d' * 9):               # so many letters are no accident
+        assert _said(text, terms) == [] and _said(text[1:-1], terms) == _said(text[1:-1].replace(said, ''), terms), text
     assert _said(said, terms, 'file') == _said(said, terms, 'data') == []
+
+
+def test_a_sign_of_one_byte_among_letters_of_utf_8():
+    """Such as the one for times. The letters beside it are good UTF-8 all the same."""
+    text, term = '\u5009\u5dfb\u52fa\u4f2d\u5872\u5ae1\u5ee6\u602f%s2', '\u672c\u884c'
+    for sign in 'x\xd7\xb0\xb7\xa9\xe9\xa0':
+        assert _said(text % sign, [term]) == _said((text % sign)[2:], [term]) == [], sign
+    assert _said('\u03b1\u4e2d\u4e2d', ['\u929d\u51cb\u8449']) == _said('\u4e2d\u2879\u4e2d', ['\u0e42\u0e01\u0e19']) == []              # nor does a letter of another script, or no letter at all, say more
+
+
+def test_a_message_with_very_many_terms_in_another_encoding_takes_no_long_time():
+    start = time.perf_counter()
+    for text in (_coded('\u4fee\u590d\u84dd\u9e6d\u8ba1\u5212\u7684\u9875\u9762\u3002\n' * 9_000, 'gbk'), _coded('\u84dd\u9e6d\u8ba1\u5212 ' * 20_000, 'gbk')):
+        assert _said(text, ['\u84dd\u9e6d\u8ba1\u5212'])[-1] == ('terms', text.count('\n') or 1)
+    assert _said('\u4e2d' * 60_000, ['\u929d\u51cb\u8449']) == [] and time.perf_counter() - start < 3
 
 
 def test_a_term_in_another_encoding_right_beside_other_words():
@@ -211,6 +225,7 @@ def test_a_term_in_another_encoding_right_beside_other_words():
             ('\u041f\u0435\u0442\u0440\u043e\u0432', '\xab\u041f\u0415\u0422\u0420\u041e\u0412\xbb', 'cp1251', 1), ('\u041f\u0435\u0442\u0440\u043e\u0432', '\u041f\u0415\u0422\u0420\u041e\u0412\u20132', 'cp1251', 1),
             ('\u041f\u0435\u0442\u0440\u043e\u0432', '\u041f\u0415\u0422\u0420\u041e\u0412\u0410', 'cp1251', 0), ('\u041f\u0435\u0442\u0440\u043e\u0432', '\u041f\u0415\u0422\u0420\u041e\u0412\u0451', 'cp1251', 0),
             ('\u0421\u043d\u0435\u0433', '\xab\u0421\u041d\u0415\u0413\xbb', 'cp1251', 1),
+            ('\u0e41\u0e01\u0e07', '\u0e41\u0e01\u0e07\u0e08\u0e37\u0e14', 'cp874', 1), ('\u0e41\u0e01\u0e07', '\u0e01\u0e34\u0e19\u0e41\u0e01\u0e07\u0e44\u0e01\u0e48', 'cp874', 1),              # its bytes are a letter of UTF-8, those beside it are not
             ('\u0421\u0438\u043d\u044f\u044f \u0446\u0430\u043f\u043b\u044f', '\u0421\u0438\u043d\u044f\u044f. \u0426\u0430\u043f\u043b\u044f', 'cp1251', 0)):          # the end of a sentence
         assert _said(_coded(text, code), [term]) == [('terms', 1)] * there, text
 
@@ -226,7 +241,7 @@ def test_which_words_are_looked_for_in_another_encoding():
             ('\u0441\u043e\u043b\u044c', '\u0421\u043e\u043b\u044c', 'cp1251', 1), ('\u0421\u043e\u043b\u044c', '\u0421\u041e\u043b\u044c', 'cp1251', 0),            # with a capital, but not in any mix
             ('\u0441\u0438\u043d\u044f\u044f \u0446\u0430\u043f\u043b\u044f', '\u0421\u0438\u043d\u044f\u044f \u0446\u0430\u043f\u043b\u044f', 'cp1251', 1), ('\u0441\u0438\u043d\u044f\u044f \u0446\u0430\u043f\u043b\u044f', '\u0421\u0438\u043d\u044f\u044f \u0426\u0430\u043f\u043b\u044f', 'cp1251', 1),
             ('\u0440\u0438\u0441', '\u0440\u0438\u0441', 'cp866', 1), ('\u0427\u0430', '\u0427\u0430', 'cp866', 0),            # three bytes, and two
-            ('\u0442\u0430\u043a', '\u0442\u0430\u043a', 'cp866', 1),            # three that are one sign in UTF-8, and no letter
+            ('\u0442\u0430\u043a', '\u0442\u0430\u043a', 'cp866', 1), ('\u0441\u0430\u043c\u0430', '\u0441\u0430\u043c\u0430', 'cp866', 1),            # three that are one sign in UTF-8 and no letter, or a letter and one byte more
             ('\xd6le', '\xd6le', 'cp437', 0), ('\xd6len', '\xd6len', 'cp437', 1),                    # the same with plain letters among them
             ('\u0141aba', '\u0141aba', 'cp1250', 0), ('\u0141aba', '\u0141aba', 'cp852', 1), ('\u0141abas', '\u0141abas', 'cp1250', 1)):          # a usual letter alone, and one that no text in UTF-8 has
         assert _said(_coded('Add %s, now' % text, code), [term]) == [('terms', 1)] * there, text
@@ -234,7 +249,7 @@ def test_which_words_are_looked_for_in_another_encoding():
     lists = [pack['read']('a list', ['Cr\xe8me', '\u0421\u043e\u043b\u044c'])]
     assert not [*pack['elsewhere']('Cr\xe8me', lists)]           # as it stands, which another reading finds
     said = _coded('\u0421\u043e\u043b\u044c', 'cp1251')
-    assert [lines for *lines, _ in pack['elsewhere']('%s\nrice, %s, %s\r\n\r%s' % ((said,) * 4), lists)] == [[1, 1], [2, 2], [2, 2], [4, 4]]
+    assert [lines for *lines, _ in pack['elsewhere']('%s\nrice, %s, %s\r\n\r%s' % ((said,) * 4), lists)] == [[1, 1], [2, 2], [4, 4]]                # once for its lines
     lists = [pack['read']('a list', ['\u0421\u0438\u043d\u044f\u044f \u0446\u0430\u043f\u043b\u044f'])]
     assert [lines for *lines, _ in pack['elsewhere'](_coded('Rice\n\u0421\u0438\u043d\u044f\u044f\n\n\u0446\u0430\u043f\u043b\u044f', 'cp1251'), lists)] == [[2, 4]]
 
@@ -905,11 +920,20 @@ def test_a_row_of_the_same_sign_is_no_text_in_a_text(text):
 
 
 @pytest.mark.parametrize(('text', 'found'), [
-    ('https://cook:%s@api.kitchen.dev' % '3000?soupBread', True), ('http://localhost:3000?email=cook@soup.dev', False), ('https://api.kitchen.dev:8443?user=cook@soup.dev', False), ('https://cook:%s@api.kitchen.dev' % '3000soup?Bread', True),
-    *(('postgres://cook:%s@db.kitchen.dev/menu' % x, False) for x in ('passphrase', 'APIKEYHERE', 'my_passwort', 'anonymous')), ('postgres://cook:%s@db.kitchen.dev/menu' % 'adminPassword', True),
+    ('https://cook:%s@api.kitchen.dev' % '3000?soupBread', True), ('http://localhost:3000?email=cook@soup.dev', False), ('https://api.kitchen.dev:8443?user=cook@soup.dev', False), *(('https://cook:%s@api.kitchen.dev' % x, True) for x in ('3000soup?Bread', '3000#Soup=1', '3000?Soup=1', 'S0up@Br3ad?x=4nd')), ('http://[::1]:3000#user=cook@soup.dev', False),
+    *(('postgres://cook:%s@db.kitchen.dev/menu' % x, False) for x in ('passphrase', 'passwordhere', 'APIKEYHERE', 'my_passwort', 'anonymous')), ('postgres://cook:%s@db.kitchen.dev/menu' % 'adminPassword', True),
     ('postgres://cook:postgres@localhost.localdomain/menu', False)])
 def test_what_is_no_password_in_an_address(text, found):
     assert _rules(text) == [('keys', 1)] * found
+
+
+def test_a_password_ends_before_what_an_address_asks_for():
+    text = 'postgres://cook:%s@db.kitchen.dev?application_name=cook@laptop' % PASSED
+    assert _rules(text) == [('keys', 1)] and not _rules(text, samples=[PASSED])
+    pack = ext.find('disclosure', folder('disclosure')).checks.__globals__
+    assert [said for *_, said in pack['keys'](pack['read_as'](text))] == [PASSED]
+    for short in ('%s', 'soup', 'S0up!'):               # which is no password that counts, whatever follows
+        assert not _rules(text.replace(PASSED, short)), short
 
 
 def test_a_long_password_of_usual_words_takes_no_long_time():
@@ -1141,9 +1165,14 @@ def test_a_password_is_found_in_each_kind_of_address(text, found):
 @pytest.mark.parametrize(('text', 'found'), [
     ('AWS_SECRET_ACCESS_KEY=%s', True), ('  - name: AWS_SECRET_ACCESS_KEY\n    value: %s\n', True), ('{"name": "AWS_SECRET_ACCESS_KEY", "value": "%s"}', True), ('variable "aws_secret_access_key" {\n  default = "%s"\n}', True),
     ('variable "aws_secret_access_key" {\n  type        = string\n  description = "for the kitchen"\n  sensitive   = true\n  default     = "%s"\n}', True), ('secret_access_key: str = "%s"', True), ('SecretAccessKey: aws.String("%s"),', True), ('  AwsSecretAccessKey:\n    Type: String\n    Default: %s\n', True),
-    ("process.env.AWS_SECRET_ACCESS_KEY || '%s'", True), ('const secretAccessKey: string = "%s"', True), ('config.setSecretKey("%s");', True), ('  - name: AWS_SECRET_ACCESS_KEY\n    valueFrom: %s\n', False)])
+    ('SecretAccessKey: decode("%s")', True), ("process.env.AWS_SECRET_ACCESS_KEY || '%s'", True), ('const secretAccessKey: string = "%s"', True), ('config.setSecretKey("%s");', True), ('  - name: AWS_SECRET_ACCESS_KEY\n    valueFrom: %s\n', False)])
 def test_a_secret_is_found_where_its_name_is_a_field_of_its_own(text, found):
     assert _rules(text % FORTY) == [('keys', 1)] * found
+
+
+def test_a_hash_that_a_program_makes_a_key_of_is_no_secret():
+    for text in ('secret_key = hashlib.sha1("%s")', "secretKey = fromHex('%s')", 'SECRET_KEY: sha1(%s)'):
+        assert _rules(text % ('0f1e2d3c' * 4 + '4b5a6978')) == [], text
 
 
 @pytest.mark.parametrize('text', ['%s-token.txt', 'revoked %s_secret today', 'fix/revoke-%s-token-now', '%s'])

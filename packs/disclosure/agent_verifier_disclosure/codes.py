@@ -1,10 +1,10 @@
 """A term in a message or a name as another encoding writes it. Git takes each byte of a message that is no UTF-8 for a letter of Latin-1
 and writes that in UTF-8, so nothing says afterwards that it was another encoding. The core reads such a name in the same way."""
-import codecs
 import re
 import unicodedata
-from contextlib import suppress
+from bisect import bisect_left, bisect_right
 from functools import lru_cache
+from operator import itemgetter
 
 # those that write plain letters as ASCII does: first the ones that take two bytes for a sign
 WIDE = 'big5hkscs cp932 cp949 cp950 euc_jis_2004 euc_jp gb18030 johab shift_jis_2004'.split()
@@ -12,11 +12,13 @@ CODES = WIDE + ('cp437 cp720 cp737 cp775 cp850 cp852 cp855 cp856 cp857 cp858 cp8
                 'cp1252 cp1253 cp1254 cp1255 cp1256 cp1257 iso8859_2 iso8859_3 iso8859_4 iso8859_5 iso8859_6 iso8859_7 iso8859_8 iso8859_9 '
                 'iso8859_10 iso8859_11 iso8859_13 iso8859_14 iso8859_15 iso8859_16 koi8_r koi8_t koi8_u kz1048 mac_croatian mac_cyrillic mac_greek '
                 'mac_iceland mac_latin2 mac_roman mac_romanian mac_turkish ptcp154').split()
+# a letter of UTF-8, byte by byte
+LETTER = re.compile('[\xc2-\xdf][\x80-\xbf]|\xe0[\xa0-\xbf][\x80-\xbf]|[\xe1-\xec\xee\xef][\x80-\xbf]{2}|\xed[\x80-\x9f][\x80-\xbf]|'
+                    '\xf0[\x90-\xbf][\x80-\xbf]{2}|[\xf1-\xf3][\x80-\xbf]{3}|\xf4[\x80-\x8f][\x80-\xbf]{2}')
 PAIR = re.compile('[\xc2\xc3][\x80-\xbf]')              # two bytes that are good UTF-8 by accident: git leaves them, and they are one letter
 HIGH = ''.join(map(chr, range(128, 256)))              # the first 64 go on with a letter in UTF-8
 BESIDE = '\xa0\xab\xbb'                 # a space or a quote beside a word in good UTF-8
 EASTERN = re.compile('HIRAGANA|KATAKANA.*|HANGUL|IDEOGRAPHIC')            # they stand side by side in one text
-NEAR = 2_000                            # how many signs around a term say whether all of it is good UTF-8
 SPACES = '\u3000\u30fb\uff0d\u2010\u2013\u2014\u2015\u3001\uff0c\uff0f\uff3f'            # what stands between two words in Chinese or Japanese
 # and in ASCII, but not the end of a sentence
 BETWEEN = r'[\0-\x20"-\-/:<->@\[-`{-\x7f]|[.!?;](?!["\')\]]{0,3}\s)'
@@ -52,20 +54,34 @@ def bytewise(text):
 
 
 def another(text, start, end):
-    """Whether what stands at this place in a text of `bytewise` is a word in good UTF-8, or a part of one."""
-    before, after = text[max(0, start - NEAR):start], text[end:end + NEAR]
-    before, after = before[len(before.rstrip(HIGH)):], after[:len(after) - len(after.lstrip(HIGH))]
-    if len(before) == NEAR:                             # it can be cut within a letter
-        before = before.lstrip(HIGH[:64])
-    for row in (before + text[start:end] + after, before.lstrip(BESIDE) + text[start:end] + after.rstrip(BESIDE)):
-        with suppress(UnicodeDecodeError):
-            said = codecs.getincrementaldecoder('utf-8')().decode(row.encode('latin-1'), len(after) < NEAR)
-            if len(said) == 1:
-                return said.isalpha()
-            # by accident, letters of several scripts stand side by side, or of none
-            scripts = {EASTERN.sub('CJK', unicodedata.name(x, '').split(' ')[0]) for x in said if not x.isascii() and unicodedata.category(x)[0] in 'LMC'}
-            return len(scripts) == 1 and '' not in scripts and (len(row) > end - start or max(said) > '\u07ff')
-    return False
+    """Whether what stands at this place in a text of `bytewise` is good UTF-8, and so no term in another encoding."""
+    spans, held = _rows(text)
+    first, stop = bisect_right(spans, start, key=itemgetter(1)), bisect_left(spans, end, key=itemgetter(0))
+    for n in range(first, stop):
+        if n not in held:
+            rest, letters = LETTER.subn('', text[slice(*spans[n])])
+            held[n] = letters, len(rest) - sum(map(rest.count, BESIDE))
+    letters, lone = (sum(held[n][x] for n in range(first, stop)) for x in (0, 1))
+    if lone * 4 > letters:                              # in UTF-8 hardly a sign beside a letter is one byte, such as the one for times
+        return False
+    if letters > 9:                                     # so many are no accident
+        return True
+    a, b = min(start, spans[first][0]), max(end, spans[stop - 1][1])
+    here = [m for m in LETTER.finditer(text, a, b) if m.start() < end and m.end() > start]
+    if not here or not LETTER.sub('', text[min(start, here[0].start()):max(end, here[-1].end())]).isascii():
+        return False
+    said = ''.join(m[0] for m in here).encode('latin-1').decode()
+    if len(said) == 1:
+        return said.isalpha() or letters > 1
+    # by accident, letters of several scripts stand side by side, or of none
+    scripts = {EASTERN.sub('CJK', unicodedata.name(x, '').split(' ')[0]) for x in said if unicodedata.category(x)[0] in 'LMC'}
+    return len(scripts) == 1 and '' not in scripts and (b - a > end - start or max(said) > '\u07ff')
+
+
+@lru_cache(1)
+def _rows(text):
+    """Where each row of bytes above 127 stands in a text, and a place to keep how many letters it holds in UTF-8, and how many bytes else."""
+    return [m.span() for m in re.finditer('[\x80-\xff]+', text)], {}
 
 
 def _pattern(some, said, code):
