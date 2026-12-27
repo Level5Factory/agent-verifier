@@ -83,7 +83,7 @@ NAMED = re.compile(r'[-\w]*(?:\[|\+?=\()')               # for a command that ta
 HARMLESS_TEXT = re.compile(r'(?!.*\.\.)[\w./@%+-]+', re.S)       # a text that means the same wherever it stands
 KEEPS = {'.', ':', 'break', 'continue', 'eval', 'exec', 'exit', 'export', 'readonly', 'return', 'set', 'shift', 'source', 'times', 'trap', 'unset'}     # after which a variable may stay
 PART = re.compile(r'[!#]?(?:(?:[A-Za-z_]|{0})(?:\w|{0})*|[0-9]+|[@*#?$!-])'.replace('{0}', HOLE.pattern))          # the name in ${...}
-STDIN = re.compile(r'(?:/{1,2}|(?:\.\./)+)(?:dev|proc)(?:$|/(?!(?:null|tty|zero|u?random)$|tcp/|udp/))|(?:.*/)?(?:std(?:in|out|err)|[0-9]+)$|(?:.*/)?fd/')    # where a script is what comes in
+STDIN = re.compile(r'(?:/{1,2}|(?:\.\./)+)(?:dev|proc)(?:$|/(?!(?:null|tty|zero|u?random)$|tcp/|udp/))|(?:.*/)?(?:std(?:in|out|err)|[0-9]+)$|(?:.*/)?fd/', re.S)     # where a script is what comes in
 ITSELF = {'/dev/stdin', '/dev/fd/0'}                    # which say nothing else than a shell without the name of a script
 PARAMETER = re.compile(r'(?:[!#]?[\w%s-%s]+|#?[@*#?$!-])(?:\}|:?[-+=?]|[#%%/,^@[]|:[\w (])' % (chr(HOLES[0]), chr(HOLES[-1])))      # what every shell reads alike after ${
 RESERVED_NAMES = {'!', '{', '}', 'if', 'then', 'elif', 'else', 'fi', 'case', 'esac', 'for', 'while', 'until', 'do', 'done', 'coproc', 'function', 'select'}
@@ -319,9 +319,10 @@ class _Run:
             if len(out) * len(may) > 256:
                 raise _Many
             end = '' if hole in self.loose else '\2'
+            self.again(len(may) * sum(len(x) + m.start() - at for x in out) + len(out) * sum(len(x) + 1 for x in may))
             out = [x + text[at:m.start()] + y + end for x in out for y in may]
-            self.again(sum(map(len, out)))
             at = m.end()
+        self.again((len(out) - 1) * (len(text) - at))
         return [x + text[at:] for x in out]
 
     def full(self, text):
@@ -342,7 +343,9 @@ class _Run:
                 words = self.braces(says[1])
                 if words is None or self.told_gaps(word[:-1] + ''.join(says[2])):
                     raise _Unclear('braces of which the words are not known here')
-                words = [word[:-1] + re.sub('\0([0-9]+)\0', lambda m: says[2][int(m[1])] or '\2', x) for x in words]
+                for n, x in enumerate(words):
+                    words[n] = word[:-1] + re.sub('\0([0-9]+)\0', lambda m: says[2][int(m[1])] or '\2', x)
+                    self.again(len(words[n]))
                 ways = [words, *([[word[:-1] + self.opaque(word[-1])]] if says[3] else ())]        # which not every shell knows
             else:
                 ways = [text.split('\1') for text in self.expand(word)]
@@ -373,7 +376,7 @@ class _Run:
         rest = self.braces(text[at:]) if values else None
         if not values or not rest or len(values) * len(rest) > 1000:
             return None
-        self.again(len(values) * len(rest) * (len(text) - at + start))
+        self.again(len(rest) * (sum(map(len, values)) + len(values) * start) + len(values) * sum(map(len, rest)))
         return [text[:start] + x + y for x in values for y in rest]
 
     def several(self, word):
@@ -436,8 +439,10 @@ class _Run:
         """Whether a script with this name may be what comes in."""
         gaps, bare = self.loose & {*word}, HOLE.sub('', word)
         paths = {posixpath.normpath(text) for text in self.forms(word) if text}
-        if any(re.match('(?:[/.].*)?proc/(?!.*/fd/)|(?:.*/)?(?:environ|cmdline)$', path) for path in paths):
-            raise _Unclear('a script from /proc')
+        for path in paths:
+            at = 0 if path.startswith('proc/') else path.rfind('proc/') if path[:1] in ('/', '.') else -1
+            if at >= 0 and path.find('/fd/', at + 5) < 0 or re.match('(?:.*/)?(?:environ|cmdline)$', path, re.S):
+                raise _Unclear('a script from /proc')
         named = {path for path in paths if STDIN.match(path)}
         self.numbered = self.numbered or bool(named - ITSELF)
         return self.written(word) == '{}' or bool(named) or bool(gaps and (not bare or any(self.written(gap)[0] in '*?[(' for gap in gaps)))
@@ -756,8 +761,9 @@ class _Run:
         said = {m.group() for text in self.sources for m in READS.finditer(text)} if self.unsure else ()     # what a name not known here may be
         if self.by_user and any(map(POSIX.search, (*values, *self.sources, *(w for d in self.drafts for w in d.words)))):
             raise _Unclear('POSIXLY_CORRECT: how another program reads its options is not known here')
+        begins = {name: HOLE.split(name)[0] for name in self.unsure}
         for name, value in found:
-            unknown, texts, begin = name in self.unsure, self.told_to(value), HOLE.split(name)[0]
+            unknown, texts, begin = name in self.unsure, self.told_to(value), begins.get(name)
             if value is None and not unknown:
                 continue
             self.again(sum(map(len, texts)))
@@ -947,11 +953,6 @@ class _Reader:
             feed.places += out
         out += self.leaves
         self.feed, self.gives, self.leaves, self.stdin = before
-
-    @cached_property
-    def patterns(self):
-        """Whether the text says anywhere that patterns such as !(a) are on."""
-        return self.run.extglob or self.first >= 0
 
     @cached_property
     def first(self):
@@ -2026,6 +2027,7 @@ def _started(words, run):
     """What a command starts by its own words: the words and the variables of each command, or a script and None."""
     found, known = [], set()
     if words and run.told_gaps(words[0]):               # as in ${SUDO:-sudo} a, and in ${DRY:+echo} a
+        run.again(len(words) * len(run.may(words[0])))
         ways = [[*way, *words[1:]] for way in run.may(words[0])]
         found += ([(way, [])] for way in ways if way and not re.match('-|[^=(]*[=(]', way[0]) and run.written(way[0]) != run.written(words[0]))
     for these in (*found, *_each(lambda way, run: [*_starts(way, run)], words, run)):

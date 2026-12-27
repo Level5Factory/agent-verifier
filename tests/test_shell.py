@@ -208,6 +208,8 @@ def test_what_a_command_starts(line, found):
     ("a ${b:1:'c[$(d)]'}", 'not every shell reads in the same way'),
     ('xargs -I $X a b', 'where xargs puts its input is only known when it runs'), ('a \\\n b "c\\\n\n', 'line 4: a " has no end'),
     ('a | ' * 1500 + 'b', 'too many commands that hand something on'), ('bash' + ' <<< a' * 20000, 'too much to read'),
+    # These would fill the memory first if they were counted only once they are written out.
+    ('a' * 100000 + '{1..1000}', 'too much to read'), ('{' + 'b' * 100000 + ',c}{1..500}', 'too much to read'), ('${a:-b}' * 8 + ' c' * 10000, 'too much to read'),
     ('[[ a', 'the end is not expected'), ('[[ a =~ (b ]]', 'a bracket or a quote has no end'), ('[[ a =~ \t#b ]]\n x ]]', 'a # that not every shell reads'),
     ('[[ a =~ (<(b)) ]]', 'brackets in a pattern that not every shell reads'), ('[[ !(a # b) ]]', 'brackets in a pattern that not every shell reads'),
     ("[[ 1 -eq 2*('a[$(b)]') ]]", '[[ may run'), ('[[ 1 -eq 2*(a\\\n[\\$(b)]) ]]', '[[ may run'),
@@ -564,7 +566,8 @@ def test_a_long_line_does_not_take_long(monkeypatch):
                  'trap x EXIT; f(){ :;}; f <<<a;' + 'f(){ :;};' * 30000 + 'sh;' * 30000, ''.join('export $a%d=$b%d;' % (n, n) for n in range(20000)),
                  '{ ' + 'sh;' * 9000 + '}' + '>f' * 100000, 'sh <<<a; { ' + 'read x;' * 9000 + '}' + '>f' * 100000, '{ ' + 'read x;' * 9000 + '}' + ''.join('<<<a%d ' % n for n in range(30000)),
                  ": '$(b)' $a; x='" + 'a' * 100000 + "'; PS4=\"" + '$x' * 50000 + '"', 'read x;' * 9000 + 'IFS=$x ' * 50000,
-                 ''.join('f%d() { ' % n for n in range(90)) + 'a;' * 9000 + ''.join('}; f%d;' % n for n in reversed(range(90))) + '{ f0; } | a;' * 100):
+                 ''.join('f%d() { ' % n for n in range(90)) + 'a;' * 9000 + ''.join('}; f%d;' % n for n in reversed(range(90))) + '{ f0; } | a;' * 100,
+                 'for ' + 'a' * 100000 + ' in' + ' b' * 100000 + '; do :; done', 'sh /' + 'proc/' * 40000 + 'a/fd/a'):
         for plain in (False, True):
             start = time.process_time()
             with contextlib.suppress(shell.ShellError):
