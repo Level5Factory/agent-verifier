@@ -119,6 +119,25 @@ def test_a_file_that_is_deleted_or_exempt_does_not_have_to_be_there(fine):
     assert out.problems == [] and len(out.hints) == 1
 
 
+@pytest.mark.parametrize('fine, problems', [
+    (change(('list.md', 'leeks')), ['lists']),                  # no menu in it
+    (change(('menu.md', 'hot')), ['menus']),                    # no list
+    (change(('list.md', 'leeks'), ('menu.md', 'hot'), ('plan.txt', '')), ['menus', 'lists'])])
+def test_a_setting_is_judged_by_a_fixture_that_has_such_a_file(fine, problems):
+    def look(s, i):
+        return cold(s['menus'], i) + cold(s['lists'], i)
+    out = asked(damage.misnamed, kitchen(look, {'menus': ['menu.md'], 'lists': ['list.md']}, (True, change(('menu.md', 'cold'), ('list.md', 'cold'))), (False, fine)))
+    assert [x.split()[6] for x in out.problems] == problems and len(out.problems + out.hints) == 2
+
+
+def test_a_file_is_judged_among_all_the_others():
+    """This check needs three files, whichever of them has a new text."""
+    def look(s, i):
+        return cold(s['files'], i) if len({p.name for p in i.parts}) == 3 else []
+    three = [change(('a.md', 'leeks'), ('menu.md', x), ('z.md', 'rye')) for x in ('cold', 'hot')]
+    assert len(asked(damage.misnamed, kitchen(look, {'files': ['menu.md']}, (True, three[0]), (False, three[1]))).problems) == 1
+
+
 def test_a_fixture_of_another_check_says_nothing_of_this_one():
     def checks(s):
         return [Check('kitchen.' + x, lambda i: [Finding('kitchen.dish', p.name, 'keep it out') for p in i.parts if matches(p.name, s['banned'])], CHANGE) for x in ('dish', 'table')]

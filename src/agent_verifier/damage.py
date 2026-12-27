@@ -113,11 +113,8 @@ def _names_one(pack, f, key, names):
 
 def _looks_there(pack, f, key):
     """Whether the check looks into the files that the setting names: in a fixture that passes, such a file is there, and the
-    check finds something in it once it has the text that it finds something in here."""
-    check = _made(pack, f.settings, f.check)
-    i = with_needs(f.input, check.needs)
-    found = {x.where for x in compile_plan(check)(i).findings}
-    bad = [p for p in i.parts if p.kind == 'file' and p.name in found]
+    check finds something in it once it has the text of a file from this one."""
+    bad = [p for p in (*f.input.parts, *f.input.still) if p.kind == 'file']
     for g in pack.fixtures:
         check = _made(pack, g.settings, g.check) if g.check == f.check and not g.finds else None
         if check is None:
