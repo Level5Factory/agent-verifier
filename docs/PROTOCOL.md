@@ -169,7 +169,7 @@ def recipients(i):
 
 ### What a shell command runs
 
-One line for a shell can run many commands, and a check that searches its text misses most of them. `agent_verifier.shell.commands` finds each one, and runs nothing. It came with the interface `(1, 4)`.
+One line for a shell can run many commands, and a check that searches its text misses most of them. `agent_verifier.shell.commands` finds each one, and runs nothing. It came with the interface `(1, 5)`.
 
 ```python
 from agent_verifier import shell

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:9d829794e4321b8f4ac0e4b9e0ad1b6b990a5fbd2e9fed4e505a75e9790e0370",
+  "pageVersion": "sha256:ce69c85b1fb62b4b44b55b09e462c983850043e808da0f26d3afda59d92b0020",
   "claims": [
     {
       "id": "claim_82b04b978106493586e5ce6c5e7dfa19",
@@ -34,21 +34,21 @@
     },
     {
       "id": "claim_20c259b3183f4cdea475679cc724c88f",
-      "statement": "Under `checks`, the workflow tells the shared one which jobs cover the six kinds build, types, tests, lint, secrets and security, and names the job roadmap too. It does not name docs there.",
+      "statement": "Under `checks`, the workflow tells the shared one which jobs cover the six kinds build, types, tests, lint, secrets and security, and names the job roadmap and the code scan too. It does not name docs there.",
       "evidence": [
         {
-          "resource": "repo://.github/workflows/review-and-merge.yml#L20-L29",
-          "version": "repo-lines-v1:sha256:8a716be1652c4cf84e75f79f46c2701934eb549814647b49d540eed0e69b5784:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkYjQwM2M4NjNkZGJiY2IwNzBlNTIwNjVhOGI1ZmJkOWQ0OTkwNzg1Y2VmMjk0YzNjNzMwOWNjNTYwNzFkYjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNjODhmZjc4ODc0ODJiZTkxYTIxZGJjMmI0MzI0N2E5OWUwM2I3MWEwMjUxY2Y0ZTcwMTNlOGNmNGFhOWE5Y2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcwYTFlMmJlMTI3YmU0ZDZhNzU3YmYxZDQzNjQ1MDU5YmVkODdkNzk1ZGViODZiMmU2MDBmYjc3YWY0YTM0MmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNmNDY5MGFlZTUyNjRhYzAxZDQ4NGE1ZmYzZWNlZWIwNTg3YmQxOGM4ZTUxM2I5NzQyYjVjY2MwNTQyMjdmNTgifQ"
+          "resource": "repo://.github/workflows/review-and-merge.yml#L20-L30",
+          "version": "repo-lines-v1:sha256:11af7b35a63b02c246752b7fd5fdd9a53adc1dae47b5eea751c41706a133838a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkYjQwM2M4NjNkZGJiY2IwNzBlNTIwNjVhOGI1ZmJkOWQ0OTkwNzg1Y2VmMjk0YzNjNzMwOWNjNTYwNzFkYjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZiMTI4YzZlN2IyNTk4NTc0YWQwODY3OWY2MTVkZmRmMzRkODVhZGMwN2M5M2VjZDM2OGM5ZDRjYTUzNjRmMTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcwYTFlMmJlMTI3YmU0ZDZhNzU3YmYxZDQzNjQ1MDU5YmVkODdkNzk1ZGViODZiMmU2MDBmYjc3YWY0YTM0MmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNmNDY5MGFlZTUyNjRhYzAxZDQ4NGE1ZmYzZWNlZWIwNTg3YmQxOGM4ZTUxM2I5NzQyYjVjY2MwNTQyMjdmNTgifQ"
         }
       ]
     },
     {
       "id": "claim_e39db5380d1a48b8bec9f877591eb1a7",
-      "statement": "The review and merge workflow calls the organization's shared one, and passes it the secrets CLAUDE_CODE_OAUTH_TOKEN and ANTHROPIC_API_KEY.",
+      "statement": "The review and merge workflow calls the organization's shared one, and passes it the secrets CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY and PRIVATE_TERMS.",
       "evidence": [
         {
-          "resource": "repo://.github/workflows/review-and-merge.yml#L20-L32",
-          "version": "repo-lines-v1:sha256:64eaf9a630877cdf74821f0f5098f3cfbdeb20e328f1745c03585e25e2c4e53a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkYjQwM2M4NjNkZGJiY2IwNzBlNTIwNjVhOGI1ZmJkOWQ0OTkwNzg1Y2VmMjk0YzNjNzMwOWNjNTYwNzFkYjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwZjdmNmY3MWRiZjk3ZDkzZjc3NDM0NmUxZWY2MmM1ZjUzMGRhOTA2YjMzZmE5NzIwNDU0MWM5MjhiZDc0MGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcwYTFlMmJlMTI3YmU0ZDZhNzU3YmYxZDQzNjQ1MDU5YmVkODdkNzk1ZGViODZiMmU2MDBmYjc3YWY0YTM0MmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://.github/workflows/review-and-merge.yml#L20-L34",
+          "version": "repo-lines-v1:sha256:aa04cdc83f4c91754026fabcae074ef82b2d8d68187828736bb78a521ab5d615:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkYjQwM2M4NjNkZGJiY2IwNzBlNTIwNjVhOGI1ZmJkOWQ0OTkwNzg1Y2VmMjk0YzNjNzMwOWNjNTYwNzFkYjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIwOGJjMDljNWVlODkzZTU5MzQwZGY5NmI2NTcxZmQ0Nzg3ZjJjNzY1YTMwNWFjZTZmOWIzMTJjODNjMWYxNDUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcwYTFlMmJlMTI3YmU0ZDZhNzU3YmYxZDQzNjQ1MDU5YmVkODdkNzk1ZGViODZiMmU2MDBmYjc3YWY0YTM0MmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
     },
@@ -64,17 +64,31 @@
     },
     {
       "id": "claim_b57d0bdc443e43da99430813fa877bd0",
-      "statement": "The secret PRIVATE_TERMS holds words for which each review is searched before it is posted.",
+      "statement": "The secret PRIVATE_TERMS holds words for which each review, and each issue that the reading workflow writes, is searched before it is posted.",
       "evidence": [
         {
-          "resource": "repo://.github/workflows/review-and-merge.yml#L33-L33",
+          "resource": "repo://.github/workflows/reading.yml#L14-L16",
+          "version": "repo-lines-v1:sha256:0261180f91d62310da0fd4b0f014112274f4a483ad9141c7427c2ba6fd4b8dca:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGIzZDRiNjU3NWUwMTgwMGY4MDJhZmJmMDA1YTRkNDE1N2Q0OTU0NTZiNWI1ZmFkNTAzM2JiODBiZDFkOGM4YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNGRiOTVhMDVmZDIzNjdjNWVjNTBjNTNiMDcwOTE2YTcxNGVjODFmOWQzYzVkMGU5YTM4ZGY4MmFmMmE0ZjMyNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjdkODRlMmIyODBmMjZkMjAyNjg0NjU3ZmMyMDBiZDZjMmYyN2MwY2YzYWVkNmVmNDRmODM4NmEwNmJkZTFkMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://.github/workflows/review-and-merge.yml#L34-L34",
           "version": "repo-lines-v1:sha256:b08bc09c5ee893e59340df96b6571fd4787f2c765a305ace6f9b312c83c1f145:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjA4YmMwOWM1ZWU4OTNlNTkzNDBkZjk2YjY1NzFmZDQ3ODdmMmM3NjVhMzA1YWNlNmY5YjMxMmM4M2MxZjE0NSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjA4YmMwOWM1ZWU4OTNlNTkzNDBkZjk2YjY1NzFmZDQ3ODdmMmM3NjVhMzA1YWNlNmY5YjMxMmM4M2MxZjE0NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2Y0NjkwYWVlNTI2NGFjMDFkNDg0YTVmZjNlY2VlYjA1ODdiZDE4YzhlNTEzYjk3NDJiNWNjYzA1NDIyN2Y1OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_3d81c890c035476e8c3a40920b491f4d",
+      "statement": "The code scanning workflow calls the organization's shared scan on pull requests, on pushes to main and once a week.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/code-scanning.yml#L1-L13",
+          "version": "repo-lines-v1:sha256:e7460589480c99668d4149d2e1eab6ab1ce7e29d9cb010f411e95e67d1dc54af:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjExYTZmYWQ0NzVhNDA3NTMwNDM5NzE0MDBlY2UwZGQxNmJjZDM4NTdiZTg0YTlkMTA3MmYyZmRiNmI5NWY3MGYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFkMmEzYjc0Yjc2NzZmNzk1MWJkZmUyYWUwMWU0MTA1OWFlZjAzNWM3ZjZhNTg0ODMxZjFiMWI3OTlhM2Y5MDQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-27T11:09:26.836Z"
+    "at": "2026-12-27T12:27:31.253Z"
   }
 }

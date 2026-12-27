@@ -209,13 +209,15 @@ For an input, the planner takes the rules of its kinds and, for each, the probab
 | `each(part, a)` | `a` runs on each part: a changed file, a commit message, a text to be sent, a value of a tool call; planned: an item of a message, a dependency |
 | `first(a, b, ...)` | the first in which a check runs is the only one that does (a fallback) |
 | `at(level, a)` | `a` with its findings raised or lowered to a level (shadow, warn, ask, enforce) |
+| `new(a)` | `a` without what its checks would also have said before the change, as far as a finding says which line and text it is about |
 
 - **Suites from configuration.** A repository declares its suites in `verifier.toml`, one per event, from named packs and its own checks. Its own are a pack too, a module with the same interface, found by the path that `verifier.toml` gives. For example: `[suite.pre-merge] all = ["licences", "secrets", "plans"]`.
 - **The laws.** Each is a property test over generated checks and inputs:
   - `all` is associative and commutative, with the empty check as its unit; findings are compared in a fixed order;
   - `gate` and `first` are associative;
   - `when(p, when(q, a))` equals `when(p and q, a)`;
-  - `each` and `when` distribute over `all`.
+  - `each` and `when` distribute over `all`;
+  - `new` stands at each check by itself: `new(gate(a, b))` equals `gate(new(a), new(b))`, and so for every other combinator.
 
   The laws make a suite's meaning independent of how it was grouped, so suites can be split, merged and run in parallel safely.
 - **Across the port.** The Mojo port keeps the interface, so a suite may hold ported checks and Python ones.

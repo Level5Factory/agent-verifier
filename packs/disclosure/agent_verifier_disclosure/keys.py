@@ -8,6 +8,7 @@ PRIVATE, PASSWORD = 'a private key', 'an address with a password'
 # two lines of a key, also as a program, a quote or a patch has them, and the names that some languages have for the end of a line
 BETWEEN = r'\\{1,16}+(?:[nr]|(?=\s))|[\s"\'`+,;|>*#./&_-]|[bBuU](?=["\'])|(?:vb(?:CrLf|Lf|Cr|NewLine)|PHP_EOL|Environment\.NewLine|os\.EOL)(?![A-Za-z0-9+/])'
 ALONE = '(?<![A-Za-z0-9])'              # before a key whose start can also be the end of a word, such as `task-`
+FIRST = '(?<![A-Za-z0-9])(?<![A-Za-z0-9][_-])'     # before one that starts with a word, so not in `cache_key_`
 OVER = '(?![_-]{0,3}[A-Za-z0-9])'       # behind one of a known length that can hold `-` and `_` itself
 # what it is, the signs of which each one holds one, and its pattern, whose first group is the part that is secret. `\b` is the end of a
 # key: a `_` or a letter of another script can follow. What comes before it does not count, as in an address that ends in `bot` there
@@ -15,17 +16,21 @@ ROWS = [(what, signs.split(), re.compile(pattern.replace(r'\b', '(?![A-Za-z0-9])
     (PRIVATE, 'PRIVATE', r'-{4,5} ?BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)? ?-{4,5}(?:%s)*(?:(?:Proc-Type|DEK-Info|Version|Comment|Subject|Hash|Charset|MessageID): '
                                  r'(?:(?!-----)[\s\S]){0,600}?(?:%s))?([A-Za-z0-9+/]{20,})' % (BETWEEN, BETWEEN.replace(',', ''))),        # a comma leads to no key
     (PRIVATE, 'Private-Lines:', r'Private-Lines: \d+(?:%s)*([A-Za-z0-9+/]{20,})' % BETWEEN),
-    ('an age key', 'AGE-SECRET-KEY-1', r'AGE-SECRET-KEY-1([0-9A-Z]{58})\b'),
-    ('an AWS key', 'AKIA ASIA', r'A[KS]IA[A-Z2-7]{16}\b'),
+    ('an age key', 'AGE-SECRET-KEY-', r'AGE-SECRET-KEY-(?:PQ-)?1([0-9A-Z]{58,})\b'),
+    ('a JSON Web Key', '"kty \'kty', r'''["'][dk]\\?["']\s{0,9}:\s{0,9}\\?["']([\w-]{22,})\\?["']'''),
+    ('an AWS key', 'AKIA ASIA ABIA ACCA', r'A(?:KI|SI|BI|CC)A[A-Z2-7]{16}\b'),
+    ('an AWS key', 'ABSK', ALONE + r'ABSK[A-Za-z0-9+/]{100,}'),
     ('an AWS secret', 'SECRET ecret', r'(?i:secret[_ -]?(?:access[_ -]?)?key)(?![A-Za-z0-9/+])[\\"\'\])]{0,4}'
                                   r'(?:[\s,:{]{0,40}(?:\w{1,20}\s{0,9}[:=][^\n]{1,200}\n\s{0,40}){0,4}[\\"\']{0,2}(?i:value|default|string|str)[\\"\']{0,2})?\s{0,9}[=:,>?(|-]{0,3}\s{0,9}[\\"\'`]{0,2}([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])'),
     ('an Azure key', 'AccountKey= SharedAccessKey=', r'AccessKey=([A-Za-z0-9+/]{43}=)|AccountKey=([A-Za-z0-9+/]{86}==)'),
+    ('an Azure secret', 'Q~', r'[\w.~-]{3}\dQ~[\w.~-]{31,34}(?![_~-]{0,3}[A-Za-z0-9])'),
     ('a Google key', 'AIza', r'AIza[\w-]{35}' + OVER),
     ('a Google secret', 'GOCSPX-', r'GOCSPX-[\w-]{28}' + OVER),
     ('a Google token', 'ya29.', r'ya29\.(?:[\w-]+\.){0,3}[\w-]{30,}'),
     ('a GitHub token', 'ghp_ gho_ ghu_ ghs_ ghr_', r'gh[pousr]_[A-Za-z0-9]{36,}\b|ghs_[\w-]{20,400}\.[\w-]{20,4000}\.[\w-]{20,}'),
-    ('a GitHub token', 'github_pat_', r'github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59}\b'),
-    ('a GitLab token', 'glpat- gldt- glrt- glcbt- glptt- glft- glsoat-', r'gl(?:pat|dt|rt|cbt|ptt|ft|soat)-[\w-]{20,}'),
+    ('a GitHub token', 'github_pat_', r'github_pat_\w{60,}'),
+    ('a GitLab token', 'glpat- gldt- glrt- glcbt- glptt- glft- glsoat- gloas- glimt- glagent- glffct- glrtr- GR1348941',
+     r'(?:gl(?:pat|dt|rt|cbt|ptt|ft|soat|oas|imt|agent|ffct|rtr)-|GR1348941)[\w-]{20,}'),
     ('a Slack token', 'xoxa xoxb xoxe xoxo xoxp xoxr xoxs', r'xox[abeoprs](?:\.xox[bp])?-[\w-]{20,}'),
     ('a Slack token', 'xapp-', r'xapp-\d-[\w-]{20,}'),
     ('a Slack address to post to', 'hooks.slack.com', r'hooks\.slack\.com/(?:services|workflows|triggers)/[\w/]{40,}'),
@@ -34,7 +39,16 @@ ROWS = [(what, signs.split(), re.compile(pattern.replace(r'\b', '(?![A-Za-z0-9])
     ('an Anthropic key', 'sk-ant-', ALONE + r'sk-ant-[\w-]{20,}'),
     ('an OpenAI key', 'T3BlbkFJ', r'sk-[\w-]{16,120}?T3BlbkFJ[\w-]{16,}'),
     ('an OpenAI key', 'sk-proj- sk-svcacct- sk-admin-', ALONE + r'sk-(?:proj|svcacct|admin)-[\w-]{40,}'),
-    ('a Hugging Face token', 'hf_', r'hf_[A-Za-z0-9]{34}\b'),
+    ('an OpenAI key', 'sk-', ALONE + r'sk-[A-Za-z0-9]{40,}+' + OVER),
+    ('an OpenRouter key', 'sk-or-', ALONE + r'sk-or-v\d-[0-9a-f]{40,}'),
+    ('an xAI key', 'xai-', r'xai-[A-Za-z0-9]{60,}'),
+    ('a Groq key', 'gsk_', r'gsk_[A-Za-z0-9]{40,}'),
+    ('a Perplexity key', 'pplx-', r'pplx-[A-Za-z0-9]{40,}'),
+    ('a Cursor key', 'key_', FIRST + r'key_[0-9a-f]{64}\b'),
+    ('a Replicate token', 'r8_', ALONE + r'r8_[A-Za-z0-9]{37}\b'),
+    ('a LangSmith key', 'lsv2_', r'lsv2_(?:pt|sk)_[0-9a-f]{32}_[0-9a-f]{10}\b'),
+    ('a Tavily key', 'tvly-', r'tvly-[\w-]{32,}'),
+    ('a Hugging Face token', 'hf_', r'hf_(?:[A-Za-z0-9]{34}\b|oauth_[\w.-]{40,})'),
     ('a Stripe key', 'k_live_', r'[rs]k_live_[A-Za-z0-9]{16,}'),
     ('a Stripe secret', 'whsec_', r'whsec_[A-Za-z0-9+/]{32,}'),
     ('a Shopify token', 'shpat_ shpca_ shppa_ shpss_', r'shp(?:at|ca|pa|ss)_[0-9a-fA-F]{32}\b'),
@@ -44,14 +58,34 @@ ROWS = [(what, signs.split(), re.compile(pattern.replace(r'\b', '(?![A-Za-z0-9])
     ('a Docker token', 'dckr_', r'dckr_[a-z]{3}_[\w-]{27,}'),
     ('a DigitalOcean token', 'dop_v1_ doo_v1_ dor_v1_', r'do[opr]_v1_[0-9a-f]{64}\b'),
     ('a SendGrid key', 'SG.', ALONE + r'SG\.[\w-]{16,32}\.[\w-]{16,64}(?![\w-])'),
+    ('a Mailgun key', 'key-', FIRST + r'key-[0-9a-f]{32}\b'),
+    ('a Mailchimp key', '-us', ALONE + r'[0-9a-f]{32}-us\d{1,2}\b'),
+    ('a Brevo key', 'xkeysib- xsmtpsib-', r'x(?:key|smtp)sib-[0-9a-f]{64}-\w{16}\b'),
     ('a Twilio key', 'SK', ALONE + r'SK[0-9a-f]{32}\b'),
     ('a Databricks token', 'dapi', r'dapi[0-9a-f]{32}\b'),
-    ('a Vault token', 'hvs.', r'hvs\.[\w-]{24,}'),
+    ('a Vault token', 'hvs. hvb. hvr.', r'hv[sbr]\.[\w-]{24,}'),
+    ('a Doppler token', 'dp.', ALONE + r'dp\.(?:pt|st|ct|sa|scim|audit)\.(?:[\w-]{1,60}\.)?[A-Za-z0-9]{40,}'),
+    ('a 1Password token', 'ops_eyJ', r'ops_eyJ[\w+/=-]{100,}'),
+    ('a Tailscale key', 'tskey-', r'tskey-[a-z]{2,20}-[\w-]{20,}'),
+    ('a Pulumi token', 'pul-', r'pul-[0-9a-f]{40}\b'),
+    ('a Supabase key', 'sbp_ sb_secret_', r'sbp_[0-9a-f]{40}\b|sb_secret_([\w-]{30,})'),
+    ('a PlanetScale password', 'pscale_', r'pscale_(?:tkn|pw|oauth)_[\w=.-]{32,}'),
+    ('an Airtable token', 'pat', r'pat[A-Za-z0-9]{14}\.[0-9a-f]{64}\b'),
+    ('a Fly.io token', 'fm1 fm2_ fo1_', r'fo1_[\w-]{43}\b|fm(?:1[ar]|2)_[A-Za-z0-9+/]{100,}'),
+    ('a crates.io token', 'cio', ALONE + r'cio[A-Za-z0-9]{32}\b'),
+    ('a NuGet key', 'oy2', ALONE + r'oy2[a-z0-9]{43}\b'),
     ('a Terraform token', '.atlasv1.', r'\.atlasv1\.[\w-]{60,}'),
-    ('an Atlassian token', 'ATATT3', r'ATATT3[\w=-]{60,}'),
-    ('a Grafana token', 'glsa_', r'glsa_[A-Za-z0-9]{32}_[0-9a-f]{8}\b'),
+    ('an Atlassian token', 'ATATT3 ATCTT3', r'AT(?:ATT3|CTT3)[\w=-]{60,}'),
+    ('an Atlassian token', 'ATBB', ALONE + r'ATBB[\w=-]{28,}'),
+    ('a Grafana token', 'glsa_ glc_', r'glsa_[A-Za-z0-9]{32}_[0-9a-fA-F]{8}\b|glc_[A-Za-z0-9+/]{32,}'),
+    ('a Sentry token', 'sntry', r'sntry[usai]_[\w+/=-]{40,}'),
+    ('a New Relic key', 'NRAK-', r'NRAK-[A-Z0-9]{27}\b'),
+    ('a Postman key', 'PMAK-', r'PMAK-[0-9a-f]{24}-[0-9a-f]{34}\b'),
+    ('a Figma token', 'figd_', r'figd_[\w-]{38,}'),
+    ('a Linear key', 'lin_', r'lin_(?:api|oauth)_[A-Za-z0-9]{32,}'),
+    ('a Notion token', 'ntn_', r'ntn_[A-Za-z0-9]{40,}'),
     ('a signed token', 'eyJ', r'eyJ(?<![A-Za-z0-9]eyJ)(?:(?<![\w-][_-]eyJ)|(?<=!--eyJ))[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{20,}'),
-    (PASSWORD, '://', r'://[^\s/:"\'<>]{0,200}:((?!\$)[^\s/:"\'<>{}()\\]{8,4000})@(?!sha\d{3}:)[\w\[/${<%"\'#\\\x80-\U0010ffff]'),
+    (PASSWORD, '://', r'://[^\s/:"\'<>]{0,200}:((?!\$|%\w+%@)[^\s/:"\'<>{}()\\]{8,4000})@(?!sha\d{3}:)[\w\[/${<%"\'#\\\x80-\U0010ffff]'),
 )]
 END = re.compile('-{4,5}|Private-')      # of a private key, or the start of the next one
 ROW = re.compile('[A-Za-z0-9+/]{16,}={0,2}')                # a line of it, and all of them where no end is written
@@ -78,10 +112,12 @@ def keys(read, samples=()):
         text = t.text if t.data else t.one
         for what, signs, pattern in ROWS:
             if any(sign in text for sign in signs):
-                for first, last, m in t.places(text, (m for m in pattern.finditer(text) if _real(what, m, samples)), _end if what == PRIVATE else re.Match.end):
+                for first, last, m in t.places(text, (m for m in pattern.finditer(text) if _real(what, m)), _end if what == PRIVATE else re.Match.end):
                     group = m.lastindex or 0
                     secret = m.group(group)
-                    if first < last:
+                    if _sampled(what, m, samples):      # and the next line can stand right behind it too
+                        alone[what, first].update([secret] * (what != PRIVATE))        # but many private keys begin with the same one
+                    elif first < last:
                         wide.setdefault((last - first, what, first, last, secret), t.said(m, group))
                     elif secret not in alone[what, first]:
                         alone[what, first].add(secret)
@@ -112,12 +148,16 @@ def _bare(text):
     return re.sub(r'\\+[nr]|[^A-Za-z0-9/=]', '', text)
 
 
-def _real(what, m, samples):
+def _sampled(what, m, samples):
+    if what == PRIVATE:
+        return any(_bare(m.string[m.start(1):_end(m)]) in _bare(x) for x in samples)
+    return any(m.group(m.lastindex or 0) in x for x in samples)
+
+
+def _real(what, m):
     said = m.group(m.lastindex or 0)
     if what == PRIVATE:
-        return not samples or not any(_bare(m.string[m.start(1):_end(m)]) in _bare(x) for x in samples)
-    if any(said in x for x in samples):
-        return False
+        return True
     if what == PASSWORD:
         first, _, rest = said.partition('@')
         some = WORDS.fullmatch((first if MAIL.fullmatch(rest) else said).strip('[]%*_'))
@@ -125,7 +165,7 @@ def _real(what, m, samples):
             return False
         return len(set(said)) > 5 and sum(bool(re.search(x, said)) for x in ('[a-z]', '[A-Z]', '[0-9]', r'[^\w-]')) > 1
     for more in islice(MORE.finditer(m.group()), 4):        # each try reads all before it
-        if m.re.fullmatch(m.group()[:more.start()]):
-            said = m.group()[:more.start()]
+        if short := m.re.fullmatch(m.group()[:more.start()]):
+            said = short.group(short.lastindex or 0)
             break
     return not SAMPLE.search(said) and len(set(said)) > 9

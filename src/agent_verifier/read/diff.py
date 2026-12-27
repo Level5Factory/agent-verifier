@@ -70,6 +70,7 @@ def _lines(text):
 
 PREFIXES = (('a/', 'b/'), ('b/', 'a/'), ('i/', 'w/'), ('c/', 'w/'), ('c/', 'i/'), ('o/', 'w/'), ('w/', 'i/'), ('i/', 'o/'))
 EPOCH = re.compile(r'\t(1970-01-01|1969-12-31)[ T]')     # the time `diff -N` writes for a file that is not there
+PATCH_FROM = re.compile(r'From [0-9a-f]{40} Mon Sep 17 00:00:00 2001$')   # the first line of each `git format-patch` patch
 ONE_SIDE = re.compile(r'(File .+ is a .+ while file .+ is a .+|Symbolic links .+ and .+ differ|Common subdirectories: .+ and .+)$')
 
 
@@ -108,6 +109,7 @@ class _File:
         self.copy = False                  # made by `copy from`: its old name is a file that still stands
         self.gone = [False, False]         # `diff -N`'s time of 1970 on the old or the new name: no file there, if its
         self.seen = [False, False]         # hunks show no line on that side
+        self.modes = [None, None]          # the modes its `diff --git` section gave the deleted and the created file
 
     def part(self):
         name = self.new or self.old
@@ -121,6 +123,7 @@ class _Section:
     def __init__(self, rest):
         self.old, self.new, self.prefixes = _git_names(rest)
         self.created = self.deleted = self.patch = False
+        self.modes = [None, None]          # the modes of its `deleted file mode` and `new file mode` lines
         self.blobs = None                  # the old and the new blob of its `index` line
         self.file = None
         self.copy = False
@@ -139,8 +142,11 @@ class _Section:
         if self.old is None or self.new is None:
             raise DiffError('line %d: a `diff --git` section whose file names cannot be read' % n)
         f = _File(*self.names())
-        f.copy = self.copy
+        f.copy, f.modes = self.copy, list(self.modes)
         f.unseen = self.patch or not (self.created or self.deleted)
+        if not f.unseen and self.blobs is None:
+            raise DiffError('line %d: %s is created or deleted with no `index` line and no content: the diff may be cut '
+                            'short' % (n, f.new or f.old))
         blob = None if self.blobs is None else self.blobs[1 if self.created else 0]
         if not f.unseen and blob is not None and not any(e.startswith(blob) for e in EMPTY):
             raise DiffError('line %d: %s is shown empty, but its `index` line names content: the diff may be cut short'
@@ -189,13 +195,22 @@ def _end(f, n):
             f.new = None
 
 
+def _kind(mode):
+    """The type of a git mode (a file, a link, a submodule): its digits before the last four; None where there is none."""
+    return mode[:-4] if mode is not None and re.fullmatch(r'[0-7]{5,6}', mode) else None
+
+
 def _once(files, f, n, names):
     """DiffError where a diff changes one file twice, as a series of patches does: it is read one patch at a time. The
     source of a copy (`git diff -C`) is not changed by it, so it may also be changed in its own section. A path deleted
     and created again just after, as git writes a change of type (a file that becomes a link), is one change: the two
-    become one file, with the old side of the first and the new side of the second."""
+    become one file, with the old side of the first and the new side of the second.  Only a change of type: the modes of
+    the two sections must differ in type.  A delete and a create of one type (newest-first `git log -p`, where a newer
+    commit deletes what an older one created) are two changes of the file."""
     last = files[-1] if files else None
-    if last is not None and last.new is None and f.old is None and last.old == f.new:
+    if (last is not None and last.new is None and f.old is None and last.old == f.new
+            and _kind(last.modes[0]) is not None and _kind(f.modes[1]) is not None
+            and _kind(last.modes[0]) != _kind(f.modes[1])):
         last.new, last.news, last.unseen = f.new, f.news, last.unseen or f.unseen      # a side not shown: not read
         names.add(f.new)
         return True
@@ -222,7 +237,7 @@ def _read(text):
     """The files of a diff, in its order."""
     files, f, hunk, section = [], None, None, None
     names = set()                          # the names of the files so far, for _once
-    message = text.startswith('From ')                  # `git format-patch`: its message comes before the first patch
+    message = text.startswith('From ')                  # `git format-patch`: its message comes before each patch
     pending_old = None
     total = 0
     n = 0
@@ -254,10 +269,13 @@ def _read(text):
                 if hunk[0] > olast + 1 or hunk[2] > nlast + 1:
                     raise DiffError('line %d: the hunk has more lines than its header says' % n)
                 continue
+        if hunk is None and PATCH_FROM.match(line):
+            message = True                               # the next patch of a series: its message is not diff
         if message:
-            if line == '---' or line.startswith('diff '):
+            # as `git am` reads it: the message ends at a line `---`, or where the diff starts (`--- `, `diff -`)
+            if line == '---' or line.startswith(('--- ', 'diff -')):
                 message = False
-            if line != '---' and not line.startswith('diff '):
+            if line != '---' and not line.startswith(('--- ', 'diff -')):
                 continue
         if line.startswith('diff --git '):
             if section is not None:
@@ -271,9 +289,9 @@ def _read(text):
             section.new = _path(line.split(' ', 2)[2], '')
             section.named = True
         elif section is not None and section.file is None and line.startswith('new file mode '):
-            section.created = True
+            section.created, section.modes[1] = True, line[len('new file mode '):].strip()
         elif section is not None and section.file is None and line.startswith('deleted file mode '):
-            section.deleted = True
+            section.deleted, section.modes[0] = True, line[len('deleted file mode '):].strip()
         elif section is not None and section.file is None and line == 'GIT binary patch':
             section.patch = True
         elif section is not None and section.file is None and line.startswith('index '):
@@ -298,6 +316,8 @@ def _read(text):
                 f.copy = section.copy
             else:
                 f = _File(_path(pending_old, pre[0]), _path(line[4:], pre[1]))
+            if section is not None:
+                f.modes = list(section.modes)
             f.gone = [bool(EPOCH.search(pending_old)), bool(EPOCH.search(line[4:]))]
             if f.old is None and f.new is None:
                 raise DiffError('line %d: a file that is neither before nor after' % n)
@@ -313,6 +333,8 @@ def _read(text):
                 raise DiffError('line %d: a Binary files line that names no file' % n)
             b.unseen = True
             b.copy = section is not None and section.copy
+            if section is not None:
+                b.modes = list(section.modes)
             if not _once(files, b, n, names):
                 files.append(b)
             if section is not None:

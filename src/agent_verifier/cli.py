@@ -110,7 +110,7 @@ def _run(args, conf):
         inputs = [repository.repository(args.root, args.event)]
     else:
         needs = sorted({n for c in compose.checks_in(suite) for n in c.needs})
-        inputs = [repository.change(args.root, args.base, args.event, needs, args.branch)]
+        inputs = [repository.change(args.root, args.base, args.event, needs, args.branch, compose.looks_back(suite))]
     if notes:
         inputs = repository.noted(args.root, inputs, notes)
     unread, level = {}, level_number(args.fail_on)

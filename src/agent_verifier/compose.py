@@ -6,12 +6,15 @@
     each(split, a)    a runs on each input that split gives, all on the surface of the one it splits
     first(a, b, ...)  the first in which a check runs is the only one that does
     at(level, a)      a, with its findings set to a level
+    new(a)            a, in which no check says what it would also have said before the change
 
 A guard decides whether its check runs. It does not narrow what the check sees: `each` does that.
 
 `compile_plan` turns a suite into one function. It first puts the suite into a normal form by the laws that
 tests/test_compose.py tests: nested `all_`, `gate` and `first` are flattened, guards are fused, and the empty check
-vanishes. So a nested suite compiles to the same plan as the same checks written flat."""
+vanishes. So a nested suite compiles to the same plan as the same checks written flat. `new` stands at each check of its
+suite by itself, so that a gate or a guard around the check sees what is left."""
+from collections import Counter
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -54,6 +57,12 @@ class At:
 
 
 @dataclass(frozen=True, slots=True)
+class New:
+    """One check of which only new findings count."""
+    item: Check
+
+
+@dataclass(frozen=True, slots=True)
 class Known:
     """A check or an `each` that has run already, with its report."""
     item: Any
@@ -89,6 +98,21 @@ def at(level, item):
     return At(level, item)
 
 
+def new(item):
+    if isinstance(item, (Check, New)):
+        return item if isinstance(item, New) else New(item)
+    if isinstance(item, (All, Gate, First)):
+        return type(item)(tuple(map(new, item.items)))
+    return replace(item, item=new(item.item))
+
+
+def looks_back(c):
+    """Whether a check in the suite has to see how the files were before the change."""
+    if isinstance(c, (Check, New)):
+        return isinstance(c, New)
+    return any(map(looks_back, c.items if isinstance(c, (All, Gate, First)) else (c.item,)))
+
+
 def _flat(kind, items):
     out = []
     for x in map(normal, items):
@@ -102,7 +126,7 @@ def _flat(kind, items):
 def normal(c):
     """The normal form of a suite, by the laws. Two suites that the laws make equal have the same one, but for the
     order inside `all_`, which no result depends on."""
-    if isinstance(c, Check):
+    if isinstance(c, (Check, New)):
         return c
     if isinstance(c, (All, Gate, First)):
         items = _flat(type(c), c.items)
@@ -182,6 +206,7 @@ def _join(out, sub):
     out.ran += sub.ran
     out.skipped += sub.skipped
     out.other += sub.other
+    out.known += sub.known
 
 
 def _asked(fn, i, out, what):
@@ -205,6 +230,44 @@ def _skipper(c):
     return skip
 
 
+def _lines(text):
+    """The lines of a text, as each of the two usual ways to count them has them."""
+    return [x.rstrip('\r') for x in text.split('\n')], text.splitlines()
+
+
+def _unseen(now, look, i):
+    """The report without the findings that the check, which is `look`, had of the files as they were, and with those as `known`. One
+    was there before if the check said the same about the same text of the same file, at a line with the same text. So a line may move,
+    and where the same line comes twice, only the second one is new. All else is new: what says not which text it is about, what names
+    no line, and what is about a file that nobody could read or that was not there, a commit, the branch or a folder."""
+    was, texts, others = i.was, {p.name: p.text for p in i.parts}, {*i.unread, *i.still_unread, *(p.name for p in i.parts if p.kind != 'file')}
+    lines = {}
+
+    def key(f, late):
+        """What two findings share that say the same, or None for one that is new in any case."""
+        if not f.about or f.line < 1 or f.where not in was.files or f.where in others:
+            return None
+        if (late, f.where) not in lines:
+            part = was.parts.get(f.where)
+            text = texts.get(f.where, part and part.before if f.where not in was.changed else None) if late else part and part.text
+            lines[late, f.where] = _lines(text) if text else ()
+        line = tuple(x[f.line - 1] if f.line <= len(x) else None for x in lines[late, f.where])
+        return (replace(f, line=0, about=' '.join(f.about.split())), line) if any(x is not None for x in line) else None
+    found = [(key(f, True), f) for f in sorted(now.findings, key=lambda f: f.key())]
+    if all(same is None for same, _ in found):          # nothing can be an old one
+        return now
+    before, out, known = Report(), [], []
+    look(was.of(i), before)
+    if before.errors:                                   # nobody knows all that it would have said, so everything counts
+        return replace(now, errors=now.errors or [(name, 'on the files before the change: ' + e) for name, e in before.errors])
+    old = Counter(key(f, False) for f in before.findings)
+    for same, f in found:
+        there = same is not None and old[same] > 0
+        old[same] -= there
+        (known if there else out).append(f)
+    return replace(now, findings=out, known=known)
+
+
 def _nothing(i, out):
     """The step of a suite without a check. Its guards are not asked, because they have nothing to rule out."""
 
@@ -212,6 +275,14 @@ def _nothing(i, out):
 def _step(c):
     if isinstance(c, Check):
         return _leaf(c)
+    if isinstance(c, New):
+        look = _leaf(c.item)
+
+        def run_new(i, out):
+            now = Report()
+            look(i, now)
+            _join(out, _unseen(now, look, i) if i.was else now)
+        return run_new
     if isinstance(c, Known):
         return lambda i, out: _join(out, c.report)
     if not checks_in(c):
@@ -278,7 +349,7 @@ def _step(c):
     def run_at(i, out):
         sub = Report()
         inner(i, sub)
-        sub.findings = [replace(f, level=level) for f in sub.findings]
+        sub.findings, sub.known = ([replace(f, level=level) for f in found] for found in (sub.findings, sub.known))
         _join(out, sub)
     return run_at
 
@@ -286,6 +357,7 @@ def _step(c):
 def _settled(out):
     """The report with its findings and errors in a fixed order, and each once."""
     out.findings = sorted(set(out.findings), key=lambda f: f.key())
+    out.known = sorted(set(out.known) - set(out.findings), key=lambda f: f.key())
     out.errors = sorted(set(out.errors))
     return out
 
@@ -307,14 +379,14 @@ def as_written(suite):
 
 def _ends(c):
     """What `over` runs on each piece by itself: every check of a suite, and every `each`, in order."""
-    if isinstance(c, (Check, Each)):
+    if isinstance(c, (Check, New, Each)):
         return [c]
     return [x for item in c.items for x in _ends(item)] if isinstance(c, (All, Gate, First)) else _ends(c.item)
 
 
 def _known(c, reports):
     """The suite with the report of each of its ends in the place of that end."""
-    if isinstance(c, (Check, Each)):
+    if isinstance(c, (Check, New, Each)):
         return Known(c, next(reports))
     if isinstance(c, (All, Gate, First)):
         return type(c)(tuple(_known(x, reports) for x in c.items))
@@ -341,7 +413,7 @@ def over(suite, inputs):
         unread += i.unread
     if first_piece:
         for c, report in zip(ends, reports, strict=True):
-            if isinstance(c, Check):                    # it ran once, on the whole
+            if isinstance(c, (Check, New)):             # it ran once, on the whole
                 report.ran, report.other = min(report.ran, 1), min(report.other, 1)
         whole = replace(first_piece, parts=tuple(parts), tree=frozenset(tree), unread=tuple(unread), piece=False)
         _step(_known(suite, iter(reports)))(whole, out)

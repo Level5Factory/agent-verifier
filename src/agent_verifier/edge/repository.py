@@ -11,7 +11,7 @@ from dataclasses import replace
 
 from agent_verifier.edge import archives, command
 from agent_verifier.match import matches
-from agent_verifier.model import Input, Part
+from agent_verifier.model import Before, Input, Part
 
 GIT = ('git', '--no-replace-objects')     # what git was told to show in the place of an object is not what it sends
 LARGEST = 4 * 1024 * 1024               # a larger file is named as unread, not read
@@ -25,10 +25,21 @@ SUBMODULE = '160000'                    # git's mode for one
 ENCODING = 'working-tree-encoding'      # the attribute that makes git show another text than it keeps
 POINTER = re.compile(rb'\s*version https?://(?:(?:git-lfs|hawser)\.\w+\.com/spec/v1|git-media\.\w+/v/2)'
                      rb'(?:\s+(?:(?:ext-\d-\S+|oid) sha256:[0-9a-f]{64}|size \d+))+\s*')         # what Git LFS leaves in the place of a file, also as an editor saved it
+# beside Latin-1, the codes for Latin letters, and the usual ones for others, as a single sign of these can stand in such a text
+CODES = ('cp1250 cp1252 cp1254 cp1257 cp1258 iso8859-2 iso8859-3 iso8859-4 iso8859-10 iso8859-13 iso8859-14 iso8859-15 iso8859-16 cp437 cp775 cp850 cp852 cp857 '
+         'cp860 cp861 cp863 cp865 hp-roman8 mac-roman mac-latin2 mac-croatian mac-romanian mac-turkish mac-iceland '
+         'cp1251 cp866 koi8-r cp1253 cp1255 cp1256 shift-jis euc-jp gb18030 big5 euc-kr').split()
+ODD = '\x01-\x08\x0b\x0e-\x1a\x1c-\x1f\x7f-\x9f\ufffd'              # what no text has, but for a zero between two names
+MUCH = re.compile('\0{3}|(?:[%s][^%s]{0,6}){6}' % (ODD, ODD))           # and where too much of that is in one place: a picture in it, for one
+SPARSE = 100_000                        # bytes of the lines with other letters in a text whose code nothing says, each of which is read in all of these
+FAR = 60                                # signs that can stand between two words of a term, and so lines too
+ALIKE = re.compile(rb'(?<![\0-\t\v-\x7f])[\0-\t\v-\x7f]{700,}+')        # signs that each code reads alike, in one line
+OTHER = re.compile('[\x80-\xff]{4}|[^\0-\xa0\xab\xbb\u0100-\U0010ffff]{3}')                  # a word in another script than Latin, in one of too many codes
 MARKS = ((b'\xff\xfe\0\0', 'utf-32'), (b'\0\0\xfe\xff', 'utf-32'), (b'\xff\xfe', 'utf-16'), (b'\xfe\xff', 'utf-16'))    # at a text's start
 KINDS = ('commit', 'tag', 'tree', 'blob')   # of the objects that git keeps
 PERSON = re.compile(r'(.*?)(?: -?\d+ ([+-]\d+))?', re.S)                  # who, when and the time zone
 LOOSE = 'agent-verifier.loose'          # how to read a name or a message that is no UTF-8: byte by byte
+SENDS = {'--all': 'refs/heads/*', '--branches': 'refs/heads/*', '--tags': 'refs/tags/*', '--mirror': 'refs/*'}         # what these say to a push
 NO_GRAFTS = {'GIT_GRAFT_FILE': os.path.join(os.devnull, 'none')}          # they would cut commits off that a branch leads to
 # a branch could ask in its own .gitmodules that git keep quiet about a submodule
 DIFF = ('--name-only', '--no-renames', '--ignore-submodules=none', '-z')
@@ -179,6 +190,12 @@ def _untouched(root, name, entry):
         return f.read() == written
 
 
+def _paths(files):
+    """The path of each file and of every folder that holds one."""
+    folders = {'/'.join(f.split('/')[:n]) for f in files for n in range(1, f.count('/') + 1)}
+    return frozenset(map(_shown, files)) | frozenset(map(_shown, folders))
+
+
 def _standing(root):
     """What stands in the repository: the files that git tracks or would add, as path -> (mode, id) or, where git does
     not keep the file as it stands, None; and the path of each of them and of every folder that holds one. A file that
@@ -197,8 +214,7 @@ def _standing(root):
         # a folder is a file's own place taken by others, unless git keeps or finds another repository there
         elif _there(root, name) and (not folder or kept.get(name, ('',))[0] == SUBMODULE or name.endswith('/')):
             files[name] = None
-    folders = {'/'.join(f.split('/')[:n]) for f in files for n in range(1, f.count('/') + 1)}
-    return files, frozenset(map(_shown, files)) | frozenset(map(_shown, folders))
+    return files, _paths(files)
 
 
 def _texts(root, files):
@@ -253,18 +269,20 @@ def repository(root='.', event=''):
                  source=root, time_ns=time.time_ns(), tree=tree, unread=tuple(_shown(name) for name, text in texts if text is None))
 
 
-def change(root='.', base='main', event='', needs=(), branch=None):
+def change(root='.', base='main', event='', needs=(), branch=None, back=False):
     """What the current branch would add to `base`: each changed file as it stands with the text it replaces, each commit
     message, and the branch's name. A deleted file has an empty text and is not in the tree. What is not text is named in
     `unread`. The files that match `needs` and have not changed are in `still` and `still_unread`, and the text that each
-    replaces is its own. `branch` is the branch's name, which must be given where HEAD is detached."""
+    replaces is its own. `branch` is the branch's name, which must be given where HEAD is detached. With `back`, `was` says how
+    the files were."""
     start = _git(root, 'merge-base', base, 'HEAD').strip()
     branch = _branch(root, branch)
     files, tree = _standing(root)
     changed = {name for name, entry in files.items() if entry is None}
     # both the working tree and what git keeps, as .gitattributes can make a changed text look unchanged in the first
     changed |= {name for more in ((), ('--cached',)) for name in _names(root, 'diff', *DIFF, *more, start)}
-    old = {name: entry for name, entry in _entries(root, 'ls-tree', '-r', '-z', start).items() if name in changed}
+    base_files = _entries(root, 'ls-tree', '-r', '-z', start)
+    old = {name: entry for name, entry in base_files.items() if name in changed}
     stored = _stored(root, [entry[1] for entry in old.values() if _file(entry)])
     wanted = {name for name in files if name not in changed and matches(_shown(name), needs)}
     texts = _texts(root, {name: entry for name, entry in files.items() if name in changed or name in wanted})
@@ -283,9 +301,14 @@ def change(root='.', base='main', event='', needs=(), branch=None):
         raise Empty('the branch %s adds no file and no commit to %s' % (branch, base))
     parts += commits
     parts.append(Part('branch', branch, kind='branch'))
-    return Input('change', tuple(parts), event=event, source=root, time_ns=time.time_ns(), tree=tree, unread=tuple(unread),
-                 still=tuple(Part(_shown(name), text, before=text) for name in sorted(wanted) if (text := texts[name]) is not None),
-                 still_unread=tuple(_shown(name) for name in sorted(wanted) if texts[name] is None))
+    now = Input('change', tuple(parts), event=event, source=root, time_ns=time.time_ns(), tree=tree, unread=tuple(unread),
+                still=tuple(Part(_shown(name), text, before=text) for name in sorted(wanted) if (text := texts[name]) is not None),
+                still_unread=tuple(_shown(name) for name in sorted(wanted) if texts[name] is None))
+    if not back:
+        return now
+    texts = {_shown(name): stored[entry[1]] for name, entry in sorted(old.items()) if _file(entry)}
+    was = {p.name: p for p in (*now.still, *(Part(name, text, before=text) for name, text in texts.items() if text is not None))}
+    return replace(now, was=Before(replace(now, parts=(), tree=_paths(base_files), unread=()), was, frozenset(map(_shown, base_files)), frozenset(map(_shown, changed))))
 
 
 def given(stream, errors=LOOSE):
@@ -399,6 +422,36 @@ def _changed(root, commits):
         raise RepositoryError('git did not say what each commit changes')
 
 
+def _nearly(data):
+    """(the text that data is but for a few signs, such as a zero between two names, what its lines with other letters say in each code
+    that it can be in, where it is no UTF-8). None where it is something else."""
+    if data.count(0) * 4 > len(data) or data.startswith(b'%PDF') or any(data.startswith(sign, at) for at, sign, _ in archives.KINDS):
+        return None
+    text = data.decode('utf-8', LOOSE)
+    if (len(re.findall('[%s]' % ODD, text)) - 1) * 20 > len(text) or MUCH.search(text):
+        return None
+    with contextlib.suppress(UnicodeDecodeError):
+        return data.decode(), []
+    rows = ALIKE.sub(lambda m: m[0][:300] + b' ' * (FAR + 4) + m[0][-300:], data).split(b'\n')           # no term reaches over that
+    some = [n for n, row in enumerate(rows) if not row.isascii()]
+    if OTHER.search(text) or sum(len(rows[n]) for n in some) > SPARSE:
+        return None
+    near = {m for n in some for step in (-1, 1) for m in _beside(rows, n, step)}
+    rows = [row if n in near else b'' for n, row in enumerate(rows)]
+    return text, list(dict.fromkeys(b'\n'.join(rows).decode(x, 'replace') for x in CODES))
+
+
+def _beside(rows, n, step):
+    """A line and those before or after it in which a term can go on."""
+    yield n
+    size = 0
+    for m in range(n + step, n + FAR * step, step):
+        if size >= FAR or not 0 <= m < len(rows):
+            break
+        yield m
+        size += len(rows[m].strip())
+
+
 def _readings(data):
     """(kind, text) for each way to read what git keeps, so that a word is there in one of them. What is no plain text comes as
     its mark says, if it has one, and also as UTF-8, byte by byte, as UTF-16 in both orders, from the first byte and from the
@@ -408,6 +461,9 @@ def _readings(data):
     text, out = None if marked or b'\0' in data or data.startswith(b'%PDF') else _decode(data), []
     if text is not None:
         return [('file', text)]
+    near = None if marked else _nearly(data)
+    if near is not None:
+        out += [('file', near[0]), *(('data', x) for x in near[1])]
     if marked:
         try:
             out.append(('file', data.decode(marked)))
@@ -417,7 +473,8 @@ def _readings(data):
     out += [('data', data[start:].decode(x, 'replace')) for x in ('utf-16-le', 'utf-16-be') for start in (0, 1)]
     if data.count(0) * 4 >= len(data):                  # each sign has a zero there
         out += [('data', data.decode(x, 'replace')) for x in ('utf-32-le', 'utf-32-be')]
-    return list(dict.fromkeys(out))
+    plain = [text for kind, text in out if kind == 'file']
+    return [x for x in dict.fromkeys(out) if x[0] == 'file' or x[1] not in plain]
 
 
 def _all_readings(path, data, room=None, deep=DEEP, used=None):
@@ -461,9 +518,9 @@ def _groups(changed, sizes, seen):
     yield group
 
 
-def _sent(root, refs, there, to, event):
+def _sent(root, refs, there, to, event, options=()):
     """The commits that these refs, as (name, id), lead to and the ones `there` do not, as inputs of the surface `commits`."""
-    parts, unread, starts, level = [], [], [], [at for _, at in refs]
+    parts, unread, starts, level = [Part('an option of the push', x, 'header') for x in options], [], [], [at for _, at in refs]
     for name, at in filter(lambda ref: ref[0], refs):
         kind = 'tag' if name.startswith('refs/tags/') else 'branch'
         parts.append(Part(kind, re.sub('^refs/(heads|tags)/', '', name), 'branch', commit=at))
@@ -488,10 +545,12 @@ def _sent(root, refs, there, to, event):
         heads('tag', tags)
         level = [data.split(None, 2)[1].decode() for data in tags.values()]      # object ID
     commits = _git(root, 'rev-list', '--stdin', stdin=_lines([*starts, *('^' + at for at in there)])).split() if starts else []
-    batches, seen, cut = [commits[n:n + COMMITS] for n in range(0, len(commits) or 1, COMMITS)], set(), False
+    batches, seen, cut, new_there = [commits[n:n + COMMITS] for n in range(0, len(commits) or 1, COMMITS)], set(), False, None
     for some in batches:
         heads('commit', _objects(root, some))
         changed = list(_changed(root, some))
+        if there and new_there is None and any(old is None for *_, old in changed):         # git leaves out what the commits there hold
+            new_there = set(_git(root, 'rev-list', '--objects', '--no-object-names', '--stdin', stdin=_lines([*starts, *('^' + at for at in there)])).split())
         sizes = _sizes(root, {x for _, _, new, old in changed for x in (new, *(old or ())) if x})
         groups = list(_groups(changed, sizes, seen))
         for group in groups:
@@ -502,6 +561,9 @@ def _sent(root, refs, there, to, event):
                     cut, held = True, 0
                     yield made(tree, True)
                     parts, unread = [], []
+                if old is None and new and new_there and new not in new_there:             # it was moved: only its name is new
+                    parts.append(Part(path, '', 'file', None, commit))
+                    continue
                 if new and (new not in data or POINTER.fullmatch(data[new])):
                     unread.append(path)
                     continue
@@ -521,17 +583,21 @@ def commits(root, lines, to, event='', remote='', theirs=None):
     the destination does not have yet by itself, so that what one adds and a later one takes out is there too. Only the
     destination knows what it has. The branches that this clone remembers may be those of another repository.
 
-    The list `theirs` takes the branches and tags there whose commits this clone lacks: it may take some of them for new."""
+    The list `theirs` takes the branches and tags there whose commits this clone lacks: it may take some of them for new. The options
+    of the push go out too, and so do the commits of a ref that git then refuses."""
     refs = [(ref, local) for local, ref, _ in _rows(lines) if local.strip('0')]
-    shown = re.sub('(?<=://)[^/]*@', '', to)            # no check needs the password, and a finding could print it
+    shown, asked = re.sub('(?<=://)[^/]*@', '', to), command.push()             # no check needs the password, and a finding could print it
+    options = [x for x in dict.fromkeys([*(asked.options if asked else ()), *_set(root, 'push.pushOption')]) if x]
     if refs:
         rows = _destination(root, to, remote)
+        # over http, a program of its own sends what git gives it, and that leaves out what git refuses
+        refs += [] if to.startswith(('http://', 'https://')) else _refused(root, asked, remote, {name: at for at, name in rows}, dict(refs))
         here = _about(root, [at for at, _ in rows], {'GIT_NO_LAZY_FETCH': '1'})
         if theirs is not None:
             theirs += [name for at, name in rows if at not in here and name.startswith(('refs/heads/', 'refs/tags/'))]
-        yield from _sent(root, refs, sorted(here), shown, event)
+        yield from _sent(root, refs, sorted(here), shown, event, options)
     else:
-        yield from _sent(root, refs, (), shown, event)
+        yield from _sent(root, refs, (), shown, event, options)
 
 
 def _set(root, key):
@@ -548,10 +614,10 @@ def _on(root, key):
     return False
 
 
-def _refs(root):
+def _refs(root, strict=True):
     """[(name, id)] for each branch, tag, note and the like of this clone."""
     try:
-        rows = _git(root, 'for-each-ref', '--format=%(refname) %(objectname)', text=False, strict=True).decode('utf-8', LOOSE).split('\n')
+        rows = _git(root, 'for-each-ref', '--format=%(refname) %(objectname)', text=False, strict=strict).decode('utf-8', LOOSE).split('\n')
     except RepositoryError as e:                        # what git says can hold a name that nobody may see
         raise RepositoryError('git cannot read each branch and tag here: git for-each-ref says which') from e
     return [(name, at) for name, _, at in (row.partition(' ') for row in rows if row)]
@@ -561,7 +627,7 @@ def up_to_date(root, to, remote):
     """Whether the address `to` has all that goes out with the `git push` under which this program runs, so that git had nothing to tell
     its hook. False also where the command shows something else, or where nobody knows what it means."""
     asked = command.push()
-    if asked is None:
+    if asked is None or not asked.sure:
         return False
     here, there, set_up = _refs(root), {name: at for at, name in _destination(root, to, remote) if name != 'HEAD'}, _set(root, 'remote.%s.push' % remote)
     wide = {*asked.modes, *(mode for mode, key in (('--mirror', 'remote.%s.mirror' % remote), ('--follow-tags', 'push.followTags')) if _on(root, key))}
@@ -594,6 +660,37 @@ def _usual(root):
     if how in ('upstream', 'tracking') and branch:
         return ['%s:%s' % (branch, x) for x in _set(root, 'branch.%s.merge' % branch.removeprefix('refs/heads/'))[-1:]]
     return [branch] * (how in ('simple', 'current') and bool(branch))
+
+
+def _refused(root, asked, remote, there, named):
+    """[('', id)] for what git refuses while it pushes something else, because the destination has other commits under that name. Git sends
+    its commits all the same, and tells the hook nothing of it. So this is what the command sends and git did not name, but for what is
+    there already. Where nobody knows what that is, each branch and tag counts that has other commits than the destination. A command that
+    deletes sends nothing, so nobody asks this for it."""
+    if asked is None:
+        return []
+    here, some = _refs(root, strict=False), []          # git sends no ref that it warns of
+    mirror = ['--mirror'] * _on(root, 'remote.%s.mirror' % remote)
+    refs = [*asked.refs, *(SENDS[mode] for mode in (*sorted(asked.modes), *mirror) if mode in SENDS)]
+    refs = refs or _set(root, 'remote.%s.push' % remote) or (_usual(root) if asked.sure else [])
+    no = [_like(x[1:]) for x in refs if x.startswith('^')]                       # what a pattern leaves out
+    for ref in (x.removeprefix('+') for x in refs if not x.startswith('^')):
+        ours = ref.partition(':')[0]
+        if ref == ':' or '*' in ours:
+            some += [at for name, at in here if (name.startswith('refs/heads/') and name in there if ref == ':' else _like(ours).fullmatch(name))
+                     and not any(x.fullmatch(name) for x in no)]
+        else:
+            some.append(_run(root, 'rev-parse', '-q', '--verify', '--end-of-options', ours).stdout.decode().strip())
+    if not asked.sure:
+        some += [at for name, at in here if name.startswith(('refs/heads/', 'refs/tags/')) and there.get(name, at) != at and name not in named
+                 and _run(root, 'merge-base', '--is-ancestor', there[name], at).returncode]
+    told = {'', *named.values(), *there.values()}
+    return [('', at) for at in dict.fromkeys(some) if at not in told]
+
+
+def _like(ref):
+    """The pattern for the refs that one of a push stands for."""
+    return re.compile('.*'.join(map(re.escape, ref.split('*'))), re.S)
 
 
 def _is_there(root, ref, here, there):

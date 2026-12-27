@@ -6,7 +6,9 @@ import io
 import json
 import lzma
 import os
+import random
 import re
+import shutil
 import stat
 import struct
 import subprocess
@@ -19,7 +21,7 @@ from dataclasses import replace
 
 import pytest
 
-from agent_verifier import Check, Finding, cli, compose, config
+from agent_verifier import ENFORCE, Check, Finding, all_, at, cli, compose, config, each, first, gate, new
 from agent_verifier import when as when_
 from agent_verifier.edge import archives, command, repository
 
@@ -370,13 +372,99 @@ def test_a_push(repo):
         repository.push(str(repo.path), ['one two'])
 
 
+CHANGE = frozenset({'change'})
+
+
+def look(name, run, **more):
+    return Check('t.' + name, run, CHANGE, **more)
+
+
+def _lead_nowhere(i):
+    return [Finding('t.links', p.name, 'leads nowhere', '', n, about=line) for p in i.parts if p.kind == 'file'
+            for n, line in enumerate(p.text.split('\n'), 1) if line.startswith('to ') and line[3:] not in i.tree]
+
+
+SALTS = look('salt', lambda i: [Finding('t.salt', p.name, 'has salt', '', n, about=line) for p in i.parts if p.kind != 'branch'
+                               for n, line in enumerate(p.text.split('\n'), 1) if 'salt' in line], level=ENFORCE)
+LEADS = look('links', _lead_nowhere, needs=('*.md',))
+NAMES = look('names', lambda i: [Finding('t.names', x, 'has a capital letter', line=1, about=x) for x in sorted(i.tree) if x != x.lower()])
+PLAN = look('plan', lambda i: [] if any(p.name == 'plan' and p.text for p in i.parts) else [Finding('t.plan', 'plan', 'is missing or unreadable', line=1, about='plan')], needs=('plan',))
+UNREAD = look('unread', lambda i: [Finding('t.unread', x, 'is no text', line=1, about=x) for x in i.unread])
+GROWN = look('grown', lambda i: [Finding('t.grown', p.name, 'grew') for p in i.parts if p.kind == 'file' and len(p.text) > len(p.before or '')])
+PAGES = look('pages', lambda i: [Finding('t.pages', p.name, 'has salt', '', n, about=x) for p in i.parts for n, x in enumerate(p.text.splitlines(), 1) if 'salt' in x])
+ISSUE = look('issue', lambda i: [Finding('t.issue', p.name, 'names no issue', line=1, about='x') for p in i.parts if p.kind == 'commit'])
+# these are about what the change does, and would have said the same of an untouched file before it
+FORGOTTEN = look('forgotten', lambda i: [Finding('t.forgotten', p.name, 'has no new line') for p in i.parts if p.name == 'log' and p.text == p.before], needs=('log',))
+MISSING = look('missing', lambda i: [Finding('t.missing', 'log', 'was not touched')] if 'log' in i.tree and not any(p.name == 'log' for p in i.parts) else [])
+WHOLE = look('whole', lambda i: [Finding('t.whole', 'change', 'names no issue', line=1, about='x')])
+
+
+@pytest.mark.parametrize(('suite', 'before', 'after', 'found', 'known'), [
+    # lines
+    (SALTS, {'a': 'salt'}, {'a': 'x\nsalt'}, [], 1), (SALTS, {'a': 'salt'}, {'a': 'salt\nsalt'}, [('a', 2)], 1), (SALTS, {'a': 'salt\nsalt'}, {'a': 'salt'}, [], 1),
+    (SALTS, {'a': 'x'}, {'a': 'x\nsalt'}, [('a', 2)], 0), (SALTS, {}, {'a': 'salt'}, [('a', 1)], 0), (SALTS, {'a': 'salt x'}, {'a': 'salt y'}, [('a', 1)], 0),
+    (SALTS, {'a': 'salt x\ny'}, {'a': 'y\nsalt z'}, [('a', 2)], 0), (SALTS, {'a': 'salt'}, {'a': None, 'b': 'salt'}, [('b', 1)], 0),
+    (SALTS, {'a': 'salt', 'b': 'x'}, {'b': 'salt'}, [('b', 1)], 0),
+    # what another file changes: a line that nobody touched can go wrong, and one that was wrong stays so
+    (LEADS, {'n.md': 'to a\n\nto b', 'b': 'x'}, {'a': 'x', 'b': None}, [('n.md', 3)], 0), (LEADS, {'n.md': 'to a'}, {'b': 'x'}, [], 1),
+    (LEADS, {'n.md': 'to d/e', 'd/e/f': 'x'}, {'d/e/f': None}, [('n.md', 1)], 0), (LEADS, {'n.md': 'to d/x'}, {'d/y': 'x'}, [], 1),
+    (each(config._parts, LEADS), {'n.md': 'to b', 'b': 'x'}, {'n.md': 'to b\n', 'b': None}, [('n.md', 1)], 0),
+    # a gate and a guard see what is left
+    (gate(SALTS, LEADS), {'a': 'salt', 'n.md': 'x'}, {'a': 'x\nsalt', 'n.md': 'to b'}, [('n.md', 1)], 1),
+    (gate(SALTS, LEADS), {'a': 'x'}, {'a': 'salt', 'n.md': 'to b'}, [('a', 1)], 0),
+    (each(config._parts, gate(SALTS, LEADS)), {'n.md': 'salt'}, {'n.md': 'salt\nto b'}, [('n.md', 2)], 1),
+    (when_(lambda i: any(p.name == 'd' for p in i.parts), LEADS), {'n.md': 'to a'}, {'d': 'x'}, [], 1),
+    (each(config._parts, when_(lambda i: any(p.name == 'd' for p in i.parts), LEADS)), {'n.md': 'to a'}, {'d': 'x', 'e': 'x'}, [], 1),
+    (when_(lambda i: 'p' in i.unread, LEADS), {'n.md': 'to a', 'p': 'x'}, {'p': b'\0'}, [], 1),
+    (first(when_(lambda i: any(p.name == 'd' for p in i.parts), LEADS), NAMES), {'n.md': 'to a', 'B': 'x'}, {'d': 'x'}, [], 1),
+    # names, and what is no text
+    (NAMES, {'A': 'x'}, {'B': b'\0', 'C/d': 'x'}, [('A', 1), ('B', 1), ('C', 1), ('C/d', 1)], 0), (NAMES, {'A/b': 'x'}, {'A/c': 'x'}, [('A', 1), ('A/b', 1), ('A/c', 1)], 0),
+    (PLAN, {'plan': 'x'}, {'plan': b'\0'}, [('plan', 1)], 0), (PLAN, {'plan': 'x'}, {'plan': None}, [('plan', 1)], 0), (PLAN, {'plan': b'\0'}, {'plan': b'\0\0'}, [('plan', 1)], 0),
+    (PLAN, {'plan': b'\0'}, {'a': 'x'}, [('plan', 1)], 0), (PLAN, {'plan': ''}, {'a': 'x'}, [('plan', 1)], 0), (PLAN, {}, {'a': 'x'}, [('plan', 1)], 0), (UNREAD, {'p': b'\0', 'q': 'x'}, {'p': b'\0\0', 'q': b'\0'}, [('p', 1), ('q', 1)], 0),
+    (each(config._parts, UNREAD), {'p': b'\0', 'q': 'x'}, {'p': b'\0\0', 'q': b'\0'}, [('p', 1), ('q', 1)], 0),
+    # what is about the change is new with it
+    (GROWN, {'a': 'x'}, {'a': 'xx'}, [('a', 0)], 0), (each(config._parts, GROWN), {'a': 'x', 'b': 'y'}, {'a': 'xx', 'b': 'z'}, [('a', 0)], 0),
+    (FORGOTTEN, {'a': 'x', 'log': 'x'}, {'a': 'y'}, [('log', 0)], 0), (FORGOTTEN, {'a': 'x', 'log': 'x'}, {'a': 'y', 'log': 'y'}, [], 0),
+    (MISSING, {'a': 'x', 'log': 'x'}, {'a': 'y'}, [('log', 0)], 0), (all_(SALTS, MISSING), {'a': 'salt', 'log': 'x'}, {'a': 'x\nsalt'}, [('log', 0)], 1),
+    # the other ways to count lines
+    (PAGES, {'a': 'x\x0c\n\nsalt\n\ny\n\n'}, {'a': 'x\x0c\n\ny\n\nmore salt\n\n'}, [('a', 6)], 0), (PAGES, {'a': 'x\rsalt\ry'}, {'a': 'x\rmore salt\ry'}, [('a', 2)], 0), (PAGES, {'a': 'x\rsalt'}, {'a': 'x\ry\rsalt'}, [], 1),
+    (SALTS, {'a': 'x\nsalt\n'}, {'a': 'x\r\nsalt\r\n'}, [], 1),
+    (ISSUE, {'a': 'x'}, {'a': 'y'}, [('commit', 1)], 0), (WHOLE, {'a': 'x'}, {'a': 'y'}, [('change', 1)], 0),
+    # each is counted once, and not at all where it is named anyway
+    (all_(SALTS, SALTS, each(config._parts, LEADS), at(1, SALTS)), {'a': 'salt', 'n.md': 'to b'}, {'a': 'salt\n', 'b.md': 'x'}, [], 3)])
+def test_only_what_a_change_brings_is_new(tmp_path, suite, before, after, found, known):
+    repo = Repo(tmp_path / 'kitchen')
+    for name, data in {'other': 'x', **before}.items():
+        repo.write(name, data)
+    repo.commit('Start')
+    repo.git('checkout', '-q', '-b', 'lunch')
+    for name, data in after.items():
+        repo.write(name, data) if data is not None else (repo.path / name).unlink()
+    repo.commit('Change')
+    only = new(suite)
+    assert compose.looks_back(only) and not compose.looks_back(suite)
+    needs = [x for c in compose.checks_in(suite) for x in c.needs]
+    i = repository.change(str(repo.path), needs=needs, back=True)
+    now, plain = compose.over(only, [i]), compose.over(suite, [i])
+    assert [(f.where.split(' ')[0], f.line) for f in now.findings] == found and len(now.known) == known
+    assert {*now.findings, *now.known} >= {*plain.findings} and not {*now.findings} & {*now.known}
+
+
+def test_where_nothing_is_there_to_compare_with_every_finding_counts(repo):
+    repo.git('checkout', '-q', '-b', 'lunch')
+    repo.write('soup.md', 'salt\nto nowhere')
+    suite = all_(SALTS, LEADS, PLAN)
+    for i in (repository.repository(str(repo.path)), repository.change(str(repo.path))):
+        assert i.was is None and compose.over(new(suite), [i]).findings == compose.over(suite, [i]).findings != []
+
+
 PACK = '''
 from agent_verifier import Check, Finding, Fixture, Input, Pack, Part
 def checks(s):
     def salt(i):
         if any('BREAK' in p.text for p in i.parts):
             raise RuntimeError('broken')
-        return [Finding('kitchen.salt', p.name, 'has salt', 'use less', 2) for p in i.parts if 'Salt' in p.text]
+        return [Finding('kitchen.salt', p.name, 'has salt', 'use less', 2, about='Salt') for p in i.parts if 'Salt' in p.text]
     return [Check('kitchen.salt', salt, frozenset({'change', 'message'}))]
 def change(text):
     return Input('change', (Part('f', text),))
@@ -422,6 +510,58 @@ def test_exit_codes(run, repo):
     (repo.path / 'verifier.toml').unlink()
     code, out = run('run', 'x')
     assert code == 4 and 'nothing was checked' in out
+
+
+def test_only_new_findings_count(run, repo):
+    repo.git('checkout', '-q', 'main')
+    repo.write('soup.md', 'Salt\nLeek\n')
+    repo.commit('Soup')
+    repo.git('checkout', '-q', '-B', 'lunch')
+    repo.write('soup.md', 'Salt\nLeek\nHot\n')
+    assert run('run', 'x')[0] == 1
+    repo.write('verifier.toml', (repo.path / 'verifier.toml').read_text().replace('["kitchen"]', '[{ only = "new", run = "kitchen" }]'))
+    code, out = run('run', 'x')
+    assert code == 0 and '0 finding(s), 1 finding(s) that were there before' in out
+    assert run('run', 'x', '--quiet') == (0, '')
+    assert run('run', 'x', '--message', '-', stdin='Salt')[0] == 1
+    repo.write('rice.md', 'Salt\n')
+    code, out = run('run', 'x', '--format', 'json')
+    d = json.loads(out)
+    assert code == 1 and [f['where'] for f in d['known']] == ['soup.md'] and [f['where'] for f in d['findings']] == ['rice.md']
+    repo.write('verifier.toml', (repo.path / 'verifier.toml').read_text().replace('"enforce"', '"shadow"'))
+    assert run('run', 'x')[1].endswith('0 finding(s), 1 in shadow\n')
+
+
+def test_a_base_that_breaks_the_check_is_no_pass(run, repo):
+    repo.git('checkout', '-q', 'main')
+    repo.commit('Soup', soup_md='Salt\nBREAK\n')
+    repo.git('checkout', '-q', '-B', 'lunch')
+    repo.write('verifier.toml', (repo.path / 'verifier.toml').read_text().replace('["kitchen"]', '[{ only = "new", run = "kitchen" }]').replace('"enforce"', '"warn"'))
+    repo.write('soup.md', 'Salt\nLeek\n')
+    code, out = run('run', 'x')
+    assert code == 3 and 'soup.md:2: warn: has salt' in out and 'kitchen.salt could not finish: on the files before the change: RuntimeError: broken' in out
+    repo.write('soup.md', 'Leek\n')
+    assert run('run', 'x')[0] == 0
+
+
+def test_a_new_secret_beside_an_old_one_is_no_old_finding(run, repo):
+    """All private keys begin with the same line. And what is left out names no hidden file either."""
+    key = '-----BEGIN PRIVATE' + ' KEY-----\n%s\n-----END PRIVATE' + ' KEY-----\n'
+    old, new = (key % ''.join(random.Random(n).choices('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnop0123456789+/', k=64)) for n in range(2))
+    pack = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'packs', 'disclosure', 'agent_verifier_disclosure')
+    conf = repo.path.parent / 'verifier.toml'           # apart, as it holds the term
+    conf.write_text('[pack.disclosure]\npath = %s\nsettings = { terms = ["Wren"], required = false }\n[pack.kitchen]\npath = "kitchen/checks.py"\nlevel = "enforce"\n'
+                    '[suite.x]\nall = [{ only = "new", run = { all = ["disclosure", "kitchen"] } }]\n' % json.dumps(pack))
+    repo.git('checkout', '-q', 'main')
+    repo.commit('Old', server_pem=old, wren_md='Leek\nSalt\n')
+    repo.git('checkout', '-q', '-B', 'lunch')
+    repo.commit('Soup', wren_md='Leek\nSalt\nHot\n')
+    for text, line in (old + 'more\n', 0), (new, 1), (old + new, 4):
+        repo.write('server.pem', text)
+        code, out = run('--config', str(conf.parent), 'run', 'x', '--format', 'json')
+        d = json.loads(out)
+        assert code == bool(line) and [(f['where'], f['line']) for f in d['findings']] == [('server.pem', line)] * bool(line)
+        assert 'wren' not in out.lower() and [f['where'] for f in d['known']] == ['(hidden)']
 
 
 def test_the_lowest_level_that_fails(run, repo):
@@ -1233,14 +1373,92 @@ ELSEWHERE = [('checkout', '-q', '-b', 'wip'), *SALTY, ('push', '-q', '--no-verif
     (['refs/heads/main'], [KEEP]), (['--tags', '--no-tags'], ELSEWHERE), (['--all', '--no-all'], ELSEWHERE), ([], [('config', 'remote.shop.mirror', 'true'), *NO_TRACE, KEEP]),
     (['main:refs/heads/x'], [('config', 'remote.shop.mirror', 'no'), *NO_TRACE])])
 def test_lines_that_another_command_has_read_are_not_a_push_of_nothing(shop, push, refs, commands):
-    """It leaves none to the next one, whatever goes out."""
-    _set_up(shop, *commands)
+    """It leaves none to the next one, whatever goes out. An option of the push does not make up for them."""
+    subprocess.run(['git', '-C', shop.git('remote', 'get-url', 'shop'), 'config', 'receive.advertisePushOptions', 'true'], check=True)
+    _set_up(shop, *commands, ('config', 'push.pushOption', 'Rice'))
     hook = shop.path / '.git' / 'hooks' / 'pre-push'
     hook.write_text(hook.read_text().replace('PYTHONPATH', 'cat > /dev/null\nPYTHONPATH', 1))
     for items in (['kitchen.salt'], ['kitchen.refs']):
         push.suite(*items)
         code, out, _ = push(*refs)
         assert code == 1 and 'another command of the hook may have read the lines' in out
+
+
+def test_the_options_of_a_push_go_out(shop, push):
+    subprocess.run(['git', '-C', shop.git('remote', 'get-url', 'shop'), 'config', 'receive.advertisePushOptions', 'true'], check=True)
+    for n, (args, set_up, found) in enumerate(((['-o', 'Leek', '--push-option=For the salt', 'main'], [], 1), (['--push-opt', 'For the salt', 'main'], [], 1), (['--push-op=For the salt', 'main'], [], 1), (['main'], ['push.pushOption', 'Salt'], 1), (['-oLeek', 'main'], ['push.pushOption', 'Rice'], 0))):
+        shop.commit('Add %d' % n)
+        shop.git(*(['config', *set_up] if set_up else ['status']))
+        code, out, _ = push(*args)
+        assert (code, out.count('an option of the push: enforce: has salt')) == (found, found), out
+    shop.commit('Add more')
+    assert texts(sent(shop, MAIN), 'header') == texts(sent(shop, ('', 'refs/heads/wip')), 'header') == ['Rice']                    # also where it only deletes
+    shop.git('config', 'push.pushOption', '')
+    assert texts(sent(shop, MAIN), 'header') == []
+
+
+TO_COOK = 'refs/heads/*:refs/heads/cook/*'
+
+
+@pytest.mark.parametrize(('refs', 'found', 'commands'), [
+    (['main', 'wip'], 1, []), (['main', 'wip:wip'], 1, []), (['--all'], 1, []), (['refs/heads/*'], 1, []), (['+main', 'wip'], 1, []), ([':'], 1, []), ([], 1, [('config', 'push.default', 'matching')]),
+    (['--mirror'], 1, [('push', '-q', '--no-verify', 'shop', 'wip~1:refs/tags/v0'), ('tag', 'v0', 'wip')]),
+    # a pattern can give a branch another name there, and a note is one of git's refs too
+    ([TO_COOK], 1, [('push', '-q', '--no-verify', 'shop', 'theirs:refs/heads/cook/wip')]), ([], 1, [('push', '-q', '--no-verify', 'shop', 'theirs:refs/heads/cook/wip'), ('config', 'remote.shop.push', TO_COOK)]),
+    (['main', 'refs/notes/*'], 1, [('branch', '-f', 'wip', 'theirs'), ('notes', 'add', '-m', 'Leek', 'main'), ('push', '-q', '--no-verify', 'shop', 'refs/notes/commits'), ('update-ref', '-d', 'refs/notes/commits'), ('notes', 'add', '-m', 'Salt', 'main')]),
+    # what the destination has is not what this clone remembers of it
+    (['--force-with-lease', '--all'], 1, [('branch', '-f', 'theirs', 'main'), ('update-ref', '-d', 'refs/remotes/shop/wip')]),
+    # and none of these sends the other branch
+    (['--delete', 'wip'], 0, []), (['-d', 'wip'], 0, []), ([':wip'], 0, []), (['main'], 0, []), (['--tags'], 0, [('tag', 'v1', 'main~1')]), (['--tags', 'main'], 0, [('tag', 'v1', 'main~1')]), (['--no-tags', 'main'], 0, []), (['--follow-tags', 'main'], 0, []), (['refs/tags/*'], 0, [('tag', 'v1', 'main~1')]),
+    (['refs/heads/*', '^refs/heads/wip'], 0, []), (['refs/heads/*', '^refs/heads/w*'], 0, []), ([':', '^refs/heads/wip'], 0, []), (['main:new', ':old'], 0, [('push', '-q', '--no-verify', 'shop', 'main~1:refs/heads/old')]),
+    (['main:refs/heads/x', 'main'], 0, [('push', '-q', '--no-verify', 'shop', 'main')]), ([], 0, [('config', 'push.default', 'current')])])
+def test_what_git_sends_though_it_is_refused_is_looked_at(shop, push, refs, found, commands):
+    """Beside something else that goes out, the commits of such a branch go too, and git does not tell its hook."""
+    _set_up(shop, ('checkout', '-q', '-b', 'wip'), ('commit', '-q', '--allow-empty', '-m', 'Theirs'), ('push', '-q', '--no-verify', 'shop', 'wip'), ('branch', 'theirs'), ('reset', '-q', '--hard', 'main'),
+            ('commit', '-q', '--allow-empty', '-m', 'Salt'), ('checkout', '-q', 'main'), ('commit', '-q', '--allow-empty', '-m', 'Rice'), *commands)
+    at = shop.git('rev-parse', 'refs/notes/commits' if 'refs/notes/*' in refs else 'wip')
+    code, out, hints = push(*refs)
+    assert out.count('enforce: has salt') == found and code == found and hints == '', out
+    there = ['git', '-C', shop.git('remote', 'get-url', 'shop'), 'cat-file', '-e', at]
+    assert subprocess.run(there, capture_output=True).returncode                                # nothing went out where it was found, and else not this one
+    subprocess.run(['git', '-C', str(shop.path), 'push', '--no-verify', 'shop', *refs], capture_output=True)
+    assert (not subprocess.run(there, capture_output=True).returncode) == found                # as git does it by itself
+
+
+def test_a_ref_that_git_warns_of_is_not_sent(shop, push):
+    """Such as a copy that a drive in a cloud leaves."""
+    shop.git('tag', 'v1')
+    shutil.copy(shop.path / '.git' / 'refs' / 'heads' / 'main', shop.path / '.git' / 'refs' / 'heads' / 'main 2')
+    assert push('--tags')[0] == 0
+    shop.commit('Rice')
+    assert push('--all')[0] == 0
+
+
+def test_over_https_git_sends_nothing_that_is_refused(shop, monkeypatch):
+    """A program of its own does that there, and git gives it only the rest."""
+    shop.git('checkout', '-q', '-b', 'wip')
+    shop.commit('Salt')
+    monkeypatch.setattr(command, 'push', lambda: command.Push(('main', 'wip')))
+    monkeypatch.setattr(repository, '_destination', lambda *_: [(shop.git('rev-parse', 'main'), 'refs/heads/main')])
+    row = ['refs/heads/main %s refs/heads/new %s' % (shop.git('rev-parse', 'main'), ZERO)]
+    for to, found in (('https://git.example/a/b', []), ('http://git.example/a/b', []), ('ssh://git.example/a/b', ['Salt\n']), ('git.example:a/b', ['Salt\n'])):
+        assert texts(repository.commits(str(shop.path), row, to), 'commit') == found
+
+
+def test_a_file_that_was_moved_has_only_a_new_name(shop):
+    shop.write('old/logo.png', b'\x89PNG' + bytes(range(256)))
+    shop.write('old/menu.md', 'Leek soup\n')
+    shop.commit('Add')
+    assert {(p.name, p.kind) for i in sent(shop, MAIN) for p in i.parts if p.text and p.kind in ('file', 'data')} == {('old/logo.png', 'data'), ('old/menu.md', 'file')}
+    shop.git('push', '-q', 'shop', 'main')
+    shop.git('mv', 'old', 'new')
+    at = shop.commit('Move', late_md='Late\n')
+    parts = [p for i in sent(shop, MAIN) for p in i.parts if p.kind in ('file', 'data')]
+    assert sorted((p.name, p.kind, p.text, p.before, p.commit) for p in parts if p.name.startswith('new')) == [(name, 'file', '', None, at) for name in ('new/logo.png', 'new/menu.md')]
+    assert [p.text for p in parts if p.name == 'late.md'] == ['Late\n']
+    shop.git('mv', 'late.md', 'last.md')                # both go out now, and each is read
+    shop.commit('Again')
+    assert {p.name for i in sent(shop, MAIN) for p in i.parts if p.text == 'Late\n' and p.before is None} == {'late.md', 'last.md'}
 
 
 def test_two_commands_of_a_hook_can_share_the_lines_of_git(shop, push):
@@ -1263,17 +1481,25 @@ def test_the_command_above_can_be_told_in_one_line(monkeypatch):
         monkeypatch.setattr(command.subprocess, 'run', lambda args, **_: subprocess.CompletedProcess(args, 0, lines.get(int(args[-1]), '').encode()))
         return command.push()
     assert told(' 1 /usr/bin/git -c a=b push -f shop main x:y\n') == command.Push(('main', 'x:y')) and told('1 git push') == command.Push(())
-    assert told('1 git push -o a -o shop main') is None and told('1 git fetch') is None and told('') is None
-    assert told('1 git -C /a --no-pager push shop') == command.Push(()) and told('1 git send push') is None and told('1 git -C push fetch') is None     # `send` can be a push of its own
+    for option in ('-o ', '-o', '-fo ', '--push-option ', '--push-option=', '--push-opt='):          # where its text ends, nobody knows
+        assert told('1 git push -v %sa - b -o c shop -f main' % option) == command.Push((), options=('a - b -o c shop -f main',), sure=False)
+    assert told('1 git push --receive-pack=a b shop main') == told('1 git push --repo shop main') == command.Push((), sure=False)
+    assert told('1 git-lfs pre-push') is None and told('') is None
+    assert told('1 git -C /a --no-pager push shop') == command.Push(()) and told('1 git send push') == told('1 git -C push fetch') == command.Push((), sure=False)     # `send` can be a push of its own
 
 
 @pytest.mark.parametrize(('words', 'refs'), [
     (['shop'], ()), (['shop', 'a', 'tag', 'b'], ('a', 'refs/tags/b')), (['-fu', 'shop', 'a'], ('a',)), (['-o', 'x', 'shop', 'a'], ('a',)), (['-fo', 'x', 'shop', 'a'], ('a',)),
     (['-oall', 'shop', 'a'], ('a',)), (['--repo', 'shop'], ()), (['--repo=shop'], ()), (['shop', '--', '-a'], ('-a',)), (['--repo=shop', 'x', 'a'], None),
-    (['--al', 'shop'], None), (['--no-mirror', 'shop', 'a'], None), (['--no-follow-tags', 'shop', 'a'], ('a',)), (['--unknown', 'shop'], None)])
+    (['--al', 'shop'], None), (['--no-mirror', 'shop', 'a'], None), (['--no-follow-tags', 'shop', 'a'], ('a',)), (['--no-tags', 'shop', 'a'], ('a',)), (['--push-opt', 'x', 'shop', 'a'], ('a',)), (['--unknown', 'shop'], None)])
 def test_what_a_push_names(words, refs):
     found = command.parsed(words)
-    assert (found and found.refs) == refs
+    assert (found.refs if found.sure else None) == refs and found.options == tuple(words[1:2] if words[0] in ('-o', '-fo', '--push-opt') else ['all'] * ('-oall' in words))
+
+
+def test_the_last_of_two_options_counts():
+    for some in ('tags', 'follow-tags'):
+        assert command.parsed(['--' + some, '--no-' + some, 'shop']) == command.Push(()) and command.parsed(['--no-' + some, '--' + some, 'shop']).modes == {'--' + some}
 
 
 def test_what_is_no_plain_file(shop, monkeypatch):
@@ -1309,6 +1535,61 @@ def test_a_word_is_there_in_one_reading_of_a_file(shop, data, kind, words):
     parts = [p for i in sent(shop, MAIN) for p in i.parts if p.name == 'a']
     assert kind in {p.kind for p in parts} and all(any(word in p.text for p in parts if p.before is None) for word in words)
     assert all(word in p.before for p in parts if p.before for word in words) and any(p.before for p in parts)
+
+
+ROWS = 'Leek soup for a cook and for each guest\n' * 9
+
+
+@pytest.mark.parametrize(('data', 'words'), [
+    ('Gr\xfc\xdfe, caf\xe9 \xab \xe0 la carte \xbb\n'.encode('latin-1'), ['Gr\xfc\xdfe, caf\xe9']), (b'menu.md\0soup.md\0salt.md', ['soup.md']), (ROWS.encode() + b'\x1a', ['guest']),
+    ((ROWS + 'Gr\xfcnfink').encode('cp850'), ['Gr\xfcnfink']), ((ROWS + 'a Gr\xfcner\n\n  Apfel\nand soup\n' + ROWS).encode('cp850'), ['a Gr\xfcner\n\n  Apfel\nand']), ((ROWS + 'Leek\nand\ncr\xe8me\n').encode('mac-roman'), ['Leek\nand\ncr\xe8me']), ((ROWS + '\u0141\xf3d\u017a').encode('cp1250'), ['\u0141\xf3d\u017a']), ((ROWS + '\u0141\xf3d\u017a').encode('iso8859-2'), ['\u0141\xf3d\u017a']),
+    ((ROWS + 'Kuru \u0131spanak').encode('cp1254'), ['Kuru \u0131spanak']), ((ROWS + 'Cr\xe8me').encode('mac-roman'), ['Cr\xe8me']), ((ROWS + 'a \u9752 b').encode('shift-jis'), ['a \u9752 b']),
+    ((ROWS + 'a \u0421\u043e b').encode('koi8-r'), ['a \u0421\u043e b']), ((ROWS + '\u30b9\u30fc\u30d7').encode('shift-jis'), ['\u30b9\u30fc\u30d7']), (ROWS.encode() + 'caf\xe9 \u0421\u043e\u043b\u044c '.encode() + b'caf\xe9', ['caf\xe9 \u0421\u043e\u043b\u044c'])])
+def test_a_text_that_is_nearly_plain_is_a_text(data, words):
+    """Nothing says which code such a text is in, so it is read in each that it can be in."""
+    [first, *more] = repository._readings(data)
+    assert first[0] == 'file' and {kind for kind, _ in more} <= {'data'} and all(any(word in text for _, text in [first, *more]) for word in words)
+
+
+def test_only_what_stands_near_such_letters_is_read_in_each_code():
+    """In a program without breaks, all the rest reads alike in each of them."""
+    data = ('/* Gr\xfcnfink */\n' + 'soup and leek ' * 20_000 + 'the cr\xe8me').encode('latin-1')
+    [first, *more] = repository._readings(data)
+    assert first[0] == 'file' and first[1].endswith('cr\xe8me') and len(first[1]) > 250_000 and ('data', first[1]) not in more
+    codes = [text for _, text in more if text.startswith('/* Gr') and len(text) < 2_000]
+    assert len(codes) > 9 and all(text.count('\n') == 1 and 'soup and leek ' * 20 in text for text in codes)
+    assert any('Gr\xfcnfink */' in text and 'leek the cr\xe8me' in text for text in codes)
+
+
+def test_where_nobody_knows_what_a_command_sends_each_other_branch_counts(shop):
+    """One that is only behind sends nothing, nor does one that git named or that the destination lacks."""
+    start = shop.git('rev-parse', 'HEAD')
+    theirs = shop.commit('More')
+    shop.git('checkout', '-q', '-b', 'wip', start)
+    ours = shop.commit('Salt')
+    shop.git('branch', 'behind', start)
+    shop.git('branch', 'new', start)
+    there = {'refs/heads/%s' % name: theirs for name in ('main', 'wip', 'behind')}
+    for sure, named, found in ((False, {}, [('', ours)]), (False, {'refs/heads/wip': ours}, []), (True, {}, [])):
+        assert repository._refused(str(shop.path), command.Push(('behind',), sure=sure), 'shop', there, named) == [('', start), *found]
+
+
+def test_a_push_of_very_many_tags_is_looked_at_fast(shop, monkeypatch):
+    tags = {'refs/tags/v%d' % n: '%040x' % (n + 1) for n in range(20_000)}
+    monkeypatch.setattr(repository, '_refs', lambda *_, **__: [*tags.items(), ('refs/tags/new', 'f' * 40)])
+    start = time.perf_counter()
+    assert repository._refused(str(shop.path), command.Push((), frozenset(['--tags'])), 'shop', tags, {}) == [('', 'f' * 40)] and time.perf_counter() - start < 4
+
+
+@pytest.mark.parametrize('data', [
+    (ROWS + '\u0421\u043e\u043b\u044c').encode('cp1251'), (ROWS + '\u0421\u043e\u043b\u044c').encode('iso8859-5'), (ROWS + '\u0421\u043e\u043b\u044c').encode('cp866'), (ROWS + '\u30b9\u30fc\u30d7').encode('euc-jp'),
+    (ROWS + '\u30b9\u30fc\u30d7' * 9).encode('shift-jis'), 'Leek'.encode('utf-16-le'), b'%PDF-1.4\n' + ROWS.encode() + b'\xe9', ROWS.encode() * 40 + b'\x89PNG' + bytes(range(1, 255)), ROWS.encode() * 40 + bytes(3) + ROWS.encode(),
+    ROWS.encode() * 40 + gzip.compress(b'Leek soup'), gzip.compress(b'Leek soup'), 'Caf\xe9\n'.encode('latin-1') * 30_000, random.Random(3).randbytes(300),
+    b'Leek sou\1' * 99 + b'\xe9', b'PK\3\4' + ROWS.encode() + b'\xe9', (ROWS + '\u0447\u0430\u0439').encode('cp1251')])
+def test_what_nobody_can_be_sure_to_read_is_no_text(data):
+    """A word in a script of its own could be in many codes, and among much text there can be a small picture."""
+    read = repository._readings(data)
+    assert 'file' not in {kind for kind, _ in read} and ('data', data.decode('utf-8', 'replace')) in read
 
 
 @pytest.mark.parametrize('name', ['caf\xe9'.encode(), 'caf\xe9'.encode('latin-1')])
@@ -1464,7 +1745,10 @@ def push(shop, tmp_path):
         (tmp_path / 'verifier.toml').write_text('[pack.kitchen]\npath = "checks.py"\n[suite.pre-push]\nall = %s\n' % json.dumps(items))
 
     def go(*refs):
-        r = subprocess.run(['git', '-C', str(shop.path), 'push', 'shop', *refs], capture_output=True, text=True)
+        for _ in range(9):                              # git itself is stopped now and then where it has an option and nothing to send
+            r = subprocess.run(['git', '-C', str(shop.path), 'push', 'shop', *refs], capture_output=True, text=True)
+            if r.returncode != -13:
+                break
         return r.returncode, r.stdout + r.stderr, (tmp_path / 'hints').read_text()
     suite('kitchen.salt')
     go.suite = suite
