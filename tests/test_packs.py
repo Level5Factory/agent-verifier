@@ -62,11 +62,11 @@ def test_a_finding_that_can_be_old_is_the_same_whatever_a_file_was_before(name):
     pack, marked = ext.find(name, folder(name)), set()
     for f in (f for f in pack.fixtures if f.input.surface == 'change'):
         for look in (compile_plan(c) for c in ext.checks_of(pack, f.settings) if 'change' in c.reads):
-            found = [x for x in look(f.input).findings if x.about]
-            marked |= {x.rule for x in found}
+            found = [(x, x.about) for x in look(f.input).findings if x.about]
+            marked |= {x.rule for x, _ in found}
             for was in (lambda p: None, lambda p: '', lambda p: p.text, lambda p: p.text + '\nSoup and bread are on the menu.\n'):
                 then = look(replace(f.input, parts=tuple(replace(p, before=was(p)) for p in f.input.parts)))
-                assert [x for x in then.findings if x.about] == found
+                assert [(x, x.about) for x in then.findings if x.about] == found
     assert marked == {name + '.' + x for x in OLD.get(name, [])}
 
 
@@ -105,6 +105,155 @@ def test_no_new_fault_hides_behind_an_old_one(name, settings, before, after, fou
     suite = all_(*ext.checks_of(pack, {**pack.settings, **settings}))
     report = compile_plan(compose.new(suite))(Input('change', parts, tree=tree, unread=unread, still=still, still_unread=still_unread, was=was))
     assert not report.errors and [f.rule for f in report.findings] == [name + '.' + x for x in found] and len(report.known) == known
+
+
+def test_a_name_that_holds_a_term_in_another_encoding_is_not_printed():
+    name, terms = '\xd1\xee\xeb\xfc.md', {'terms': ['\u0421\u043e\u043b\u044c'], 'required': False}         # as cp1251 has it
+    given = Input('commits', (Part(name, '', 'file', None, 'c1'),), to='x')
+    for show in (False, True):
+        [f] = output.without_hidden(compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {**terms, 'show': show})))(given))[0].findings
+        assert ('in the name' in f.why, name in str(f), f.line) == (True, show, 0)
+    [found] = compile_plan(ext.checks_of(ext.find('disclosure', folder('disclosure')), terms)[0])(Input('change', (Part(r'\xd1\xee\xeb\xfc.md', 'Rice\n'),))).findings
+    assert 'in the name' in found.why and 'xd1' not in found.where                     # as a change has it
+
+
+def test_no_other_check_names_a_branch_with_a_term_in_another_encoding():
+    name = '\u0421\u043e\u043b\u044c'.encode('cp1251').decode('latin-1')
+    for show in (False, True):
+        checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['\u0421\u043e\u043b\u044c'], 'required': False, 'show': show})
+        [found] = compile_plan(all_(*checks))(Input('commits', (Part('branch', name, 'branch'),), to='x')).findings
+        assert ('in the name' in found.why, found.hides) == (True, '' if show else name)
+        [said] = checks[0].hide(['refs/heads/%s is behind' % name])
+        assert (name in said, 'is behind' in said) == (show, True)
+
+
+def test_a_commit_whose_message_nobody_could_read_is_named():
+    name = 'commit 1a2b3c4d5'
+    given = Input('commits', (Part(name, 'Blue Heron, soup', 'commit', commit='c1'), Part(name, 'encoding Blue Heron', 'header', commit='c1')), to='x', unread=(name,))
+    report = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['Blue Heron'], 'required': False})))(given)
+    assert len(report.findings) == 3 and all(f.where == name for f in output.without_hidden(report)[0].findings)
+
+
+def test_the_name_of_a_file_is_hidden_where_a_place_may_hold_it():
+    """The name also stands in what was not read."""
+    name, terms = '\xd1\xee\xeb\xfc.md', ['\u0421\u043e\u043b\u044c', 'private:kitchen/recipes']
+    for seen in ([], [name]):
+        report = compile_plan(all_(*ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': terms, 'required': False, 'seen': seen})))(
+            Input('commits', (Part(name, '', 'file', None, 'c1'),), to='https://git.example/kitchen/recipes', unread=(name,)))
+        shown, unread = output.without_hidden(report, (name,))
+        assert {f.level for f in shown.findings} <= {WARN} and name not in str(shown.findings) + str(unread)
+
+
+SAID = [('\u8ba1\u5212', 'gbk'), ('\u4e2d\u56fd', 'gb18030'), ('\u516c\u8def', 'gbk'), ('\u98df\u9e7d', 'big5'), ('\u4e2d\u6751', 'euc-jp'), ('\u30b9\u30fc\u30d7', 'euc-jp'), ('\u30b9\u30fc\u30d7', 'shift-jis'), ('\ud55c\uad6d', 'euc-kr'),
+        ('\ucc45\uc0c1', 'cp949'), ('\ucc45\uc0c1', 'johab'), ('\u041f\u0451\u0442\u0440', 'cp1251'), ('\u0421\u043e\u043b\u044c', 'cp866'), ('\u0421\u043e\u043b\u044c', 'koi8-r'), ('\u0421\u043e\u043b\u044c', 'iso8859-5'), ('\u0421\u043e\u043b\u044c', 'mac-cyrillic'),
+        ('\u041c\u0435\u043d\u0456', 'koi8-u'), ('\u0395\u03af\u03bd\u03b1\u03b9', 'cp737'), ('\u0e2a\u0e21\u0e38\u0e14', 'cp874'), ('\u0e02\u0e49\u0e32\u0e27', 'cp874'), ('\u05de\u05dc\u05d7\u05d9\u05dd', 'cp862'), ('\u0628\u0635\u0644\u0627', 'cp1256'),
+        ('\u98df\u54c1', 'gbk'), ('\u4ec0\u4e48', 'gbk'), ('Gr\xfcner Apfel', 'cp437'), ('Cr\xe8me', 'mac-roman'), ('\u0160unka', 'cp852'), ('\u0421\u0438\u043d\u044f\u044f \u0446\u0430\u043f\u043b\u044f', 'cp1251'), ('\u5c71\u7530 \u592a\u90ce', 'shift-jis')]
+
+
+def _coded(text, code):
+    """As git has a message that was written in this encoding: each byte that is no UTF-8 as a letter of Latin-1."""
+    return text.encode(code).decode('utf-8', repository.LOOSE)
+
+
+def _said(text, terms, kind='commit'):
+    checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': terms, 'required': False, 'seen': ['**']})
+    return [(f.rule.split('.')[1], f.line) for f in compile_plan(all_(*checks))(Input('commits', (Part('soup', text, kind, commit='c1'),), to='x')).findings]
+
+
+@pytest.mark.parametrize(('term', 'code'), SAID)
+def test_a_term_is_found_in_an_encoding_that_nothing_names(term, code):
+    near = '\u6751\u516c' if code in ('gbk', 'gb18030', 'big5', 'euc-jp', 'shift-jis') else '\u0e01' if code == 'cp874' else ''
+    said = ['Fix the %s page', '%s', 'Add rice\n\n(%s)', near + '%s' + near]
+    if ' ' in term:
+        said += [x % term.replace(' ', y) for x in ('%s', 'x %s x') for y in ('-', '\n  ', '_', *('\u3000\u30fb' if near else '\xa0' * (code != 'cp1251') + '\xa0\u2013' * (code == 'cp1251')))]
+    for text in said:
+        for form in (str, str.lower, str.upper, str.capitalize) if len(term) == len(term.upper()) else (str,):
+            for kind in ('commit', 'branch', 'person', 'header'):
+                assert set(_said(_coded(text % form(term) if '%s' in text else form(text), code), [term], kind)) == {('terms', 3 if 'rice' in text else 1)}, (text, kind)
+    assert _said(_coded('Fix the %s page' % term, code), ['Blue Heron']) == []
+
+
+@pytest.mark.parametrize('text', [
+    '\xe4\xf6\xfc\xdf \xe1\xe9\xed\xf3\xfa\xfc\xf1 \u011b\u0161\u010d\u0159\u017e\xfd\xe1\xed\xe9 \xe0\xe1\xe2\xe3\xe4\xe5', '\u201cSoup\u201d \u2192 5 \u20ac \xa9 \xae \xab\xa0Leek\xa0\xbb \U0001f600\U0001f389 \u250c\u2500\u2510 \xb7\xb7\xb7',
+    '\u5c0f\u9ea6\u7c89\u306e\u30d1\u30f3\u3068\u5869', '\uc18c\uae08\uacfc \ucd94\uac00', '\u0424\u0430\u0441\u043e\u043b\u044c \u0438 \u0440\u0438\u0441', '\u0e19\u0e49\u0e33\u0e1b\u0e25\u0e32', '\u03a6\u03b1\u03ba\u03ad\u03c2'])
+def test_a_message_in_utf_8_holds_no_term_in_another_encoding(text):
+    assert _said(text, [term for term, _ in SAID]) == []
+
+
+@pytest.mark.parametrize(('term', 'text'), [
+    ('L\xf5ks', 'N\xfc\xfcd l\xe4ks see katki'), ('S\u0131ra', 'P\u0159idej pl\xe1tek s\xfdra'), ('Par\xe1', 'Remplac\xe9 par\xa0: la soupe'),              # one letter in the place of another one
+    ('\u0e41\u0e1a\u0e19', 'C\u1ea3m \u01a1n m\u1eb9'), ('\u0e41\u0e1a\u0e01', 'Ch\xe0o b\u1ea1n'), ('\u0e41\u0e1a\u0e19', '\xab\xa0\u1eb9\xa0\xbb'), ('\u0445\u043e\u0434', '\u5ba4'),        # three bytes, which are one letter
+    ('\u03bb\u03bf\u03c3', '\ub2e4\uace0 '), ('\u9f8d\u9f8d', '\u0444\u0444'), ('\u7ad9\u5458', '\u0561\u057e\u0531'),
+    ('\u0144\u015e\u015f\u0144\u015e\u015f', '\u4e2d\u4e2d'), ('\u0445\u0431\u0439\u0443\u0411\u043e', '\u5869\u306e'), *(('\u929d\u51cb\u8449', '\u4e2d' * n) for n in (998, 999, 1000))])     # wherever a long text without spaces is cut
+def test_a_word_in_utf_8_that_has_the_bytes_of_a_term(term, text):
+    assert _said(text, [term]) == _said('Add %s, now' % text, [term]) == []
+
+
+def test_a_term_that_is_utf_8_by_accident_in_another_encoding():
+    """Such as these two signs in GBK. They are letters of two scripts, which stand side by side in no word."""
+    terms, said = ['\u98df\u54c1'], '\u02b3\u01b7'
+    assert said == _coded(terms[0], 'gbk')
+    for text in (said, 'Add %s, now' % said, '(%s)' % said, *(_coded(x, 'gbk') for x in ('\u6309\u98df\u54c1', '\u98df\u54c1\u6309', '\u98df\u54c1\u5c55', '\u5c0f\u98df\u54c1'))):
+        assert _said(text, terms) == [('terms', 1)], text
+    for term in ('\u7ad9\u5458', '\u754e\u90a6\u554a'):              # the same, where no other letter stands beside it, or where nothing has a name in UTF-8
+        assert _said('Add %s, now' % _coded(term, 'gbk'), [term]) == [('terms', 1)], term
+    for n in range(998, 1003):                          # wherever a long text without spaces is cut
+        for text in ('\u4e2d' * n + said, said + '\u4e2d' * n, '\u4e2d' * n + said + '\u4e2d' * n):
+            assert _said(text, terms) == [('terms', 1)] and _said(text.replace(said, '\u01b7'), ['\u54c1\u54c1']) == [], n
+    assert _said(said, terms, 'file') == _said(said, terms, 'data') == []
+
+
+def test_a_term_in_another_encoding_right_beside_other_words():
+    """The byte beside it can make one letter with its first or its last one, or look like a letter."""
+    for term, text, code, there in (
+            ('\u6309\u94ae', '\u59b9\u6309\u94ae', 'gbk', 1), ('\u5c0f\u59b9', '\u5c0f\u59b9\u6309', 'gbk', 1), ('\u98df\u76d0', 'x\u98df\u76d0x', 'gbk', 1), ('\u98df\u76d0', '2\u98df\u76d02', 'gbk', 1),
+            ('ABC\u5546\u5e97', '\u682a\u5f0f\u4f1a\u793eABC\u5546\u5e97', 'shift-jis', 1), ('ABC\u5546\u5e97', '\u516c\u53f8ABC\u5546\u5e97', 'big5', 1), ('ABC\u5546\u5e97', 'fooABC\u5546\u5e97', 'shift-jis', 0),
+            ('\u041f\u0435\u0442\u0440\u043e\u0432', '\xab\u041f\u0415\u0422\u0420\u041e\u0412\xbb', 'cp1251', 1), ('\u041f\u0435\u0442\u0440\u043e\u0432', '\u041f\u0415\u0422\u0420\u041e\u0412\u20132', 'cp1251', 1),
+            ('\u041f\u0435\u0442\u0440\u043e\u0432', '\u041f\u0415\u0422\u0420\u041e\u0412\u0410', 'cp1251', 0), ('\u041f\u0435\u0442\u0440\u043e\u0432', '\u041f\u0415\u0422\u0420\u041e\u0412\u0451', 'cp1251', 0),
+            ('\u0421\u043d\u0435\u0433', '\xab\u0421\u041d\u0415\u0413\xbb', 'cp1251', 1),
+            ('\u0421\u0438\u043d\u044f\u044f \u0446\u0430\u043f\u043b\u044f', '\u0421\u0438\u043d\u044f\u044f. \u0426\u0430\u043f\u043b\u044f', 'cp1251', 0)):          # the end of a sentence
+        assert _said(_coded(text, code), [term]) == [('terms', 1)] * there, text
+
+
+@pytest.mark.parametrize('code', ['cp1251', 'cp866', 'koi8-r', 'iso8859-5', 'mac-cyrillic'])
+def test_a_longer_word_in_another_encoding_is_no_term(code):
+    for word in ('\u0444\u0430\u0441\u043e\u043b\u044c', '\u0441\u043e\u043b\u044c\u044e', '\u0444\u0430\u0441\u043e\u043b\u044c\u044e', '\u0441\u043e\u043b\u044c2'):
+        assert _said(_coded('Add %s, now' % word, code), ['\u0421\u043e\u043b\u044c']) == [], word
+
+
+def test_which_words_are_looked_for_in_another_encoding():
+    for term, text, code, there in (
+            ('\u0441\u043e\u043b\u044c', '\u0421\u043e\u043b\u044c', 'cp1251', 1), ('\u0421\u043e\u043b\u044c', '\u0421\u041e\u043b\u044c', 'cp1251', 0),            # with a capital, but not in any mix
+            ('\u0441\u0438\u043d\u044f\u044f \u0446\u0430\u043f\u043b\u044f', '\u0421\u0438\u043d\u044f\u044f \u0446\u0430\u043f\u043b\u044f', 'cp1251', 1), ('\u0441\u0438\u043d\u044f\u044f \u0446\u0430\u043f\u043b\u044f', '\u0421\u0438\u043d\u044f\u044f \u0426\u0430\u043f\u043b\u044f', 'cp1251', 1),
+            ('\u0440\u0438\u0441', '\u0440\u0438\u0441', 'cp866', 1), ('\u0427\u0430', '\u0427\u0430', 'cp866', 0),            # three bytes, and two
+            ('\u0442\u0430\u043a', '\u0442\u0430\u043a', 'cp866', 1),            # three that are one sign in UTF-8, and no letter
+            ('\xd6le', '\xd6le', 'cp437', 0), ('\xd6len', '\xd6len', 'cp437', 1),                    # the same with plain letters among them
+            ('\u0141aba', '\u0141aba', 'cp1250', 0), ('\u0141aba', '\u0141aba', 'cp852', 1), ('\u0141abas', '\u0141abas', 'cp1250', 1)):          # a usual letter alone, and one that no text in UTF-8 has
+        assert _said(_coded('Add %s, now' % text, code), [term]) == [('terms', 1)] * there, text
+    pack = ext.find('disclosure', folder('disclosure')).checks.__globals__
+    lists = [pack['read']('a list', ['Cr\xe8me', '\u0421\u043e\u043b\u044c'])]
+    assert not [*pack['elsewhere']('Cr\xe8me', lists)]           # as it stands, which another reading finds
+    said = _coded('\u0421\u043e\u043b\u044c', 'cp1251')
+    assert [lines for *lines, _ in pack['elsewhere']('%s\nrice, %s, %s\r\n\r%s' % ((said,) * 4), lists)] == [[1, 1], [2, 2], [2, 2], [4, 4]]
+    lists = [pack['read']('a list', ['\u0421\u0438\u043d\u044f\u044f \u0446\u0430\u043f\u043b\u044f'])]
+    assert [lines for *lines, _ in pack['elsewhere'](_coded('Rice\n\u0421\u0438\u043d\u044f\u044f\n\n\u0446\u0430\u043f\u043b\u044f', 'cp1251'), lists)] == [[2, 4]]
+
+
+def test_the_guide_says_how_many_encodings_there_are():
+    codes = sys.modules[ext.find('disclosure', folder('disclosure')).checks.__globals__['elsewhere'].__globals__['written'].__module__].CODES
+    with open(os.path.join(ROOT, 'docs', 'PACKS.md'), encoding='utf-8') as f:
+        assert 'as %d encodings write it' % len(set(codes)) in f.read()
+
+
+def test_two_findings_that_print_the_same_are_one():
+    """Such as those on two long sentences of one line. And what they are about is not handed on to be printed."""
+    prose = next(c for c in ext.checks_of(ext.find('guidance', folder('guidance'))) if c.name == 'guidance.prose')
+    now = Input('change', (Part('AGENTS.md', '%s one. %s two.' % (WORDY, WORDY[::-1])),))
+    [found] = compile_plan(prose)(now).findings
+    was = Before(Input('change', ()), {'AGENTS.md': now.parts[0]}, frozenset({'AGENTS.md'}), frozenset({'AGENTS.md'}))
+    assert found.line == 1 and compile_plan(compose.new(prose))(replace(now, was=was)).known == [found]
+    said = output.without_hidden(Report(findings=[replace(found, words=('one',))]))[0].findings
+    assert [(f.words, f.about) for f in said] == [((), '')]
 
 
 @pytest.mark.parametrize('name', PACKS)
@@ -217,7 +366,7 @@ UNITS = ['1,', '(', '[a', '](<', '](a(', '[a]: ', '9', '[', '](', '](x', '```a\n
 LONG = [(before, sign, after) for before, after in (
             (TAG + ' MIT', 'x'), (TAG + ' (', ')'), ('from ', ''), ('from a.', 'x'), ('import a', ''), ('print "x"\nimport ', '('),
             ('12 tests: 9 passed', 'x'), ('[a](', 'x'), ('[a](<', 'x'), ('[a]: ', 'x'), ('`', ''), ('```', '`'), ('- ', 'x'), ('-r ', 'x'), ('soup', 'x'), ('soup==1', ' x'))
-        for sign in (' ', 'a', '1', '(', '*', '-', '`', '\\')]
+        for sign in (' ', 'a', '1', '(', '*', '-', '`', '\\')] + [('"blue".', '\n', '..\n"heron"')]
 
 
 @pytest.mark.parametrize('name', ['AGENTS.md', 'a.py', 'requirements.txt', 'lifecycle.yaml'])
@@ -476,7 +625,7 @@ SHAPES = [
     ('an address with a password', 'https://:', (WORD, 16), '@[::1]/'),
     ('a JSON Web Key', '{"kty": "RSA", "d": "', (SAFE, 86), '"}'), ('an AWS key', 'ABIA', (UPPER, 16)), ('an AWS key', 'ABSK', (WORD, 128)),
     ('an Azure secret', (WORD, 3), '8Q~', (WORD, 34)), ('a GitHub token', 'github_pat_', (WORD, 82)), ('a GitLab token', 'glagent-', (SAFE, 50)), ('a GitLab token', 'GR1348941', (SAFE, 20)),
-    ('an OpenAI key', 'sk-', (WORD, 48)), ('an OpenRouter key', 'sk-or-v1-', (HEX, 64)), ('an xAI key', 'xai-', (WORD, 80)), ('a Groq key', 'gsk_', (WORD, 52)),
+    ('an OpenAI key', 'sk-', (WORD, 48)), ('an OpenRouter key', 'sk-or-v1-', (HEX, 64)), ('an API key', 'sk-', (HEX, 32)), ('an API key', 'sk-lf-', (HEX, 8), *['-', (HEX, 4)] * 3, '-', (HEX, 12)), ('an xAI key', 'xai-', (WORD, 80)), ('a Groq key', 'gsk_', (WORD, 52)),
     ('a Perplexity key', 'pplx-', (WORD, 48)), ('a Cursor key', 'key_', (HEX, 64)), ('a Replicate token', 'r8_', (WORD, 37)), ('a LangSmith key', 'lsv2_pt_', (HEX, 32), '_', (HEX, 10)),
     ('a Tavily key', 'tvly-dev-', (WORD, 32)), ('a Docker token', 'dckr_oat_', (SAFE, 32)), ('a Mailgun key', 'key-', (HEX, 32)), ('a Mailchimp key', (HEX, 32), '-us21'),
     ('a Brevo key', 'xkeysib-', (HEX, 64), '-', (WORD, 16)), ('a Vault token', 'hvb.', (SAFE, 138)), ('a Doppler token', 'dp.pt.', (WORD, 43)), ('a 1Password token', 'ops_eyJ', (WORD, 250)),
@@ -508,7 +657,7 @@ def test_digits_for_letters_are_found_beside_the_word_itself(text):
 
 
 @pytest.mark.parametrize(('term', 'text', 'data'), [
-    ('Robin', 'getRobinId', None), ('Wren', None, 'getWrenId'), ('Wren', 'w-r-e-n', None), ('Jay', None, 'j-a-y'), ('Starling', '5tar ling', None),
+    ('Robin', 'getRobinId', None), ('Wren', 'getWrenId', None), ('Wren', None, 'xwRenx, xWrenx'), ('Jay', None, 'getJayId'), ('Wren', 'w-r-e-n', None), ('Jay', None, 'j-a-y'), ('Starling', '5tar ling', None),
     ('Sparrow', '5parrow, spar row', None), ('Sparrow', None, 'x5parrow, spar row'), ('Starling', 'getStarling2', None)])
 def test_a_term_needs_so_many_letters_for_each_other_spelling(term, text, data):
     pack = ext.find('disclosure', folder('disclosure')).checks.__globals__
@@ -704,6 +853,73 @@ def test_what_is_too_much_to_read_is_no_pass(text, cut):
     assert time.perf_counter() - start < 8
 
 
+def test_what_is_packed_too_often_is_no_pass():
+    pack, text = ext.find('disclosure', folder('disclosure')).checks.__globals__, 'Soup for Blue Heron'
+    for deep in range(1, 13):
+        text = base64.b64encode(text.encode()).decode()
+        read = pack['read_as'](text)
+        assert (bool(list(pack['hits'](read, [pack['read']('a list', ['Blue Heron'])]))), any(t.sealed for t in read)) == (deep < 10, deep > 9), deep
+
+
+def test_a_text_that_is_packed_too_often_line_by_line_is_named():
+    data = b'soup'
+    for deep in range(1, 12):
+        data = base64.encodebytes(b'For the soup and the bread of the kitchen, ' + data)
+        assert [f[0] for f in _rules(data.decode(), ['Blue Heron'], surface='commits')] == ['unread'] * (deep > 9), deep
+
+
+@pytest.mark.parametrize('sign', '+-')
+def test_a_patch_of_base64_is_read_without_its_signs(sign):
+    said = ''.join(random.Random(3).choices(string.ascii_letters, k=300)) + ' For the Blue Heron and the soup'
+    for packed in (base64.encodebytes(said.encode()), base64.encodebytes(zlib.compress(said.encode()))):
+        patch = ''.join('%s%s\n' % (sign, x) for x in packed.decode().splitlines())
+        for text in (patch, '@@ -0,0 +1,6 @@\n' + patch, patch + ' Rice\n', patch + 'Thanks\n', 'Soup\n' + patch, '-Rice\n+Leek\n' + patch, 'x' * 76 + '.\n' + patch):
+            assert [rule for rule, _ in _rules(text, ['Blue Heron'])] == ['terms'], text
+
+
+def test_base64_can_have_a_plus_at_the_start_of_two_lines():
+    """There it is no sign of a patch, or what is packed in it could not be unpacked."""
+    some = random.Random(2)
+    there = {True: 0, False: 0}
+    for n in range(400):
+        size = some.choice((600, 900))
+        packed = base64.encodebytes(zlib.compress(('For the Blue Heron ' + ''.join(some.choices(string.ascii_letters, k=size))).encode(), 9)).decode()
+        there[bool(re.search('^[+].*\n[+]', packed, re.M))] += 1
+        assert _rules(packed, ['Blue Heron']) == [('terms', 1)], packed
+    assert there[True] > 0
+
+
+@pytest.mark.parametrize('end', [0, 1, 2, 31])
+def test_a_large_file_in_base64_takes_no_long_time(end):
+    text, start = base64.encodebytes(random.Random(1).randbytes(570_000 + end)).decode(), time.perf_counter()
+    assert _rules(text, ['Blue Heron']) == [] and time.perf_counter() - start < 4
+
+
+@pytest.mark.parametrize('text', [
+    '{"a": 0.3333333333333333, "b": 0.3333333333333333}\n', 'a = 0.3333333333333333\nb = 0.3333333333333333\n', 'x = (x & 0x3333333333333333) + ((x >> 2) & 0x3333333333333333);\n', '3' * 9_000, '33 ' * 3_000,
+    '0x33, ' * 2_000, ('33 ' * 16 + '\n') * 200, '%s\n' % ('3' * 63 + 'd') * 200, 'MzMz' * 2_000, '\\x33' * 2_000, 'Qk' + 'MzMz' * 9_000])
+def test_a_row_of_the_same_sign_is_no_text_in_a_text(text):
+    """On the base 16, a row of 3s is a row of 3s again."""
+    start = time.perf_counter()
+    assert _rules(text, ['Blue Heron'], surface='commits') == [] and time.perf_counter() - start < 1
+
+
+@pytest.mark.parametrize(('text', 'found'), [
+    ('https://cook:%s@api.kitchen.dev' % '3000?soupBread', True), ('http://localhost:3000?email=cook@soup.dev', False), ('https://api.kitchen.dev:8443?user=cook@soup.dev', False), ('https://cook:%s@api.kitchen.dev' % '3000soup?Bread', True),
+    *(('postgres://cook:%s@db.kitchen.dev/menu' % x, False) for x in ('passphrase', 'APIKEYHERE', 'my_passwort', 'anonymous')), ('postgres://cook:%s@db.kitchen.dev/menu' % 'adminPassword', True),
+    ('postgres://cook:postgres@localhost.localdomain/menu', False)])
+def test_what_is_no_password_in_an_address(text, found):
+    assert _rules(text) == [('keys', 1)] * found
+
+
+def test_a_long_password_of_usual_words_takes_no_long_time():
+    start = time.perf_counter()
+    for words in ('the_new_old_', 'my-', 'pg_', 'userkey'):
+        text = ('https://cook:%s@db.kitchen.dev/\n' % ('newuserkey_' + words * (3_900 // len(words)) + 'zz')) * 30
+        assert len(_rules(text)) == 30, words
+    assert time.perf_counter() - start < 5
+
+
 def test_a_picture_or_a_broken_file_after_the_name_of_a_folder_is_named():
     pack, junk = ext.find('disclosure', folder('disclosure')).checks.__globals__, bytes(range(128, 256))
     for data, sealed in ((b'\x89PNG' + junk, True), (b'\x1f\x8b\x08' + junk, True), (b'x\x9c' + junk, False), (b'\x89PNG' + junk[:90], False)):
@@ -869,6 +1085,20 @@ def _rules(text, terms=(), before=None, surface='message', **settings):
     return [(f.rule.split('.')[1], f.line) for f in compile_plan(all_(*checks))(Input(surface, (Part('a.txt', text, before=before),))).findings]
 
 
+@pytest.mark.parametrize(('host', 'real'), [('db.kitchen.dev', True), ('db.prod.internal:5432', True), ('10.0.0.5', True), ('db', False), ('localhost', False), ('menu.localhost', False), ('127.0.0.1', False),
+                                            ('0.0.0.0:5432', False), ('db.kitchen.example', False), ('example.com', False), ('host.docker.internal', False), ('menu.svc.cluster.local', False),
+                                            ('db.kitchen.dev.', True), ('db.kitchen.dev\u306b', True), ('\u6599\u7406.\u65e5\u672c', True), ('db.my-example.com', True), ('127.0.0.1.kitchen.dev', True), ('db.kitchen.example.', False), ('db.kitchen.example\u306b', False),
+                                            ('127.0.0.1.', False), ('127.0.0.1\u306b', False), ('menu.localhost.', False),
+                                            ('[2a01:4f8:c0c::5]', True), ('[2a01:4f8:c0c::5]:5432', True), ('[::ffff:10.0.0.5]', True), ('[fe80::5%eth0]', True), ('[::1]', False), ('[::1]:5432', False), ('[::]', False), ('[::ffff:127.0.0.1]', False),
+                                            ('db.kitchen.dev?application_name=cook@laptop', True), ('localhost?application_name=cook@laptop.kitchen.dev', False)])
+def test_a_usual_password_is_a_real_one_at_a_real_server(host, real):
+    for word in ('postgres', 'rootpassword', 'admin' + '123', 'soupandbread'):
+        for text in ('postgres://cook:%s@%s/menu', 'It is postgres://cook:%s@%s'):
+            assert _rules(text % (word, host)) == [('keys', 1)] * real, (word, text)
+    for word in ('password', 'my-secret-password', 'GITLAB_TOKEN', 'GITHUB_PAT', 'accesskey', 'yourpassword', 'token1234', '[password]', 'x-oauth-basic', 'testtest'):
+        assert _rules('postgres://cook:%s@%s/menu' % (word, host)) == [], word
+
+
 def _openssh(seed):
     """One as `ssh-keygen -t ed25519` writes it without a passphrase: all of them begin with the same line."""
     lines = textwrap.wrap(base64.b64encode(b'openssh-key-v1\0\0\0\0\4none\0\0\0\4none\0\0\0\0\0\0\0\1\0\0\0\x33\0\0\0\x0bssh-ed25519\0\0\0 ' + random.Random(seed).randbytes(200)).decode(), 70)
@@ -902,7 +1132,7 @@ PASSED = 's0up4nd' + '7bre8d'
 
 @pytest.mark.parametrize(('text', 'found'), [
     ('postgresql://cook:%s@/menu?host=/cloudsql/kitchen:eu:soup', True), ('postgres://cook:%s@${DB_HOST}:5432/menu', True), ('f"postgres://cook:%s@{host}:5432/menu"', True), ('"mongodb://cook:%s@" + host', True),
-    ('smtp://cook@kitchen.example:%s@smtp.kitchen.example:587', True), ('https://aws:' + 'k9Lm2Pq7Xw' * 90 + '%s@git.example/pypi/', True), ('postgres://cook:S0up@%s@db.example/menu', True),
+    ('smtp://cook@kitchen.example:%s@smtp.kitchen.example:587', True), ('https://aws:' + 'k9Lm2Pq7Xw' * 90 + '%s@git.example/pypi/', True), ('postgres://cook:S0up@%s@db.example/menu', True), *(('postgres://cook:%%s%s@db.example/menu' % x, True) for x in ('@oup.2024', '@oup=1', '@oup?1', '@2024&Bread', '@Soup=9', '@Kq9.Lm2pW')), ("postgres://cook:S0up'%s@db.example/menu", True), ("'postgres://cook:'%s'@db.example/menu'", False),
     ('{"x":"postgres:\\/\\/cook:%s@db.example\\/menu"}', True), ('"postgres://cook:%s@#{host}/menu"', True), ('uses: docker://node:22.11.0-%s@sha256:' + '0f1e2d3c' * 8, False)])
 def test_a_password_is_found_in_each_kind_of_address(text, found):
     assert _rules(text % PASSED) == [('keys', 1)] * found
@@ -910,7 +1140,7 @@ def test_a_password_is_found_in_each_kind_of_address(text, found):
 
 @pytest.mark.parametrize(('text', 'found'), [
     ('AWS_SECRET_ACCESS_KEY=%s', True), ('  - name: AWS_SECRET_ACCESS_KEY\n    value: %s\n', True), ('{"name": "AWS_SECRET_ACCESS_KEY", "value": "%s"}', True), ('variable "aws_secret_access_key" {\n  default = "%s"\n}', True),
-    ('variable "aws_secret_access_key" {\n  type        = string\n  description = "for the kitchen"\n  sensitive   = true\n  default     = "%s"\n}', True), ('secret_access_key: str = "%s"', True), ('  AwsSecretAccessKey:\n    Type: String\n    Default: %s\n', True),
+    ('variable "aws_secret_access_key" {\n  type        = string\n  description = "for the kitchen"\n  sensitive   = true\n  default     = "%s"\n}', True), ('secret_access_key: str = "%s"', True), ('SecretAccessKey: aws.String("%s"),', True), ('  AwsSecretAccessKey:\n    Type: String\n    Default: %s\n', True),
     ("process.env.AWS_SECRET_ACCESS_KEY || '%s'", True), ('const secretAccessKey: string = "%s"', True), ('config.setSecretKey("%s");', True), ('  - name: AWS_SECRET_ACCESS_KEY\n    valueFrom: %s\n', False)])
 def test_a_secret_is_found_where_its_name_is_a_field_of_its_own(text, found):
     assert _rules(text % FORTY) == [('keys', 1)] * found
@@ -933,6 +1163,12 @@ def test_a_private_key_beside_a_sample_counts():
     for made_up, real in ((1, 2), (2, 1)):
         both = json.dumps({'guide': _openssh(made_up), 'kitchen': _openssh(real)})
         assert _rules(both, samples=[_openssh(made_up)]) == [('keys', 1)] and not _rules(both, samples=[_openssh(1), _openssh(2)])
+
+
+def test_a_private_key_that_is_no_sample_takes_no_long_time():
+    start = time.perf_counter()
+    assert _rules(_openssh(1).replace('\n-----END', '\\' * 15_000 + '\n-----END'), samples=[_openssh(2)]) == [('keys', 1)]
+    assert time.perf_counter() - start < 0.5
 
 
 def test_a_token_ends_before_the_dots_that_follow_it():
@@ -1581,3 +1817,12 @@ def test_skipped_tests_are_named_as_far_as_there_is_room():
     found, = compile_plan(check)(Input('message', (Part('report.xml', report, 'message'),))).findings
     assert found.why.startswith('500 of 501 tests were skipped, and at most 0 may be, such as soup.test_0, soup.test_1, ')
     assert len(found.why) <= output.LONGEST
+
+
+@pytest.mark.parametrize(('text', 'found'), [
+    ('caf\xe9 Sea%sHeron' % (' ' * 900), True), ('caf\xe9 Sea\n"%s"\nHeron' % (' ' * 90), True), ('caf\xe9 %s Sea%s Heron %s' % ('x' * 295, ' soup' * 200, 'x' * 294), False)])
+def test_what_is_left_out_of_a_text_in_an_unknown_encoding_joins_no_term(text, found):
+    pack = ext.find('disclosure', folder('disclosure')).checks.__globals__
+    more = [x for kind, x in repository._readings(text.encode('latin-1')) if kind == 'data']
+    some = [x for x in more if '\u0439' in x]              # as cp1251 has it
+    assert some and {any(pack['hits'](pack['read_as'](pack['even'](x)), [pack['read']('a list', ['Sea Heron'])])) for x in some} == {found}

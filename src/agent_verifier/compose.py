@@ -167,7 +167,7 @@ def with_needs(i, needs):
 def _sound(f, level):
     """A finding of a check at this level, with a level of its own. One that is not made as `Finding` says is a fault of its
     check, and must not cost the findings of the others."""
-    texts, own = (f.rule, f.where, f.why, f.fix), level if f.level is None else f.level
+    texts, own = (f.rule, f.where, f.why, f.fix, f.about), level if f.level is None else f.level
     if (not all(isinstance(t, str) for t in texts)
             or not isinstance(f.line, int) or not isinstance(own, int) or own not in range(len(LEVELS))):
         raise TypeError('%r is not a finding with texts, a line and a level' % (f,))
@@ -252,7 +252,7 @@ def _unseen(now, look, i):
             text = texts.get(f.where, part and part.before if f.where not in was.changed else None) if late else part and part.text
             lines[late, f.where] = _lines(text) if text else ()
         line = tuple(x[f.line - 1] if f.line <= len(x) else None for x in lines[late, f.where])
-        return (replace(f, line=0, about=' '.join(f.about.split())), line) if any(x is not None for x in line) else None
+        return (replace(f, line=0), ' '.join(f.about.split()), line) if any(x is not None for x in line) else None
     found = [(key(f, True), f) for f in sorted(now.findings, key=lambda f: f.key())]
     if all(same is None for same, _ in found):          # nothing can be an old one
         return now
