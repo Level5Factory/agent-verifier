@@ -141,7 +141,7 @@ There are many slow texts, so they stop after 20 seconds for each pack, or after
 
 Without a problem a check can still be wrong. The command tries only what your fixtures lead to, and it doesn't know what the check should find. It sees no slowness that begins only beyond a few thousand signs, that needs another sign or word than those above, or two runs at once. A check that works in a thread of its own, or that catches every exception for ever, can't be stopped, and the command then hangs with it.
 
-**Versions.** A pack states the version of the interface it was written for, now `(1, 4)`. `(1, 1)` added the surface `tool`, `(1, 2)` the surface `commits` and the notes of git, `(1, 3)` the types that a pack declares (`Pack.types`, section 2), and `(1, 4)` the text that a finding is about (`about`) and `match.there`. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
+**Versions.** A pack states the version of the interface it was written for, now `(1, 5)`. `(1, 1)` added the surface `tool`, `(1, 2)` the surface `commits` and the notes of git, `(1, 3)` the types that a pack declares (`Pack.types`, section 2), `(1, 4)` the text that a finding is about (`about`) and `match.there`, and `(1, 5)` the reader of shell commands, `agent_verifier.shell`. It loads on the same major version, from that minor version on. While the core is at 0.x the interface may still change, above all when the rule language (V4) arrives.
 
 ## 3. The packs here
 
@@ -256,6 +256,7 @@ soup = { licence = "MIT", version = "1.2.0" }
 "npm:tidy" = { licence = "ISC", version = ["1.0.0", "2.1.3"] }
 "https://git.example/stew" = { licence = "MIT", version = "9f2c0e1d5b7a4c3e8f6071829304a5b6c7d8e9f0" }
 salt = { licence = "MIT", version = "*" }
+pepper = { licence = "MIT", version = ">=1.2, <2" }
 ```
 
 - The version in use is the one in `uv.lock`, `poetry.lock`, `Cargo.lock`, `package-lock.json` or `npm-shrinkwrap.json`, or a pin in a Python manifest: `soup==1.2.0`, or in Poetry's own tables also `soup = "1.2.0"`. Without a lock file, a manifest that asks for the package more than once has to pin it each time.
@@ -265,6 +266,7 @@ salt = { licence = "MIT", version = "*" }
 - A package that comes from a git repository or another address goes by the address in the lock file. The version of one from git is the commit. An address in a manifest that names its commit or its file is recorded with `version = "*"`, as another commit or file is another address.
 - A folder in the repository that is a package too is compared only if `packages` names it.
 - `"*"` stands for any version. A library that takes a range of versions and keeps no lock file has to say so.
+- A range is a decision for each version in it, also for those to come, such as all versions before the one with another licence. Its bounds are `<`, `<=`, `>` and `>=`, each with numbers and dots alone. Whatever else is not one version, such as `^1.2`, `1.*` or `1.x`, is refused as a setting, also without `versions`. A version outside the range asks for a new reading, and so does one that is not of numbers and dots alone, such as `1.5rc1`: write that one beside the range, in a list. A range still needs a lock file or a pin, which say the version in use, and a package from an address takes none.
 
 **How many tests were skipped.** A run of tests can be green although most of them were skipped. `test-reports` counts them in the report that the test runner writes:
 

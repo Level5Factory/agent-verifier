@@ -2,7 +2,7 @@
 
 A harness is the program that runs an agent. It tells the verifier what the agent is about to do or has done, and gets a decision back: `allow`, `warn`, `ask` or `deny`. Both are JSON, and the names belong to no harness.
 
-**What works today:** the command `verify decide`, which reads one event and answers it, and `verify serve`, which stays running and answers one after another. **Planned** in [issue 6](https://github.com/Level5Factory/agent-verifier/issues/6): an adapter for a first harness, and a reader for shell commands.
+**What works today:** the command `verify decide`, which reads one event and answers it, and `verify serve`, which stays running and answers one after another. **Planned** in [issue 6](https://github.com/Level5Factory/agent-verifier/issues/6): an adapter for a first harness.
 
 ## 1. Try it
 
@@ -153,7 +153,7 @@ An event becomes an `Input` (`src/agent_verifier/model.py`), and the suite of it
 | `message`, `turn-end` | `message` | one, named `text`, of the kind `message` |
 | `before-tool`, `after-tool` | `tool` | one per value in the tool's input and output, of the kind `input` or `output`. Its name is where it stands, such as `tool/input/to/0`. What is not text is written as JSON. A key is only in the name, so a check that looks for words reads the names too |
 
-`i.tool` holds the tool's `name` and `failed`, and `i.event`, `i.role`, `i.context` and `i.prompts` the rest. A pack that reads the surface `tool` states the interface `(1, 1)`.
+`i.tool` holds the tool's `name` and `failed`, and `i.event`, `i.role`, `i.context` and `i.prompts` the rest. A pack that reads the surface `tool` states the interface `(1, 1)` or a later one.
 
 ```python
 from email.utils import getaddresses
@@ -166,6 +166,39 @@ def recipients(i):
 ```
 
 `agent_verifier.protocol.as_input` makes such an input from an event, for a fixture: `as_input({...})[0]`.
+
+### What a shell command runs
+
+One line for a shell can run many commands, and a check that searches its text misses most of them. `agent_verifier.shell.commands` finds each one, and runs nothing. It came with the interface `(1, 5)`.
+
+```python
+from agent_verifier import shell
+
+def no_deletions(i):
+    for part in i.parts:
+        if part.name == 'tool/input/command':
+            for command in shell.commands(part.text):
+                if command.name == 'rm' or command.words and not command.name:          # the second: only the run can tell
+                    yield Finding('my-pack.deletions', part.name, 'it may delete: ' + ' '.join(command.words), 'move the files away instead', level=ASK)
+```
+
+This finds the `rm` in `ls && rm x`, `echo "$(rm x)"`, `sudo -u ana rm x`, `find . -exec rm {} +`, `sh -c 'rm x'` and `r\m x`, and none in `echo 'rm x'`. Each command has:
+
+- **`words`**, as the program gets them, without quotes. `word.literal` is false where only the run can tell the word: a variable, `*.txt`, `~` or `$(...)`. The word then stands there as it is written.
+- **`name`**, the program without its folder, or `''` where only the run can tell. A rule that must hold should ask or deny there too, because `$X y` can run anything. A command without words has no name either, so the question for that is `command.words and not command.name`.
+- **`env`** and **`files`**, the variables set for it and its redirections, such as `('2>', 'log')`. `> notes.txt` alone empties a file and is a command without words, and so is `x=1`.
+- **`takes`**, the places of the commands whose output can reach it. In `curl example.com | sudo sh`, `sh` takes from `curl`. Where something stays open for the lines that follow, as after `exec > >(tee log)`, it names more places than need be.
+- **`by`**, the place of the command that starts it, or `None`.
+
+What it does not do:
+
+- **It is no wall against a line that is written to hide a command.** It finds what usual lines run, and it refuses the ways to hide a command that it knows. A shell can make commands out of texts in more ways than anybody can list, and people who looked for new ones found some each time. So give an agent no rights that it must not use. What follows says how far the reader goes.
+- **It reads a line as `bash` does**, and is compared with the versions 3.2, 4.2, 4.3, 4.4, 5.0, 5.1 and 5.2. macOS comes with 3.2. Where they differ, it counts what any of them runs, with one exception: before 5.2, `bash` can end a `$(...)` too early and then runs a part of its text. That happens where a `)` or a quote without its partner stands in a text behind `<<` or in a comment, and in 3.2 also after a `case`. Before 4.4 it can end a `${...}` too early as well, at a `}` in a `$(...)` within it. The reader does not follow that. Say `commands(text, plain=True)` for a line that goes to `sh`, which is a smaller shell on some systems. A script for `zsh`, `ksh`, `csh` or `fish` is read as one for `bash`, so what only they know can be missed. It is not for PowerShell or `cmd`.
+- **It never guesses.** These are a `ShellError`: a line whose brackets, quotes or words of the shell do not fit together, one that shells read in different ways, a name that the line itself gives to a text with `alias`, and a text that a shell reads once more as code, as in `let 'a[$(rm x)]'` or `PS4='$(rm x)'`. For a variable such as `PS4` or `BASH_ENV`, which a shell reads as code itself, it takes only a plain value, which may hold a variable from outside or one with a plain value of its own, as in `BASH_ENV="$HOME/x"`. A text behind `<<` or `<<<` is read as a script where one shell alone gets it, as in `sudo bash <<END`. Where more can reach it, as in `{ read x; sh; } <<END` or `for x in a b; do sh; done <<END`, the line is refused. So are some rare ways to write a line that serve best to hide a command, such as a script for `bash -i`. The last kind is a line that would take too long to read: one with more than 10,000 commands, a pipe of more than about 800, or scripts inside others that come to more than about 800,000 characters. If your check lets the error pass, the decision is `null`: nobody could check.
+- **It follows what starts another command only where it knows how**: a shell with `-c` or with its script behind `<<`, `eval`, `trap`, `exec`, `command`, `builtin`, `jobs -x`, `env`, `sudo`, `doas`, `su`, `runuser`, `chroot`, `xargs`, `find -exec`, `timeout`, `time`, `watch`, `nice`, `ionice`, `nohup`, `setsid`, `stdbuf`, `busybox`, and `noglob`, `nocorrect` and `repeat` of `zsh`. All other programs are taken for what they are, so it does not see what `ssh`, `docker exec`, `python -c`, `flock`, `strace` or `make` start.
+- **It cannot see what only the run brings**: a script in a file, an alias from before, the text that `echo` or `cat <<END` hands to `sh` (`takes` says that `sh` gets one), what `find` puts for `{}`, the words that `xargs` adds, the program that a name stands for after a change of `PATH`, a command that a program takes from a variable such as `EDITOR` or `GIT_SSH_COMMAND`, or how a script behind `<<` goes on after a program in it has taken a part of it.
+- **It does not follow the value of a variable**, not even one that the line sets. In `x=rm; $x y` it finds `x=rm` and a command without a name. A variable or `$(...)` without quotes, `"$@"`, `"${a[@]}"` or a `*` counts as one word with something in it: in `timeout $X 5 rm y` it finds a command `5`, and `rm` runs if `$X` is empty. It does follow what the line itself says for a value, as in `timeout ${X:-5} rm y` or `${SUDO:-sudo} rm y`. In a script for `eval` or `sh -c`, a value can bring more commands, so look at `literal` of its word there. A calculation reads a value as code too: `((x))`, `((a[$x]++))`, `declare -i n=$x`, `RANDOM=$x` and `${x@P}` can run a command that `$x` holds. If the line itself gives a variable or a function such a text, as in `x='a[$(rm y)]'; ((x))`, it is a `ShellError`. If the text comes from elsewhere, such as a file, the name of a file or what a program prints, it is missed.
+- **All else in a usual line is found**, also what an `if` may never reach. That is the aim, and it is tested against the real shells.
 
 ## 6. Good to know
 
