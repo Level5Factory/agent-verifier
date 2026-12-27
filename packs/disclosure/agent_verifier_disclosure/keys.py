@@ -116,7 +116,7 @@ def keys(read, samples=()):
                     group = m.lastindex or 0
                     secret = m.group(group)
                     if _sampled(what, m, samples):      # and the next line can stand right behind it too
-                        alone[what, first].add(secret)
+                        alone[what, first].update([secret] * (what != PRIVATE))        # but many private keys begin with the same one
                     elif first < last:
                         wide.setdefault((last - first, what, first, last, secret), t.said(m, group))
                     elif secret not in alone[what, first]:

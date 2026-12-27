@@ -653,7 +653,8 @@ def _usual(root):
 def _refused(root, asked, remote, there, named):
     """[('', id)] for what git refuses while it pushes something else, because the destination has other commits under that name. Git sends
     its commits all the same, and tells the hook nothing of it. So this is what the command sends and git did not name, but for what is
-    there already. Where nobody knows what that is, each branch and tag counts that has other commits than the destination."""
+    there already. Where nobody knows what that is, each branch and tag counts that has other commits than the destination. A command that
+    deletes sends nothing, so nobody asks this for it."""
     if asked is None:
         return []
     here, some = _refs(root, strict=False), []          # git sends no ref that it warns of

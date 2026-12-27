@@ -102,7 +102,8 @@ class Term:
                 yield t.own, self.plain
         elif self.letters in t.low or self.size >= SPLIT and self.alike in t.alike:
             yield t.one, self.loose if t.data else self.made
-        elif self.size >= SPELLED and self.alike in t.alike:
+        # where a word stands both ways, the one above finds only the first
+        if SPELLED <= self.size < SPLIT and not (t.data and self.size < SURE) and t.alike.count(self.alike) > t.low.count(self.letters):
             yield t.one, self.digits
         if self.behind and self.behind in t.low and not t.data:
             yield t.one, self.turned

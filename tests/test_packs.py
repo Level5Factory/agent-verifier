@@ -21,7 +21,7 @@ import zlib
 
 import pytest
 
-from agent_verifier import ENFORCE, WARN, Finding, Input, Part, Report, all_, cli, compile_plan, compose, config, ext, fixtures, output, protocol
+from agent_verifier import ENFORCE, WARN, Finding, Input, Part, Report, ToolCall, all_, cli, compile_plan, compose, config, ext, fixtures, output, protocol
 from agent_verifier.edge import repository
 from agent_verifier.match import matches
 
@@ -405,9 +405,14 @@ def test_a_term_is_named_at_the_lines_where_it_is_written(text, lines):
     assert [x[:2] for x in pack['hits'](pack['read_as'](text, '\0' in text), [pack['read']('a list', ['Blue Heron'])])] == [lines]
 
 
+@pytest.mark.parametrize('text', ['Ospreys are birds. 0sprey', 'Osprey\n0sprey', '0sprey and Osprey', 'seaosprey 05prey'])
+def test_digits_for_letters_are_found_beside_the_word_itself(text):
+    assert _rules(text, ['Osprey'], before='Osprey') == [('terms', 1 + text.count('\n'))]
+
+
 @pytest.mark.parametrize(('term', 'text', 'data'), [
     ('Robin', 'getRobinId', None), ('Wren', None, 'getWrenId'), ('Wren', 'w-r-e-n', None), ('Jay', None, 'j-a-y'), ('Starling', '5tar ling', None),
-    ('Sparrow', None, '5parrow, spar row'), ('Starling', 'getStarling2', None)])
+    ('Sparrow', '5parrow, spar row', None), ('Sparrow', None, 'x5parrow, spar row'), ('Starling', 'getStarling2', None)])
 def test_a_term_needs_so_many_letters_for_each_other_spelling(term, text, data):
     pack = ext.find('disclosure', folder('disclosure')).checks.__globals__
     assert bool(list(pack['hits'](pack['read_as'](text or data), [pack['read']('a list', [term])]))) == bool(text)
@@ -826,6 +831,13 @@ def test_a_sample_at_the_end_of_a_long_line_is_one(sample):
     assert not _rules(text, samples=[sample]) and _rules(text)
 
 
+def test_a_private_key_beside_a_sample_counts():
+    """Both begin with the same line, and here they stand in one line of a JSON."""
+    for made_up, real in ((1, 2), (2, 1)):
+        both = json.dumps({'guide': _openssh(made_up), 'kitchen': _openssh(real)})
+        assert _rules(both, samples=[_openssh(made_up)]) == [('keys', 1)] and not _rules(both, samples=[_openssh(1), _openssh(2)])
+
+
 def test_a_token_ends_before_the_dots_that_follow_it():
     """Some have dots in them, and what follows one is no part of it."""
     for token in ('ya2' + '9.a0AfB9cD3eF7gH1iJ5kL2mN8oP4qR6sT0uV7wX9yZ1', 'ya2' + '9.c.b0AfB9cD3eF7gH1iJ5kL2mN8oP4qR6sT0uV7wX9yZ1', 'gh' + 's_8273645_eyJhbGciOiJSUzI1.eyJpc3MiOiIxMjM0Iiwi.kP3mX9qLr5TnWzY7bCfJ'):
@@ -1032,6 +1044,15 @@ def test_a_folder_with_the_name_of_an_owner_is_not_hidden():
     found, unread = output.without_hidden(report, names[3:])
     assert [(f.where, f.why) for f in found.findings] == [(where, 'see (hidden)') for where in (names[0], 'src/kitchen/(hidden)/Soup.java', names[2], *['(hidden)'] * 3)]
     assert unread == (*names[3:],)
+
+
+def test_the_key_of_an_input_that_names_a_repository_is_hidden():
+    """It is no file, so it can hold the name of one, whoever writes it."""
+    checks = ext.checks_of(ext.find('disclosure', folder('disclosure')), {'terms': ['owner:kitchen'], 'required': False})
+    report = compile_plan(all_(*checks))(Input('tool', (Part('tool/input/kitchen~1recipes', 'https://cook:%s@git.example/menu' % PASSED, 'input'),), tool=ToolCall('mail_send')))
+    report.findings.append(Finding('t.x', 'tool/input/kitchen~1recipes', 'see tool/input/kitchen~1recipes/0'))
+    found = output.without_hidden(report)[0].findings
+    assert len(found) == 3 and not any('recipes' in x for f in found for x in (f.where, f.why, f.fix))
 
 
 def test_a_name_that_another_check_writes_in_its_own_way_is_hidden_too():

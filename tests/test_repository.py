@@ -1271,7 +1271,7 @@ TO_COOK = 'refs/heads/*:refs/heads/cook/*'
     # what the destination has is not what this clone remembers of it
     (['--force-with-lease', '--all'], 1, [('branch', '-f', 'theirs', 'main'), ('update-ref', '-d', 'refs/remotes/shop/wip')]),
     # and none of these sends the other branch
-    (['main'], 0, []), (['--tags'], 0, [('tag', 'v1', 'main~1')]), (['--tags', 'main'], 0, [('tag', 'v1', 'main~1')]), (['--no-tags', 'main'], 0, []), (['--follow-tags', 'main'], 0, []), (['refs/tags/*'], 0, [('tag', 'v1', 'main~1')]),
+    (['--delete', 'wip'], 0, []), (['-d', 'wip'], 0, []), ([':wip'], 0, []), (['main'], 0, []), (['--tags'], 0, [('tag', 'v1', 'main~1')]), (['--tags', 'main'], 0, [('tag', 'v1', 'main~1')]), (['--no-tags', 'main'], 0, []), (['--follow-tags', 'main'], 0, []), (['refs/tags/*'], 0, [('tag', 'v1', 'main~1')]),
     (['refs/heads/*', '^refs/heads/wip'], 0, []), (['refs/heads/*', '^refs/heads/w*'], 0, []), ([':', '^refs/heads/wip'], 0, []), (['main:new', ':old'], 0, [('push', '-q', '--no-verify', 'shop', 'main~1:refs/heads/old')]),
     (['main:refs/heads/x', 'main'], 0, [('push', '-q', '--no-verify', 'shop', 'main')]), ([], 0, [('config', 'push.default', 'current')])])
 def test_what_git_sends_though_it_is_refused_is_looked_at(shop, push, refs, found, commands):

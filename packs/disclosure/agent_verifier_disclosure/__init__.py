@@ -140,7 +140,7 @@ def checks(s):
     def found(rule, name, why, fix, line=0, after=''):
         """A finding at a part of this name, which nothing may print when it holds a term or a key itself."""
         read = called(name)
-        hidden = name if any(hits(read, () if s['show'] else lists, _always)) or any(keys(read, samples)) else ''
+        hidden = name if any(hits(read, () if s['show'] else lists, _never if name.startswith('tool/') else _always)) or any(keys(read, samples)) else ''
         return Finding(rule, (SOME if hidden else name) + after, why, fix, line, hides=hidden)
 
     def hide(texts):
@@ -164,7 +164,7 @@ def checks(s):
 
     def held(texts, names=(), lists=() if s['show'] else lists):
         """The number of each text that holds one. They are read at once, each on a line of its own. `names` has those that name a file."""
-        read = read_as(('\n%s\n' % APART).join(re.sub(r'[\n\v]', ' ', even(x)) for x in texts))
+        read = read_as(('\n%s\n' % APART).join(re.sub(r'[\n\v]', ' ', even(x)).replace('~1', '/').replace('~0', '~') for x in texts))      # also a JSON Pointer
         return {n for first, last, *_ in (*hits(read, lists, lambda line: line // 2 in names), *keys(read, samples)) for n in range(first // 2, (last + 1) // 2)}
 
     def look(i, told):
