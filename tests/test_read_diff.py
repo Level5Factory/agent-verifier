@@ -222,6 +222,8 @@ def test_a_file_changed_twice_is_refused():
     ('--- a/f\n+++ b/f\n', 'has no hunk'),
     ('diff --git a/e b/e\nnew file mode 100644\nindex 0000000..3b18e51\n', 'cut short'),
     ('diff --git a/e b/e\ndeleted file mode 100644\nindex 3b18e51..0000000\n', 'cut short'),
+    ('diff --git a/e b/e\nnew file mode 100644\n', 'no `index` line'),            # cut off after the mode line
+    ('diff --git a/e b/e\ndeleted file mode 100644\n', 'no `index` line'),
 ])
 def test_a_diff_cut_short_or_with_hunks_that_overlap_is_refused(d, says):
     with pytest.raises(DiffError) as e:
@@ -377,3 +379,37 @@ def test_a_binary_files_line_that_names_no_file_is_refused():
         parts('--- a/x.txt\n+++ b/x.txt\n@@ -1 +1 @@\n-a\n+b\nBinary files differ\n')
     with pytest.raises(DiffError, match='names no file'):
         parts('Binary files /dev/null and /dev/null differ\n')
+
+
+@needs_git
+def test_a_newer_delete_and_an_older_create_of_one_type_are_two_changes_not_one(tmp_path):
+    # newest-first `git log -p`: the commit that deletes f comes before the one that made it
+    repo = _repo(tmp_path, {'f': 'text\n'})
+    (repo / 'f').unlink()
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'gone')
+    d = _git(repo, 'log', '-p', '--format=')
+    assert d.index('deleted file mode') < d.index('new file mode')
+    with pytest.raises(DiffError, match='changed twice'):
+        change(d)
+    # planted: the two modes differ in type (a file that becomes a link, as git writes it): one change of f
+    d = ('diff --git a/f b/f\ndeleted file mode 100644\nindex 8e27be7..0000000\n--- a/f\n+++ /dev/null\n@@ -1 +0,0 @@\n-text\n'
+         'diff --git a/f b/f\nnew file mode 120000\nindex 0000000..a4ff3b3\n--- /dev/null\n+++ b/f\n@@ -0,0 +1 @@\n+o\n')
+    (f,) = change(d).parts
+    assert f.before == 'text\n' and f.text == 'o\n'
+
+
+MESSAGE = 'From 0123456789abcdef0123456789abcdef01234567 Mon Sep 17 00:00:00 2001\nFrom: t <t@t>\nSubject: [PATCH %d/2] x\n\n'
+
+
+def test_a_patch_message_is_skipped_past_a_line_that_starts_with_diff_and_in_each_patch_of_a_series():
+    one = 'diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n-- \n2.43.0\n\n'
+    two = 'diff --git a/c.txt b/c.txt\n--- a/c.txt\n+++ b/c.txt\n@@ -1 +1 @@\n-c\n+d\n-- \n2.43.0\n\n'
+    d = (MESSAGE % 1 + 'diff handling changed\nOnly in CI: the tests run twice\n---\n a.txt | 2 +-\n\n' + one
+         + MESSAGE % 2 + 'Files a and b differ\n---\n c.txt | 2 +-\n\n' + two)
+    assert [p.name for p in change(d).parts] == ['a.txt', 'c.txt']
+    # planted: where the message's lines were read as diff, each would be refused
+    with pytest.raises(DiffError, match='one side only'):
+        change('Only in CI: the tests run twice\n' + one)
+    with pytest.raises(DiffError, match='only that two files differ'):
+        change(one + 'Files a and b differ\n')
