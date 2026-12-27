@@ -16,7 +16,7 @@ HOLES = range(0xF2000, 0xFFFFE)                         # characters that nobody
 HOLE = re.compile('[%s-%s]' % (chr(HOLES[0]), chr(HOLES[-1])))
 NEVER = re.compile('[\0-\2\x7f]')                       # nor these, of which `bash` uses two for itself
 TRIES = 100                                             # how often a line may turn out to be something else than it looked like
-MOST = 100_000                                          # how many commands a line may have
+MOST = 10_000                                           # how many commands a line may have. The most in 3,700 real lines and scripts were 4,751
 MOST_TAKES = 1_000_000                                  # and how many all their `takes`
 MOST_READ = 2_000_000                                   # how many characters may be read once more, such as those of the scripts in a line
 NAME = r'[A-Za-z_][A-Za-z_0-9]*'
@@ -556,7 +556,7 @@ class _Run:
 
     def inputs(self, calls):
         """Refuse a shell whose script may be a text that is not its own alone, which only the whole line can tell."""
-        shells = {place for d in self.drafts for feed in d.feeds for place in feed.shells}
+        shells = {place for feed in {feed for d in self.drafts for feed in d.feeds} for place in feed.shells}
         moved = shells and any([self.moves(*file) for d in self.drafts for file in d.files])
         if not shells or not self.texts:
             return
@@ -569,12 +569,13 @@ class _Run:
             feed.texts and (feed.whole or _name(d.words) in ('exec', *calls)) for d in self.drafts for feed in d.feeds)
         shared = {feed for d in self.drafts if _name(d.words) in ('head', 'mapfile', 'read', 'readarray') and not self.has_file(d.words)
                   for feed in _open(d)}
+        named = {place for these in calls.values() for places in these for place in places} if traps else ()       # what stands in a function
         for place in shells:
             d = self.drafts[place]
             *around, own = d.feeds
             if any(f.texts for feed in around for f in self.behind(feed)) or 'command_not_found_handle' in calls:
                 raise _Unclear('a shell reads what comes in for more than itself')
-            if traps and not any(feed.places for feed in around) and (any(place in places for these in calls.values() for places in these) or self.under(place, 'trap')):
+            if traps and not any(feed.places for feed in around) and (place in named or self.under(place, 'trap')):
                 raise _Unclear('trap: a shell reads what comes in where the trap starts it')
             if own.texts and not shared.isdisjoint((own, own.early)):
                 raise _Unclear('a shell reads what another command leaves of a text')
@@ -638,6 +639,7 @@ class _Run:
         """The texts that a variable may get where the line gives it one, and none for what a command puts there."""
         if not isinstance(value, str):
             return []
+        self.again(len(value) + 1)
         texts = [self.squared(' '.join(way)) for way in self.some(value)]
         return texts + [text.replace(' ', '') for text in texts if self.told_gaps(value)]          # the parts of a list may come together
 
@@ -720,9 +722,10 @@ class _Run:
             values.setdefault(name, []).append(value)
         if self.prompts and self.words_tainted:
             raise _Unclear('a value that is read as a prompt may run a command that stands in a text')
+        plain = {name for name, these in values.items() if all(
+            isinstance(v, str) and not any(signs.search(v) for signs in (HOLE, RUNS, CODES, HALF)) for v in these)} if self.twice and self.tainted else ()
         for by, word in self.twice if self.tainted else ():
-            names = [m and m[1] for m in map(OF.match, map(self.written, HOLE.findall(word)))]
-            if any(not isinstance(v, str) or HOLE.search(v) or RUNS.search(v) or CODES.search(v) or HALF.search(v) for name in names for v in values.get(name, [None])):
+            if any(not m or m[1] not in plain for m in map(OF.match, map(self.written, HOLE.findall(word)))):
                 raise _Unclear('%s may run a command that stands in a text' % by)
         self.calculates = self.calculates or bool(counted or refs) or any(
             COUNTS.match(name) or HOLE.search(name) or name in codes and any(map(CALCULATED.search, map(self.written, filter(None, these)))) for name, these in (
@@ -742,6 +745,7 @@ class _Run:
                 raise _Unclear('a variable that is a function for some shells')
             if unknown and any(signs.search(text) for text in texts for signs in (RUNS, CODES)):
                 raise _Unclear('a variable whose name is not known here gets a text that may run a command')
+            self.again(20 * len(said) if unknown else 0)
             for name in {*said, *(code for code in CODE_NAMES if begin and code.startswith(begin))} if unknown else (name,):
                 if TAKEN.match(name):
                     raise _Unclear('%s: what a shell reads there as code is not known here' % name)
@@ -793,7 +797,7 @@ class _Run:
         if any(signs.search(text) for signs in (RUNS, CODES, HALF)):
             return True
         if name in ('BASH_ENV', 'ENV'):                 # which gives the name of a script
-            if self.names_input(text) or self.texts and re.search(r'\$|%s' % HOLE.pattern, text) and any(map(self.names_input, self.sources)):
+            if self.names_input(text) or self.texts and re.search(r'\$|%s' % HOLE.pattern, text) and self.script_comes_in:
                 return True
         elif ODD_PROMPT.search(text) or '\\s' in text and self.words_tainted:      # that is the name of the shell, which somebody may choose
             return True
@@ -814,7 +818,13 @@ class _Run:
 
     def names_input(self, text):
         """Whether a script with this name is what comes in."""
+        self.again(len(text) + 1)
         return any(STDIN.match(posixpath.normpath(x)) for x in self.forms(text.lower()) if x)
+
+    @cached_property
+    def script_comes_in(self):
+        """The same for what a variable may get."""
+        return any(map(self.names_input, self.sources))
 
     @cached_property
     def texts(self):

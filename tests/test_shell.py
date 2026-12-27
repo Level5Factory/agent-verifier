@@ -544,7 +544,8 @@ def test_the_name_of_a_command():
     assert names == ['rm', 'rm', '', '']
 
 
-def test_a_long_line_does_not_take_long():
+def test_a_long_line_does_not_take_long(monkeypatch):
+    monkeypatch.setattr(shell, 'MOST', 100_000)           # ten times as many commands as a line may have, so that what grows too fast is seen
     shell.commands("a 'b c' \"$d\" | " * 300 + "e <<'X'\n" + 'some text, "and" $more\n' * 20000 + 'X\n')
     face = '\U0001F600'                                   # which makes each copy of a text four times as large
     for text in ('$((' * 60, '((' * 60 + ' ' + '))' * 60, '(( $( ' * 40 + '1' + ') ) )' * 40, 'a\\\n' * 20000, "'a'\\\n" * 5000,
@@ -558,7 +559,9 @@ def test_a_long_line_does_not_take_long():
                  'declare -n r;' + 'read r;' * 3500 + ": <<< '" + 'a ' * 13000 + "'", 'a ' + '$((' * 300 + '(1)' * 30000 + '))' * 300, 'a ' + '<<E ' * 30000 + ';' + '((1));' * 20000,
                  "let '" + 'a[' * 100000 + "'", 'sudo {a,-n}' + ' {1..1000}' * 900, 'a {1..' + '9' * 4301 + '}', 'export "' + '${a}' * 30 + 'Z=1"', 'PS4="${x:-' + '$aa' * 30 + ',}"', 'IFS=,; ' * 5000 + 'env ${x:-b}; ' * 5000, 'mapfile ' + 'a ' * 30000 + '<<< b',
                  "PS4='" + '${x:-' * 10000 + '}' * 10000 + "'", 'coproc ' + '\\a' * 32, 'bash ' + '${a--e} ' * 14 + 'a ' * 20000, 'eval ' * 150 + '"${x-' + "'" * 280000 + '}"', '"${x:+\'' + '$00' * 60 + '"}"',
-                 "let 'x=(" + ',$' * 20000 + "'", "let 'x=(" + '{$' * 20000 + "'", 'sh <<<a;' * 4000 + 'x;' * 36000, 'a {' + ',' * 200000, 'a {' + '..' * 100000, 'PS4=$X; X+=a; ' * 20000):
+                 "let 'x=(" + ',$' * 20000 + "'", "let 'x=(" + '{$' * 20000 + "'", 'sh <<<a;' * 4000 + 'x;' * 36000, 'a {' + ',' * 200000, 'a {' + '..' * 100000, 'PS4=$X; X+=a; ' * 20000,
+                 'BASH_ENV=$x;' * 20000 + ':<<<a', 'find .' + ''.join(' -exec sh -s %d \\;' % n for n in range(30000)), 'x=1;' * 20000 + ':>&$x;' * 20000 + ": '$(b)'",
+                 'trap x EXIT; f(){ :;}; f <<<a;' + 'f(){ :;};' * 30000 + 'sh;' * 30000, ''.join('export $a%d=$b%d;' % (n, n) for n in range(20000))):
         for plain in (False, True):
             start = time.process_time()
             with contextlib.suppress(shell.ShellError):
