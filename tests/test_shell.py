@@ -561,7 +561,10 @@ def test_a_long_line_does_not_take_long(monkeypatch):
                  "PS4='" + '${x:-' * 10000 + '}' * 10000 + "'", 'coproc ' + '\\a' * 32, 'bash ' + '${a--e} ' * 14 + 'a ' * 20000, 'eval ' * 150 + '"${x-' + "'" * 280000 + '}"', '"${x:+\'' + '$00' * 60 + '"}"',
                  "let 'x=(" + ',$' * 20000 + "'", "let 'x=(" + '{$' * 20000 + "'", 'sh <<<a;' * 4000 + 'x;' * 36000, 'a {' + ',' * 200000, 'a {' + '..' * 100000, 'PS4=$X; X+=a; ' * 20000,
                  'BASH_ENV=$x;' * 20000 + ':<<<a', 'find .' + ''.join(' -exec sh -s %d \\;' % n for n in range(30000)), 'x=1;' * 20000 + ':>&$x;' * 20000 + ": '$(b)'",
-                 'trap x EXIT; f(){ :;}; f <<<a;' + 'f(){ :;};' * 30000 + 'sh;' * 30000, ''.join('export $a%d=$b%d;' % (n, n) for n in range(20000))):
+                 'trap x EXIT; f(){ :;}; f <<<a;' + 'f(){ :;};' * 30000 + 'sh;' * 30000, ''.join('export $a%d=$b%d;' % (n, n) for n in range(20000)),
+                 '{ ' + 'sh;' * 9000 + '}' + '>f' * 100000, 'sh <<<a; { ' + 'read x;' * 9000 + '}' + '>f' * 100000, '{ ' + 'read x;' * 9000 + '}' + ''.join('<<<a%d ' % n for n in range(30000)),
+                 ": '$(b)' $a; x='" + 'a' * 100000 + "'; PS4=\"" + '$x' * 50000 + '"', 'read x;' * 9000 + 'IFS=$x ' * 50000,
+                 ''.join('f%d() { ' % n for n in range(90)) + 'a;' * 9000 + ''.join('}; f%d;' % n for n in reversed(range(90))) + '{ f0; } | a;' * 100):
         for plain in (False, True):
             start = time.process_time()
             with contextlib.suppress(shell.ShellError):

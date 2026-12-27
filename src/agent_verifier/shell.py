@@ -213,6 +213,18 @@ class _Feed:
         self.places, self.files, self.shells, self.texts, self.calls = list(places), [], [], [], []
         self.early, self.whole = None, False            # `whole` says that it is one of a group or a loop
 
+    # Both are asked for each command of a group, but only once the whole line is read, and so its redirections are gone through once.
+
+    @cached_property
+    def other(self):
+        """Whether a redirection gives something else to read."""
+        return any(how[-1] in '<>' and '<' in how and how[0] not in '123456789{' or '<<' in how for how, _ in self.files)
+
+    @cached_property
+    def filled(self):
+        """Whether there is something in it for a shell, which then is not one at a prompt."""
+        return bool(self.texts or self.places) or any('<' in how and not to.startswith('/dev/') for how, to in self.files)
+
 
 class _Draft:
     def __init__(self, words, env, files, feeds, by, plain):
@@ -229,7 +241,7 @@ def _open(draft):
     """The feeds that a command may read from: up to the nearest one that gets something else to read."""
     for feed in reversed(draft.feeds):
         yield feed
-        if any(how[-1] in '<>' and '<' in how and how[0] not in '123456789{' or '<<' in how for how, _ in feed.files):
+        if feed.other:
             return
 
 
@@ -554,6 +566,11 @@ class _Run:
         self.variables()
         return calls
 
+    @cached_property
+    def fed(self):
+        """Each text behind `<<` and `<<<`."""
+        return {text for feed in {feed for d in self.drafts for feed in d.feeds} for text in feed.texts}
+
     def inputs(self, calls):
         """Refuse a shell whose script may be a text that is not its own alone, which only the whole line can tell."""
         shells = {place for feed in {feed for d in self.drafts for feed in d.feeds} for place in feed.shells}
@@ -635,6 +652,14 @@ class _Run:
             raise _Unclear('a name for which the shell finds a value itself is made a number or another name')
         return found, counted, refs
 
+    @cached_property
+    def values(self):
+        """The same by name, with all that each may get."""
+        values = {}
+        for name, value in self.settings[0]:
+            values.setdefault(name, []).append(value)
+        return values
+
     def told_to(self, value):
         """The texts that a variable may get where the line gives it one, and none for what a command puts there."""
         if not isinstance(value, str):
@@ -648,7 +673,7 @@ class _Run:
         """Each text of the line, in each way in which the line itself says what stands in its gaps."""
         texts = {self.squared(w) for d in self.drafts for w in self.all((*d.words, *(v for _, v in d.env)))}
         texts |= {text for _, value in self.settings[0] for text in self.told_to(value)} | {self.squared(to) for d in self.drafts for _, to in d.files}
-        for text in {text for d in self.drafts for feed in d.feeds for text in feed.texts}:
+        for text in self.fed:
             texts |= {self.full(text), self.full(text.replace('\\', ''))}          # which `read` takes out
         self.again(sum(map(len, texts)))
         return texts
@@ -677,18 +702,15 @@ class _Run:
     @cached_property
     def come_in(self):
         """The texts behind `<<` and `<<<`, also as `read` takes them, without each \\."""
-        return {self.squared(self.full(x)) for d in self.drafts for feed in d.feeds for text in feed.texts for x in (text, text.replace('\\', ''))}
+        return {self.squared(self.full(x)) for text in self.fed for x in (text, text.replace('\\', ''))}
 
     @cached_property
     def tainted(self):
         """Whether one of the sources holds a command that runs if a shell reads it once more, or could make one with another."""
         if any(signs.search(text) for text in self.sources for signs in (RUNS, CODES)):
             return True
-        names = {}
-        for name, value in self.settings[0]:
-            names.setdefault(name, []).append(value)
         return self.half and (any(map(SIDE_BY_SIDE.search, self.sources)) or any(
-            len(values) > 1 and not GIVEN.match(name) and any(map(HALF.search, self.told_to(value))) for name, values in names.items() for value in values))
+            len(values) > 1 and not GIVEN.match(name) and any(map(HALF.search, self.told_to(value))) for name, values in self.values.items() for value in values))
 
     @cached_property
     def half(self):
@@ -717,9 +739,7 @@ class _Run:
     def variables(self):
         """Refuse a line that sets a variable so that a shell may run a command in its value."""
         found, counted, refs = self.settings
-        values, separators, codes = {}, set(), {'BASH_ENV', 'PS4'} | self.prompt_names()
-        for name, value in found:
-            values.setdefault(name, []).append(value)
+        values, separators, codes = self.values, [], {'BASH_ENV', 'PS4'} | self.prompt_names()
         if self.prompts and self.words_tainted:
             raise _Unclear('a value that is read as a prompt may run a command that stands in a text')
         plain = {name for name, these in values.items() if all(
@@ -751,25 +771,24 @@ class _Run:
                     raise _Unclear('%s: what a shell reads there as code is not known here' % name)
                 if name == 'SHELL' and self.by_shell and not (texts and all(posixpath.basename(text) in SHELLS for text in texts)):
                     raise _Unclear('SHELL: which program another one starts is not known here')
-                if name in codes and (not isinstance(value, str) or any(self.odd(name, text, values) for text in texts) or name in counted and self.texts):       # some command gives it a value
+                if name in codes and (not isinstance(value, str) or any(self.odd(name, text) for text in texts) or name in counted and self.texts):       # some command gives it a value
                     raise _Unclear('%s may run a command that stands in a text' % name)
                 if name == 'IFS':
-                    separators |= self.signs(value, values)
-        separators -= {*' \t\n'}
+                    separators.append(value)
+        signs, names = self.signs(separators)
+        separators = (signs | self.signs(value for name in names - {'IFS'} for value in values.get(name, ()))[0]) - {*' \t\n'}
         if separators and any(None in separators and len(text) > 1 or separators & {*text} for d in self.drafts for w in (
                 d.words if _name(d.words) in {*STARTS, *OTHER_STARTS, *NAMES, *WHOLE} else d.words[:1]) for text in self.inner(w)):
             raise _Unclear('IFS: which words a value makes is not known here')
 
-    def signs(self, value, values, deep=False):
-        """The signs that a value for IFS may have, with None for one that is not known here."""
-        if not isinstance(value, str):
-            return {None}
-        out = {x for text in self.told_to(value) for x in text if not HOLE.match(x)}
-        for gap in map(self.written, HOLE.findall(value)):
-            m = OF.match(gap)
-            for text in values.get(m[1], ()) if m and not deep and m[1] != 'IFS' else () if m else (None,):
-                out |= self.signs(text, values, True)
-        return out
+    def signs(self, values):
+        """The signs that values for IFS may have, with None for what is not known here, and the names of other variables in them."""
+        out, names = set(), set()
+        for value in values:
+            out |= {x for text in self.told_to(value) for x in text if not HOLE.match(x)} if isinstance(value, str) else {None}
+            for m in map(OF.match, map(self.written, HOLE.findall(value) if isinstance(value, str) else ())):
+                (names if m else out).add(m and m[1])
+        return out, names
 
     def inner(self, word):
         """What the line says for each gap outside of quotes in a word, and for those in that."""
@@ -783,14 +802,13 @@ class _Run:
         """The variables that the shells at a prompt read as code, if the line starts one."""
         names = set()
         for d in self.drafts:
-            if (name := _name(d.words)) in SHELLS and (self.asks(d) or not any(
-                    f.texts or f.places or any('<' in how and not to.startswith('/dev/') for how, to in f.files) for f in d.feeds) and any(stdin for _, stdin in _each(_shell, d.words, self))):
+            if (name := _name(d.words)) in SHELLS and (self.asks(d) or not any(f.filled for f in d.feeds) and any(stdin for _, stdin in _each(_shell, d.words, self))):
                 names |= {'PS0', 'PS1', 'PS2', 'PS3', 'PROMPT_COMMAND', 'MAILPATH'}
                 if 'bash' not in name or any('posix' in w for w in self.all(d.words)) or any(k == 'POSIXLY_CORRECT' for k, _ in d.env):
                     names.add('ENV')
         return names
 
-    def odd(self, name, text, values):
+    def odd(self, name, text):
         """Whether a value may run something where the shell reads it as code."""
         if name in ('PROMPT_COMMAND', 'MAILPATH'):
             return bool(text.strip())
@@ -801,20 +819,24 @@ class _Run:
                 return True
         elif ODD_PROMPT.search(text) or '\\s' in text and self.words_tainted:      # that is the name of the shell, which somebody may choose
             return True
-        return any(not self.sound(self.written(m.group()), text[m.end():m.end() + 1], values) for m in HOLE.finditer(text))
+        return any(not self.sound(self.written(m.group()), text[m.end():m.end() + 1]) for m in HOLE.finditer(text))
 
-    def sound(self, gap, after, values):
+    def sound(self, gap, after):
         """Whether what a gap brings from elsewhere can run nothing where a shell reads it as code."""
         if gap == '~' and after not in tuple('0123456789+-'):
             gap = '$HOME'
         name = m[1] if (m := OF.match(gap)) and '@P' not in gap else None
         if name is None or GIVEN.match(name) or name in ('PWD', 'OLDPWD'):
             return not self.words_tainted
-        given = [v for v in values.get(name, ()) if v is not None]
-        self.again(len(given))
-        if self.unsure or not all(isinstance(v, str) and not HOLE.search(v) for v in given):
+        if self.unsure or name in self.values and name not in self.known:
             return not self.words_tainted
-        return not (self.tainted or self.half) or all(map(SIMPLE.fullmatch, given))
+        return not (self.tainted or self.half) or self.known.get(name, True)
+
+    @cached_property
+    def known(self):
+        """The names of which the line says all that they get, and whether each of those texts does no harm in there."""
+        given = {name: [v for v in values if v is not None] for name, values in self.values.items()}
+        return {name: all(map(SIMPLE.fullmatch, values)) for name, values in given.items() if all(isinstance(v, str) and not HOLE.search(v) for v in values)}
 
     def names_input(self, text):
         """Whether a script with this name is what comes in."""
@@ -828,8 +850,8 @@ class _Run:
 
     @cached_property
     def texts(self):
-        """All that comes in anywhere in the line."""
-        return '\n'.join({text for d in self.drafts for feed in d.feeds for text in feed.texts})
+        """Whether a text comes in anywhere in the line."""
+        return any(self.fed)
 
     def behind(self, feed):
         """A feed, and for that of a function what its calls get."""
@@ -880,6 +902,7 @@ class _Run:
                     left += started.get(n, ())
                     if (name := _name(self.drafts[n].words)) in calls and name not in names:
                         names.add(name)
+                        self.again(sum(map(len, calls[name])))
                         left += (m for places in calls[name] for m in places)
             return inner
 
