@@ -23,5 +23,7 @@ Versions follow [Semantic Versioning](https://semver.org). While the version is 
 - `licences` can ask for the version at which each licence was read (`versions`), and then reads lock files too.
 - The pack `test-reports`: a report of tests shows no more skipped tests, and no fewer that ran, than a team allows.
 - `disclosure` finds a term in many more spellings, in encoded text and in archives, and the new check `disclosure.keys` finds keys and tokens of well-known services. A push with a file that nobody could read, such as a picture, is now refused until `seen` names it: before, that was a warning. So is a text that holds a picture or an archive in base64. What other packs say shows `(hidden)` in the place of a term or a key: a check can say what no log may show (`hide`).
+- `disclosure` puts a word together again that a mark, a program, a log or a patch divides, and knows the keys of about 30 more services. In a list, `owner:` stands for each repository of an owner, but for those that a line with `public:` names. The verifier also runs as plain files, with Python alone.
+- A push also shows its options, the commits of a branch that the destination refuses while another goes out, the new name of a file that only moved, and a text in about 40 other encodings.
 - A pre-push hook in which git names nothing to push ends with 0, and no longer with 4, where the destination has all that the command of the push names.
 - A requirements file is no longer covered by a lock file beside it in `licences.versions`, because pip does not read that lock file.

@@ -1,20 +1,22 @@
 """How `disclosure` reads a text: in one spelling, and once more with what is written in it in another way."""
+import base64
 import binascii
 import html
 import re
 import unicodedata
 import zlib
 from bisect import bisect_left
+from contextlib import suppress
 from functools import partial
 from html.entities import html5
-from itertools import accumulate
+from itertools import accumulate, pairwise
 
 DEPTH = 3                               # how often a text in a text is read, such as a page in base64 in a JSON
 # letters that look like Latin ones, or stand for them, beside those that Unicode itself takes for them
 LOOKS = dict(zip(
     'авеёікмнорстухѕјһԁԛԝӏьгпАВЕЁІКМНОРСТУХЅЈҺԀԚԜӀ' 'αβεικνορτυχωγηΑΒΕΖΗΙΚΜΝΟΡΤΥΧ' 'օոսհց' 'ɑɡıȷøđłħŧ' 'ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ' '‘’ʼ“”⠀',
     'abeeikmhopctyxsjhdqwlbrnABEEIKMHOPCTYXSJHDQWl' 'abeikvoptuxwynABEZHIKMNOPTYX' 'onuhg' 'agijodlht' 'abcdefghijklmnoprstuvwyz' '\'\'\'"" ', strict=True))
-LOOKS |= dict.fromkeys('™℠¹²³⁰⁴⁵⁶⁷⁸⁹', ' ') | {'ß': 'ss', 'ẞ': 'SS', 'æ': 'ae', 'Æ': 'AE', 'œ': 'oe', 'Œ': 'OE', 'þ': 'th', 'Ø': 'O', 'Đ': 'D', 'Ł': 'L', '\u3164': '', '\uffa0': '', '\u115f': '', '\u1160': ''}
+LOOKS |= dict.fromkeys('™℠¹²³⁰⁴⁵⁶⁷⁸⁹', ' ') | {'ß': 'ss', 'ẞ': 'SS', 'æ': 'ae', 'Æ': 'AE', 'œ': 'oe', 'Œ': 'OE', 'þ': 'th', 'Ø': 'O', 'Đ': 'D', 'Ł': 'L', '\u3164': '', '\uffa0': '', '\u115f': '', '\u1160': '', '\ufffd': ''}
 
 
 class _Folded(dict):
@@ -26,7 +28,7 @@ class _Folded(dict):
             kind = unicodedata.category(sign)
             if sign.isascii() or sign in LOOKS:
                 out += LOOKS.get(sign, sign)
-            elif kind not in ('Cf', 'Mn', 'Me'):
+            elif kind not in ('Cf', 'Mn', 'Me', 'Co', 'Cn'):
                 out += '-' if kind == 'Pd' else str(unicodedata.digit(sign, sign.casefold()))
         if len(self) < 200_000:
             self[number] = out
@@ -103,6 +105,7 @@ MARK = re.compile(r'''
     <[!?/]?(?:(\w{1,20}+):)?([\w-]{0,40}+)[^<>]{0,2000}+> |             # of a page
     \\(?:(?:bf|it|tt|em|rm|sc|sf|sl|ul|cf|fs|par|plain|[bif])-?\d{0,4}(?![A-Za-z0-9])[ ]? | [A-Za-z]{2,20}\*?\{ | -) |      # of a text in TeX or RTF
     (?:\x1b|\\{1,2}[eE]|\^\[)\[[0-?]*[ -/]*[@-~] | \[\d{1,3}(?:;\d{1,3})*m |      # of a colored line, also where the first sign of it is lost
+    \x1b[()*+][0-9A-Z] |                              # of a terminal
     \\([abefnrstvBW](?:\{[\d,]{1,7}\})?)              # of a program or a pattern
     ''', re.X)
 # a letter with an accent in TeX, or one that has a name there
@@ -113,6 +116,15 @@ BRACKET = re.compile(r'\{\\rtf|\\[\s\S]|[{}]')
 ENDS = re.compile(r'(?<!\\)\\(?=[\n\v])|\\(?:par|line|row|cell|nestrow|nestcell|page|sect|column)(?![a-z])-?\d{0,9}[ ]?')
 NUMBER = re.compile(r"\\u(-?\d{1,5})[ \n\v]?(?:\\'[0-9A-Fa-f]{2}|\?)?")
 CONTROL = re.compile(r'\\(?:(?:(tab|bullet|e[mn]dash|(?:em|en|qm)space|[lr](?:dbl)?quote)(?![a-z])|[a-z]{1,30})-?\d{0,9}[ ]?|(~)|[*-]|([{}\\_]))|[{}\n\v]')
+HYPHEN = re.compile(r'(?<=\w)-(?:\\{1,2}r)?\\{1,2}n[ \t]*(?=\w)')                # at the end of a line in a string
+FONT = re.compile(r'\\f(?:[BIRP]|\([A-Z]{2}|\[\w{0,9}\])')          # and of a page for `man`, whose bold letters come twice when it is shown
+TITLE = re.compile(r'\x1b\][^\x07\x1b\n]{0,2000}(?:\x07|\x1b\\)')                  # what a terminal keeps to itself, such as where a link leads
+UNSHOWN = re.compile('[\0-\x08\x0e-\x1a\x1c-\x1f\x7f]')
+SHOWN = re.compile('(.)\x08(?=\\1)|_\x08|' + UNSHOWN.pattern)
+TAGS = re.compile('[\U000e0020-\U000e007e]+')            # letters that nobody sees, and that a model reads
+HIGH = {**{chr(n): n for n in range(0x80, 0xc0)}, **{bytes([n]).decode('cp1252', 'ignore'): n for n in range(0x80, 0xa0)}}         # with an empty one too
+HIGH.pop('')
+TWICE = re.compile('(?:[\xc2-\xdf]{0}|[\xe0-\xef]{0}{{2}}|[\xf0-\xf4]{0}{{3}})'.format('[%s]' % ''.join(HIGH)))      # UTF-8 that was taken for Latin-1
 GOES_ON = re.compile(r'(?:=\n+(?:(?!=\n)\S)*)+')         # a line of a mail that ends inside a word
 APART = '%sx%s' % ('.' * 64, '.' * 64)                   # a line that no term goes over, between two texts that are read at once
 WENT_ON = re.compile(r'=(?:\v|(?:\\r)?\\n)')             # and one in a text that is written in a single line
@@ -158,6 +170,14 @@ def _joined(m):
     return re.sub(r'=?\n', '', m.group()) + '\n' * m.group().count('\n')
 
 
+def _once(m):
+    first, *more = m.group()
+    try:
+        return bytes([ord(first), *(HIGH[x] for x in more)]).decode()
+    except UnicodeDecodeError:
+        return m.group()
+
+
 def _plain(text, sure=False, join=True):
     """(the text with each sign as itself, whatever stood for it, {line: the last one of which it has a part}, whether some of that can be
     something else, and `sure` leaves that as it is). It has as many lines as before, but the end of a word can come from a later one,
@@ -165,8 +185,12 @@ def _plain(text, sure=False, join=True):
     ends, unsure = {}, False
     if '=?' in text:                                    # as a line that goes on
         text = HEADER.sub(lambda m: m[1] if m[2] in 'Bb' else '=\n' if '\n' in m[1] else '', text)
-    for _ in range(DEPTH) if re.search(r'[%&\\=]', text) else ():              # an address in a page is written twice so
-        before, at, line, unsure = text, 0, 0, unsure or bool(UNSURE.search(text))
+    coded = re.search(r'[%&\\=]', text)
+    if not text.isascii():
+        text = TAGS.sub(lambda m: ' %s ' % ''.join(chr(ord(x) - 0xe0000) for x in m.group()), text).replace('\xad\n', '-\n')
+    for _ in range(DEPTH) if coded or not text.isascii() else ():               # an address in a page is written twice so
+        before, at, line, unsure = text, 0, 0, unsure or bool(coded and UNSURE.search(text))
+        text = text if text.isascii() else TWICE.sub(_once, text)
         if sure:
             text = re.sub(r'=3D(?![%\s])', '=', text)
         else:
@@ -205,11 +229,88 @@ def _space(m):
 def _bare(text):
     """The text without the marks that stand between its words, or inside them."""
     text = SPREAD.sub('', text) if 'TJ' in text else text
+    text = TITLE.sub('', text) if '\x1b]' in text else text
+    text = SHOWN.sub('', text) if UNSHOWN.search(text) else text
+    text = HYPHEN.sub('', text) if '-\\' in text else text
+    text = FONT.sub('', text) if re.search(r'\\f[RP[]', text) else text
     return MARK.sub(_space, text) if re.search(r'[\\<\x1b\[]', text) else text
 
 
 def _accented(text):
     return _bare(ACCENT.sub(lambda m: m[1] or m[2], text))
+
+
+PLUS = r'(?:(?:\+\+?|\|\||\.\.|(?<=\s)\.|\.(?=["\'])|<[<>]|[&^*])[ \t]*+)?+'      # what puts two strings together, and no end of a sentence
+END = r'(?:[\\`_]?\n|\\n)'                                # of a line that goes on, also in a program that stands in a string
+# where one string ends and the next one goes on with it, a line that goes on in the next one, and a word in the header of a mail that does
+JOINT = re.compile(r'''["'`][ \t]*+%s(?:%s[ \t]*+%s)*+(?:(?<!["'`])(?:[$@]|u8|[a-zA-Z]{1,2}+))?+["'`] | \\\n[ \t]*+ | \?=?\s{1,9}=\?[\w*-]{2,40}\?[qQ]\?''' % (PLUS, END, PLUS), re.X)
+JOINED = re.compile(r'''(?:(?:%s)[^\s"'`?\\]*+)++''' % JOINT.pattern, re.X)
+# what stands before each line of a log, of several programs, of a search and of a listing
+BEFORE = re.compile(r'''^[ \t]*+(?:\[?\d{4}-\d\d-\d\d[T ][\d:.,]{4,20}(?:Z|[+-]\d\d:?\d\d)?\]?[ \t]+(?:\[?(?:TRACE|DEBUG|INFO|NOTICE|WARN(?:ING)?|ERROR|FATAL)\]?:?[ \t]+)? |
+    [\w.-]{1,80}+[ \t]*+\|[ \t]+ | [\w./-]{1,300}+:\d{1,9}(?::\d{1,9})?[:-] | [\w./-]{1,300}?-\d{1,9}- | \d{1,9}(?:\t|[:|\u2192]|[ \t]+[:|\u2192]?)[ \t]*+)''', re.M | re.X)
+LINK = re.compile(r'''\[([^\[\]]{0,200})\](?:\([^()\s]{1,500}(?:[ ]"[^"\n]{0,200}")?\)|\[[^\[\]\n]{0,80}\])|\[\^[\w-]{1,40}\]''')
+STRESS = re.compile(r'(?:\*(?<=\w\*)\*{0,2}|`(?<=\w`)`?|~(?<=\w~)~)(?=\w)')          # its first sign first, which makes it several times as fast
+CUT, NEAR = 59, 200                     # how long a line is, at least, that something cut within a word, and how much of it counts
+PART = re.compile(r'\w*')
+QUOTED = re.compile('(?:[>|+-] ?)*')                     # what stands before each line of a text in a mail or in a patch
+
+
+def _unmarked(text):
+    text = text.replace('\\"', '"')                     # as a string holds a program
+    return STRESS.sub('', LINK.sub(lambda m: m[1] or '', BEFORE.sub('', text)))
+
+
+def _size(row):
+    """How long a line is, in signs and in bytes: a terminal cuts at one of these, and a calendar at the other."""
+    return len(row), len(row) if row.isascii() else len(row.encode('utf-8', 'surrogatepass')) + 3             # a sign can take four of them
+
+
+def _united(text, lines):
+    """(text, its kind, its lines) for what belongs together and stands apart: the strings of a program, the text of a link, a word that
+    has a mark inside it, one that goes on in the next line of a log or a listing, and one that a terminal or a calendar cut."""
+    rows, place = text.split('\n'), partial(_at, lines)
+    whole, ends, at, line = _unmarked(text), {}, 0, 0
+    for m in JOINED.finditer(whole):                    # a line there can hold a part of the next ones
+        line, at, more = line + whole.count('\n', at, m.start()), m.start(), m.group().count('\n')
+        ends[line] = max(line + more, ends.get(line, 0))
+    apart = JOINED.sub(lambda m: JOINT.sub(lambda x: '\n' * x.group().count('\n'), m.group()), whole) if ends else ''
+    whole = JOINED.sub(lambda m: JOINT.sub('', m.group()) + '\n' * m.group().count('\n'), whole)
+    if whole != text:
+        (some, its), places = _changed(text, whole), _together(whole, apart, ends, place, '')
+        for n in {*its} - {*ends} if lines else ():     # where a line has several parts already, each has lost some signs
+            if places[n][:2] == lines[n][:2] and len(lines[n]) > 2:
+                cuts = [*(x for x, *_ in lines[n][2]), None]
+                sizes = accumulate((len(_unmarked(rows[n][a:b])) for a, b in pairwise(cuts)), initial=0)
+                places[n] = *places[n], [(size, *x) for size, (_, *x) in zip(sizes, lines[n][2])]
+        yield some, 'joined', [places[n] for n in its]
+    cut, sizes = [], [(0, 0), *map(_size, rows)]
+    for n, row in enumerate(rows[:-1]):
+        if len(row) > CUT and re.match(r'\w', row[-1]) and any(a >= max(b, c) for a, b, c in zip(sizes[n + 1], sizes[n], sizes[n + 2])):
+            lead = QUOTED.match(row)[0]
+            if rows[n + 1].startswith(lead) and re.match(r' ?\w', rows[n + 1][len(lead):]):
+                cut.append((n, len(lead)))
+    said, places = [], []
+    for n, lead in cut:
+        start, lead = max(0, len(rows[n]) - NEAR), lead + (rows[n + 1][lead] == ' ')
+        start += len(PART.match(rows[n][start:])[0]) if start else 0            # half of a word would be taken for one
+        said.append(rows[n][start:] + rows[n + 1][lead:lead + NEAR] + PART.match(rows[n + 1], lead + NEAR)[0])
+        its = [*_rest(lines, n, start, 0), *_rest(lines, n + 1, lead, len(rows[n]) - start)]
+        places.append((min(x[1] for x in its), max(x[2] for x in its), its))
+    if cut:
+        yield '\n'.join(said), 'broken', places
+
+
+def _rest(lines, n, start, at):
+    """(where it starts, its lines) for each part of a line from the sign `start` on, which is the sign `at` of a reading."""
+    parts = lines[n][2] if lines and len(lines[n]) > 2 else [(0, *_at(lines, n))]
+    return [(at + max(0, x - start), *its) for x, *its in parts]
+
+
+def _divided(text, lines):
+    """(the text, its lines), where an end of a line that something stood for counts as one."""
+    if '\v' not in text:
+        return text, lines
+    return text.replace('\v', '\n'), [_at(lines, n) for n, row in enumerate(text.split('\n')) for _ in range(row.count('\v') + 1)]
 
 
 BASE64 = re.compile(r'[A-Za-z0-9+/_-]{8,}|[A-Za-z0-9+/_-]{6,7}=')
@@ -224,13 +325,24 @@ TEXT = re.compile(rb'[\t\n\r -~]{6,}|(?:[\t\n\r -~]\0){6,}')                 # w
 ODD = re.compile('[\0-\x08\x0b\x0e-\x1f\x7f-\x9f\ufffd]')           # what no text has
 ZIPPED = {b'\x1f\x8b', b'x\x01', b'x\x5e', b'x\x9c', b'x\xda'}               # how data starts that gzip or zlib made smaller
 # how pictures start, then archives, and other data that can hold a text
-SEALED = re.compile(rb'''\x89PNG|\xff\xd8\xff|GIF8|RIFF....(?:WEBP|WAVE|AVI\x20)|II\*\0|MM\0\*|\0\0[\x01\x02]\0[\x01-\x20]\0|BM....\0{4}|\0\0\0.(?:ftyp|JXL\x20|jP\x20\x20)|\xff\x4f\xff\x51|
-    8BPS\0\x01|qoif|DDS\x20|v/1\x01|icns|gimp\x20xcf|AT&TFORM|\xd7\xcd\xc6\x9a |
+SEALED = re.compile(rb'''(?P<picture>\x89PNG|\xff\xd8\xff|GIF8|RIFF....(?:WEBP|WAVE|AVI\x20)|II\*\0|MM\0\*|\0\0[\x01\x02]\0[\x01-\x20]\0|BM....\0{4}|\0\0\0.(?:ftyp|JXL\x20|jP\x20\x20)|\xff\x4f\xff\x51|
+    8BPS\0\x01|qoif|DDS\x20|v/1\x01|icns|gimp\x20xcf|AT&TFORM|\xd7\xcd\xc6\x9a) |
     PK[\x03\x05]|7z\xbc\xaf|Rar!|BZh\d1AY|\xfd7zXZ|\x28\xb5\x2f\xfd|\x04\x22\x4d\x18|!<arch>|MSCF\0{4}|LZIP|\x5d\0\0[\x01-\x80]\0|\x1f\x9d\x90|xar!|\xed\xab\xee\xdb |
     %PDF|\xd0\xcf\x11\xe0|SQLite\x20format|OggS|ID3[\x02-\x04]|fLaC|\x1a\x45\xdf\xa3|wOF[F2]|OTTO|\0\x01\0\0\0[\x01-\x80]|\x7fELF|\0asm|\xca\xfe\xba\xbe|PAR1''', re.S | re.X)
 ADDRESS = 'base64,'                     # what stands before the data in an address that holds a whole file
-SMALL, LARGE = 100, 1 << 20             # bytes of a picture that is only a dot, and how much may always come out of what is packed in a text
+SHOWN_THERE = re.compile(r'''"image/[a-z]{1,9}"\s*:\s*\[?\s*"\Z''')       # the same in a notebook, for a picture that it shows
+DOT, SMALL, LARGE = 100, 60, 1 << 20    # bytes of a picture that is only a dot, of what is too short for an archive, and how much may always come out of what is packed in a text
+FEW = 256                               # bytes that a guide shows to say how a file of some kind starts
 ALPHABET = str.maketrans('-_', '+/', '=')
+LENGTHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'         # how many bytes a line of a patch holds
+PATCH = re.compile(r'^(literal|delta) \d{1,12}\n((?:[A-Za-z][!-~]{5,65}\n)+)', re.M)
+# as `xxd`, `hexdump` and `od -t x1` show data: a place, the bytes and the text
+ROW = re.compile(r'^[ \t]*+([0-9A-Fa-f]{4,16}+):?[ \t]++((?:(?:[0-9A-Fa-f]{2}){1,4}(?:[ ]{1,4}|$)){1,64}+)', re.M)
+FIRST = re.compile(rb'[^\x80-\xbf]')                    # the byte that a sign starts with
+# at least two of them, or one and the place where it ends
+DUMP = re.compile(r'(?:%s.*(?:\n|\Z)){2,}+|%s\n(?=[ \t]*+[0-9A-Fa-f]{4,16}+[ \t]*$)' % (ROW.pattern, re.sub(r'\((?!\?)', '(?:', ROW.pattern)), re.M)
+DRAWN = re.compile(r'/(?:svg|png|img|txt|utxt|map|uml|pdf|eps|dsvg)/(?:~1)?([0-9A-Za-z_-]{20,})')          # a drawing in a link to PlantUML
+DRAWS = str.maketrans('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_', 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/')
 # how packed data starts in base64, right after the name of a folder or the like
 START = re.compile('(?<=[/+_-])(?:H4sI|eJ[w-z]|eN[o-r]|eAE|eF[4-7]|iVBOR|JVBER|UEs|R0lGOD)')
 
@@ -286,6 +398,13 @@ def _unzip(data, at, room, form=47):
     return b''.join(out), at - len(packed.unused_data) if packed.eof else None, ''
 
 
+def _shut(data, at=0, file=False):
+    """Whether data is of a kind that can hold a text where nobody sees it, and large enough for that. Each whole `file` is. What is
+    `shown` as a picture is more than the dot that a page has."""
+    kind = SEALED.match(data, at)
+    return bool(kind or file) and len(data) - at > (SMALL if kind and (file == 'shown' or not kind['picture']) else DOT)
+
+
 def _plainly(data, file=False):
     """(what data says, its kind) for the text that it is, or what can be read in it, and for what nobody can look into."""
     text = _text(data)
@@ -293,7 +412,7 @@ def _plainly(data, file=False):
         yield text, 'text'
         if b'\0' not in data:                           # else the first sign can be another one that stood before the text
             return
-    elif (file or SEALED.match(data)) and len(data) > SMALL:
+    elif _shut(data, 0, file):
         yield '', 'sealed'
     yield from ((x.replace(b'\0', b'').decode('ascii'), 'data') for x in TEXT.findall(data))
 
@@ -319,10 +438,10 @@ def _said(data, room, start=True, file=False):
     if at == 0 and start and len(data) > 20 and _text(data) is None:
         some, end, why = _unzip(data, 0, room, -15)
         text = _text(some) if end == len(data) or why == 'cut' else None
+        if why == 'cut':
+            yield '', why
         if text is not None:
             yield text, 'text'
-            if why:
-                yield '', why
             return
     if at is not None and at < len(data):
         yield from _plainly(data[at:], file)
@@ -373,7 +492,7 @@ def _inside(run, data, room):
             done = m.start() % 4 + end * 4 // 3 if end else done
             if ('', 'cut') in more:
                 break
-        elif not shut and SEALED.match(some, at) and len(some) - at > SMALL:
+        elif not shut and _shut(some, at):
             shut = True
             out.append(('', 'sealed'))
     return out
@@ -422,15 +541,16 @@ def _row(parts, places, gap=0):
     return min(x[0] for x in places), max(x[1] for x in places), [(at, *x[:2]) for at, x in zip(starts, places)]
 
 
-def _together(said, apart, ends, place):
-    """The place of each line of a text in which some lines were put together, where `apart` is the same text without that."""
+def _together(said, apart, ends, place, sign='='):
+    """The place of each line of a text in which some lines were put together, where `apart` is the same text without that, and with the
+    `sign` at the end of a line that goes on."""
     out, others = [], apart.split('\n')
     for n, row in enumerate(said.split('\n')):
         last = ends.get(n, n)
         if last == n:
             out.append(place(n))
             continue
-        places, parts = [place(k) for k in range(n, last + 1)], [x.removesuffix('=') for x in others[n:last]]
+        places, parts = [place(k) for k in range(n, last + 1)], [x.removesuffix(sign) for x in others[n:last]]
         start = ''.join(parts)
         rest = row[len(start):]
         if row.startswith(start) and others[last].startswith(rest):
@@ -442,9 +562,9 @@ def _together(said, apart, ends, place):
 
 
 def _packed(text, room, inner=False):
-    """(text, its kind, its first and last line, how much of it is there without the start of the last line, and the line before that) for
-    what is written in base64 or as numbers, by tens or on the base 16. In an `inner` text, each line stood in another place, so it is
-    also read alone."""
+    """(text, its kind, its first and last line, and (where it starts in the text, its first and last line) for each part of which that
+    is known) for what is written in base64 or as numbers, by tens or on the base 16. In an `inner` text, each line stood in another
+    place, so it is also read alone."""
     if inner and '\n' in text:
         return _packed(text.replace('\n', '\n;'), room) + _packed(text, room)
     found, text = [], re.sub(r'\\[nrt]', '  ', text)        # one string can hold all its lines
@@ -452,13 +572,18 @@ def _packed(text, room, inner=False):
     for parts, start, end in _runs(text):
         signs, rest, have = ''.join(parts), LAST.match(text, end) if len(parts[-1]) >= 16 else None, []
         for all_of_it, stop in ((signs, end), (signs + rest[1], rest.end())) if rest else ((signs, end),):
-            plain, file = all_of_it.translate(ALPHABET), text[max(0, start - 40):start].rstrip().endswith(ADDRESS)
+            plain, before = all_of_it.translate(ALPHABET), text[max(0, start - 40):start]
+            file = 'shown' if SHOWN_THERE.search(before) else before.rstrip().endswith(ADDRESS)
             data = [_base64(plain[n:]) for n in range(4)]           # others may stand before
             more = [x for n, some in enumerate(data) for x in _said(some, room, n == 0 or plain[n - 1] in '+/', n == 0 and file)]
             more += _inside(all_of_it, data, room)
-            found += [(*said, start, stop, max((len(x) - n for x in have for n in range(4) if said[0].startswith(x[:len(x) - n])), default=0), end) for said in more]
+            for said, kind in more:                     # the short line at the end can be another text, and then it is new alone
+                part = max((len(x) - n for x in have for n in range(4) if said.startswith(x[:len(x) - n])), default=0)
+                found.append((said, kind, start, stop, [(0, start, end), (part, start, stop)] if part else []))
             have = [x for x, _ in more if x]
-    for m in HEX.finditer(text):
+    for m in DUMP.finditer(text):
+        found += _dumped(m, room)
+    for m in HEX.finditer(DUMP.sub(lambda m: re.sub(r'\S', ' ', m.group()) if _width(m) else m.group(), text)):
         digits = re.sub(r'0x|[\s,:+]', '', m.group())
         # another number can stand before it, as in `base64,`
         alone = [digits[2:]] * (not m.group()[2:3].isalnum()) + [x for x in LONG.findall(m.group()) if x != digits]
@@ -466,22 +591,61 @@ def _packed(text, room, inner=False):
     rows = [(bytes(map(int, re.findall(r'\d+', m.group()))), _span(m)) for form in (TENS, BYTES) for m in form.finditer(text)]
     # a table of small numbers can start like a picture
     found += [(*said, *span) for row, span in rows if len(row) > 5 for said in _said(row, room) if said[1] != 'sealed' or max(row) > 127]
+    for m in DRAWN.finditer(text):
+        some, end, why = _unzip(_base64(m[1].translate(DRAWS)), 0, room, -15)
+        said = _text(some) if end or why else None
+        found += [(*x, *_span(m)) for x in ([(said, 'text')] if said else []) + ([('', why)] if why else [])]
     ends = [m.start() for m in re.finditer('\n', text)] if found else []
-    return [(EVEN.sub('\v', said), kind, *(bisect_left(ends, x) for x in (start, end)), len(EVEN.sub('\v', said[:part])), bisect_left(ends, short))
-            for said, kind, start, end, part, short in found]
+    return [(EVEN.sub('\v', said), kind, *(bisect_left(ends, x) for x in (start, end)), _even(said, parts, ends)) for said, kind, start, end, parts in found]
+
+
+def _even(said, parts, ends):
+    """The parts of a text once each end of a line in it is one sign."""
+    cuts, places = [0, *(x for x, *_ in parts)], [[bisect_left(ends, x) for x in its] for _, *its in parts]
+    return [(at, *its) for at, its in zip(accumulate(len(EVEN.sub('\v', said[a:b])) for a, b in pairwise(cuts)), places)]
+
+
+def _width(m):
+    """How many bytes each row of a dump has, as their places say on the base 16, 10 or 8. None where they say something else."""
+    rows, sizes = ROW.findall(m.group()), []
+    most = len(re.sub(r'\s', '', rows[0][1])) // 2       # the signs behind them can look like half as many more
+    for base in (16, 10, 8) if len(rows) > 1 else ():
+        with suppress(ValueError):
+            steps = {int(b, base) - int(a, base) for (a, _), (b, _) in pairwise(rows)}
+            sizes += [x for x in steps if len(steps) == 1 and x <= most <= 1.5 * x]
+    return max(sizes, default=None if len(rows) > 1 else most)
+
+
+def _dumped(m, room):
+    """The same for the rows of a dump, each with its own place. What follows the bytes of a row is a text. In words of two or four bytes,
+    the last one can stand first."""
+    out, rows, size = [], [*ROW.finditer(m.group())], _width(m) or 16
+    signs = [x[2].split() for x in rows]
+    word = len(signs[0][0])
+    ways = [str] + [lambda x: ''.join(re.findall('..', x)[::-1])] * (word in (4, 8) and all(len(x) == word for row in signs[:-1] for x in row[:2 * size // word]))
+    for way in ways:
+        parts = [bytes.fromhex(''.join(map(way, row)))[:size] for row in signs]
+        data, starts = b''.join(parts), [*accumulate((len(FIRST.findall(x)) for x in parts[:-1]), initial=0)]
+        for said, kind in _said(data, room):
+            if kind == 'sealed' and len(data) <= FEW:   # each of its bytes can be read here
+                continue
+            at = data.find(said.encode('utf-8', 'surrogatepass')) if said and len(said) * 2 > len(data) else -1
+            before = len(FIRST.findall(data[:max(at, 0)]))
+            its = [(max(0, start - before), *[m.start() + x.start()] * 2) for start, x in zip(starts, rows)] if at >= 0 else []
+            out.append((said, kind, m.start(), m.end() - 1, its))
+    return out
 
 
 def _span(m):
-    end = m.start() + len(m.group().rstrip(' \t\n\v,'))
-    return m.start(), end, 0, end
+    return m.start(), m.start() + len(m.group().rstrip(' \t\n\v,')), []
 
 
 def _placed(found, lines):
     """(text, its kind, its place) for what is packed in these lines of a reading."""
     out = []
-    for said, kind, first, last, part, short in found:
+    for said, kind, first, last, parts in found:
         place = _place(lines, first, last)
-        out.append((said, kind, (*place, [(0, *_place(lines, first, short)), (part, *place)]) if part else place))
+        out.append((said, kind, (*place, [(at, *_place(lines, *its)) for at, *its in parts]) if parts else place))
     return out
 
 
@@ -493,6 +657,23 @@ def _place(lines, first, last):
     """The first and the last line of the text that these lines of a reading come from. What was packed is not in the same order there."""
     rows = [(first + 1, last + 1)] if lines is None else lines[first:last + 1]
     return min(x[0] for x in rows), max(x[1] for x in rows)
+
+
+def _patched(text, room):
+    """The same for the files that are no text in a patch."""
+    found, line, at = [], 0, 0
+    for m in PATCH.finditer(text) if 'GIT binary patch' in text else ():
+        said = [('', 'sealed')]
+        if m[1] == 'literal':                           # else it says only what changed in the file
+            try:
+                data = b''.join(base64.b85decode(x[1:])[:LENGTHS.index(x[0]) + 1] for x in m[2].split())
+            except ValueError:
+                data = b'\xff'
+            some, end, why = _unzip(data, 0, room)
+            said = [('', why or 'sealed')] * (end is None or bool(some and _text(some) is None)) + (list(_said(some, room, file=True)) if some else [])
+        line, at = line + text.count('\n', at, m.start()), m.start()
+        found += [(EVEN.sub('\v', some), kind, line, line + m.group().count('\n') - 1, []) for some, kind in dict.fromkeys(said)]
+    return found
 
 
 PRINTED = re.compile('[\t -~]{8,}')
@@ -512,7 +693,8 @@ def readings(text):
     """(text, kind, lines) for each way to read a text: as it is, with each sign as itself, without marks, and what is packed in it.
     `lines` gives the first and the last line of the text for each line of a reading, with where each of them starts in one that is made
     of several, or is None where they are the same. The kind
-    is `text`, `data` for what stands among other bytes, or without a text `sealed`, where nobody can look, or `cut`, where it is too much."""
+    is `text`, `joined` or `broken` for what stood apart, `data` for what stands among other bytes, or without a text `sealed`, where
+    nobody can look, or `cut`, where it is too much."""
     lines, more, most = None, [], max(LARGE, 10 * len(text))
     room = [most, LARGE + 20 * len(text)]
     if '\x1b$' in text and text.isascii():              # as mails in Japanese write it
@@ -534,7 +716,12 @@ def readings(text):
             for one, gap in dict.fromkeys(((text, ''), (text, ' '), (GOES_ON.sub(_joined, text), ''), (plain, ''))):
                 for some, rows in _paragraphs(one, gap, whose if one is text else partial(_at, own)):
                     yield some, 'text', rows
-        found = _placed(_packed(plain, room, lines is not None), own)
+        bare = _bare(plain)
+        yield from _united(*_divided(bare, _together(bare, _bare(cut), ends, whose) if ends else own))
+        if ends:                                        # and where such a sign says nothing, as in the line under a title
+            yield from _united(*_divided(_bare(cut), lines))
+        some, rows = _divided(text, lines)
+        found = _placed(_packed(plain, room, lines is not None), own) + _placed(_patched(some, room), rows)
         if unsure:                                      # so it is read as it is there too
             apart = _plain(text, sure=True)[0]
             some, rows = _changed(plain, apart)
