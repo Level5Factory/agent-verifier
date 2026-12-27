@@ -17,7 +17,7 @@ What the product is for, the work ahead in packages, and the decisions taken so 
 | C2 | Extensible: anyone writes packs through the interface that the shipped packs use. Packs are found by entry points or by paths, and the interface is versioned. | V13, V14 |
 | C3 | Composable into any workflow: one check interface, and combinators that make a check from checks. A suite is a check. The laws are tested as properties. | V12 |
 | M1 | A Mojo port: Python is the reference, and the port is a drop-in behind the same interface. It passes the same conformance cases, within a tenth of the bounds. | V11 |
-| U2 | The package's names held on PyPI, and on prefix.dev for the Mojo port. | V22 |
+| U2 | The package on PyPI, and a channel on prefix.dev for the Mojo port. | V22 |
 | J1 | Life cycles: agentic products, development, research and dark factories. A life cycle is configuration: stages, the artefacts each yields, gates (each a suite) and the transitions allowed. | V23, V29, V30 |
 | O1 | Documentation, including but not limited to OpenWiki, OKF and AI-XF: each format is a reader and a pack. | V24 |
 | I1 | Agent protocols, A2A, A2UI and others: a reader per protocol and version, and conformance packs for their schemas, state machines and security rules. | V25 |
@@ -86,7 +86,7 @@ packs       V13 general packs  V7 guidance lint  V8 evidence
             V31 disclosure  V17 validation  V21 model judge (Q5)
              |
 outside     V14 extension API  V15 outputs and CI  V16 adapters
-            V18 security  V20 releases and docs  V22 names (Q7)
+            V18 security  V20 releases and docs  V22 first releases (Q7)
             V10 a first outside profile
              |
 breadth     V23 life cycles  V24 documentation  V25 protocols
@@ -122,7 +122,7 @@ Mojo        V11 the port
 | V19 | A survey of comparable tools and of harnesses' hook points, each licence read before any idea is used | survey | S | none | B1, X4, L1 |
 | V20 | Releases and documentation for outside use: the package's name, versions, a release workflow, documentation and examples for three workflows | outside | M | V2, V14, V15 | G2, P1, X7 |
 | V21 | Optional validators that ask a language model: off by default, never on a hook's path, never enforcing | validation | S | V17 | X5 |
-| V22 | Hold the names: a first small working release on PyPI as agent-verifier, by trusted publishing from this repository, and a channel on prefix.dev for the Mojo port | outside | S | V2, V12 | U2 |
+| V22 | First releases: a small working one on PyPI, and a channel on prefix.dev for the Mojo port | outside | S | V2, V12 | U2 |
 | V23 | Life cycles: stages, artefacts, gates and transitions in configuration, a suite per gate, and life cycles shipped as opt-in packs: development, research, agentic product, dark factory | breadth | M | V5, V12 | J1, N1 |
 | V24 | Documentation: readers of documentation formats, and packs that verify them: OKF bundles, OpenWiki wikis, Markdown, and the others the survey names | breadth | M | V3, V14, V19 | O1, N1 |
 | V25 | Agent protocols: readers and conformance packs for A2A, A2UI and the others the survey names (MCP, AG-UI) | breadth | M | V6, V14, V19 | I1, N1 |
@@ -162,7 +162,7 @@ The packs `readings` (#81) and `plans` (#45, #57) are the maintainers' own check
 | Q2 | The licence | `MIT OR Apache-2.0`: a user takes either, and a contribution comes under both |
 | Q3 | The bounds of S1 | as S1 states them, as first bounds |
 | Q5 | Validators that ask a language model (X5, V21) | allowed: off by default, never on a hook's path, never enforcing |
-| Q7 | Holding the names (U2) | PyPI: a first small working release, 0.1.0a1, once the core runs (V2, V12), by a trusted publisher. Mojo: the organisation's own channel on prefix.dev |
+| Q7 | The first releases (U2) | PyPI: a small working release, 0.1.0a1, once the core runs (V2, V12). Mojo: the organisation's own channel on prefix.dev |
 | Q8 | What AI-XF is (O1) | the AI eXchange Format, [DavidROliverBA/ai-xf-format](https://github.com/DavidROliverBA/ai-xf-format), v0.6.2, MIT: a strict superset of OKF v0.3 |
 | Q9 | Agent swaps (Y2) | both readings: swarms of agents, and one agent taking over another's work |
 
